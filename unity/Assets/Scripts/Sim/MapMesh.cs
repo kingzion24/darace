@@ -25,7 +25,7 @@ namespace Darace.Sim
     /// <summary>Builds the town's geometry from the map: road surfaces, markings, buildings, trees.</summary>
     public static class MapMesh
     {
-        public const double Chunk = 256; const double Tile = 8;
+        public const double Chunk = 256; const double Tile = 5;
 
         public static MeshLists Roads(World w, double pad, Func<Strip, uint> colour)
         {
@@ -87,14 +87,13 @@ namespace Darace.Sim
             return m;
         }
 
-        /// <summary>kind: 0 mango, 1 palm, 2 and 3 umbrellas, 4 boat. Set shadow for the dark copy on the ground.</summary>
-        public static MeshLists Plants(World w, int kind, bool shadow)
+        /// <summary>Soft shadows under trees and umbrellas.</summary>
+        public static MeshLists TreeShadows(World w)
         {
             var m = new MeshLists(); var t = w.Data.trees;
             for (int i = 0; i + 3 < t.Length; i += 4)
             {
-                if (t[i + 3] != kind) continue; double x = t[i] / 10.0, y = t[i + 1] / 10.0, r = t[i + 2] / 10.0 * (kind == 4 ? 1.2 : 1.25), a = (i * 37 % 628) / 100.0, h = kind == 4 ? 0 : kind < 2 ? 4.5 : 2;
-                if (shadow) m.Rect(x + h * 0.42, y + h * 0.34, Math.Cos(a), Math.Sin(a), r, r, 0, 0x2A1C3060); else m.Rect(x, y, Math.Cos(a), Math.Sin(a), r, kind == 4 ? r * 0.375 : r, h, 0xFFFFFFFF);
+                int kind = t[i + 3]; if (kind == 4) continue; double x = t[i] / 10.0, y = t[i + 1] / 10.0, r = t[i + 2] / 10.0 * 1.25, a = (i * 37 % 628) / 100.0, h = kind < 2 ? 3 : 1.5; m.Rect(x + h * 0.42, y + h * 0.34, Math.Cos(a), Math.Sin(a), r, r, 0, 0x2A1C3060);
             }
             return m;
         }

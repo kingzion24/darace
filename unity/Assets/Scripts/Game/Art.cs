@@ -38,6 +38,21 @@ namespace Darace
             return materials[texture] = m;
         }
 
+        /// <summary>One of the shaders in Resources/Shaders, with a picture from Resources/Sprites if named.</summary>
+        public static Material Special(string shader, string texture = "")
+        {
+            string k = shader + "/" + texture; if (materials.TryGetValue(k, out var m) && m) return m; m = new Material(Resources.Load<Shader>("Shaders/" + shader)); if (texture != "") m.mainTexture = Resources.Load<Texture2D>("Sprites/" + texture); return materials[k] = m;
+        }
+        static readonly Dictionary<string, Mesh> models = new Dictionary<string, Mesh>();
+        public static Mesh Model(string name) => models.TryGetValue(name, out var m) && m ? m : models[name] = ToMesh(Models.Vehicle(name));
+        static bool fontWatched;
+        /// <summary>Words standing in the town, e.g. a street name.</summary>
+        public static TextMesh Words(Transform parent, string text, float size, Color colour, int order, TextAnchor anchor = TextAnchor.MiddleCenter)
+        {
+            var mat = Special("Words"); mat.mainTexture = Bold.material.mainTexture; if (!fontWatched) { fontWatched = true; Font.textureRebuilt += f => { if (f == Bold) Special("Words").mainTexture = f.material.mainTexture; }; }
+            var t = new GameObject("Words").AddComponent<TextMesh>(); t.transform.SetParent(parent, false); t.font = Bold; t.text = text; t.fontSize = 56; t.characterSize = size; t.anchor = anchor; t.color = colour; var r = t.GetComponent<MeshRenderer>(); r.sharedMaterial = mat; r.sortingOrder = order; return t;
+        }
+
         public static Mesh ToMesh(MeshLists l)
         {
             int n = l.Count; var p = new Vector3[n]; var u = new Vector2[n]; var c = new Color32[n];
@@ -56,6 +71,10 @@ namespace Darace
         }
         /// <summary>Game position (y south) to Unity position (y up).</summary>
         public static Vector3 At(double x, double y, float height = 0) => new Vector3((float)x, (float)-y, -height);
+        /// <summary>Straight up, away from the ground.</summary>
+        public static readonly Vector3 Up = new Vector3(0, 0, -1);
+        /// <summary>Turns an upright board so that people travelling along (hx, hy) can read it.</summary>
+        public static Quaternion Board(double hx, double hy) => Quaternion.LookRotation(new Vector3((float)hx, (float)-hy, 0), Up);
         public static Quaternion Facing(double hx, double hy) => Quaternion.Euler(0, 0, Mathf.Atan2((float)-hy, (float)hx) * Mathf.Rad2Deg - 90);
     }
 }

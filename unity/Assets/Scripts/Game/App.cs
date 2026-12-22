@@ -23,7 +23,7 @@ namespace Darace
             self = this; name = "Darace"; Application.targetFrameRate = -1; Screen.sleepTimeout = SleepTimeout.NeverSleep; QualitySettings.vSyncCount = 1;
             World = new World(JsonUtility.FromJson<MapData>(Resources.Load<TextAsset>("map").text)); RouteIndex = Mathf.Clamp(PlayerPrefs.GetInt("route", 0), 0, World.Routes.Length - 1); VehicleIndex = Mathf.Clamp(PlayerPrefs.GetInt("vehicle", 0), 0, 2);
             cam = Camera.main; if (!cam) { cam = new GameObject("Main Camera").AddComponent<Camera>(); cam.tag = "MainCamera"; } if (!cam.GetComponent<AudioListener>()) cam.gameObject.AddComponent<AudioListener>();
-            cam.orthographic = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Config.Sand; cam.nearClipPlane = 5; cam.farClipPlane = 400; cam.allowHDR = false; cam.cullingMask = ~(1 << TownView.MapLayer | 1 << 9);
+            cam.orthographic = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Config.Haze; cam.nearClipPlane = 0.3f; cam.farClipPlane = 420; Shader.SetGlobalColor("_DaraceHaze", Config.Haze); Shader.SetGlobalVector("_DaraceHazeRange", new Vector4(Config.SeeFrom, 1 / (Config.SeeTo - Config.SeeFrom), 0, 0)); cam.allowHDR = false; cam.cullingMask = ~(1 << TownView.MapLayer | 1 << 9);
             new GameObject("Town").AddComponent<TownView>().Build(World); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam); Sound = gameObject.AddComponent<Sound>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); OpenMenu(); Web.Ready();
         }
 
@@ -35,7 +35,7 @@ namespace Darace
         void LoadBoard(Action<BoardReply> then) { int v = visit; StartCoroutine(Api.Get<BoardReply>($"api/board?route={RouteIndex}&player={Api.Player}", b => { if (v != visit) return; board = b; then(b); })); }
         public void Choose(int route, int vehicle) { if (route != RouteIndex) board = null; RouteIndex = route; VehicleIndex = vehicle; PlayerPrefs.SetInt("route", route); PlayerPrefs.SetInt("vehicle", vehicle); OpenMenu(); }
         public void OpenBoard() { visit++; hud.Board(board, true); LoadBoard(b => hud.Board(b, true)); }
-public void Briefing()
+        public void Briefing()
         {
             int v = ++visit; void Show(RoadsReply r) => hud.Briefing(r, "No guide once you start. Any street counts.", StartSolo); Show(null); StartCoroutine(Api.Get<RoadsReply>("api/roads?route=" + RouteIndex, r => { if (v == visit && r != null) Show(r); }));
         }

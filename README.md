@@ -51,9 +51,10 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 
 | To change | Go to |
 | --- | --- |
-| Names, colours, camera tilt (2D to 2.5D), number of ghosts | `unity/Assets/Scripts/Game/Config.cs` |
+| Names, colours, where the camera sits, number of ghosts | `unity/Assets/Scripts/Game/Config.cs` |
 | How vehicles drive | `VehicleSpec` in `unity/Assets/Scripts/Sim/Race.cs` |
-| Sprites | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
+| 3D vehicles, trees, people, landmarks | `unity/Assets/Scripts/Sim/Models.cs`. They are built from simple shapes in code |
+| Buttons, logo, road and wall pictures | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
 | Races, potholes, police, landmarks, buildings | `tools/build-map.mjs`, then `npm run map` |
 | Roads | `data/dar-roads.geojson`, then `npm run map` |
 
@@ -65,6 +66,8 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
 - `tools/build-map.mjs` searches the road network for three ways between the two places, times them, and suggests the middle one.
 - On the map screen, each person counts once for each road they finished on.
+- The camera rides low behind the vehicle. Trees and people are built only when you come near them, to keep phones fast.
+- `art/topdown` holds the first, top-down drawings of the vehicles and town. The game no longer loads them; use them for posters and posts.
 - Ghosts are the real drives of earlier players. A race loads up to 60; the server allows 200.
 - In a code race (up to four people), whoever falls too far behind the group is out.
 
