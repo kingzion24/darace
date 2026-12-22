@@ -56,7 +56,7 @@ namespace Darace.Sim
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 3;
+        public const int Version = 4;
         public const int Hz = 60, MaxTicks = Hz * 60 * 10;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
         public const double SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;

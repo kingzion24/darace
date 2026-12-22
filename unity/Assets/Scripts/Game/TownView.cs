@@ -17,7 +17,7 @@ namespace Darace
 
         public void Build(World w)
         {
-            Light(); var g = new MeshLists(); const float s = 9000, t = 7; // one big sheet of ground
+            Light(); if (Application.isMobilePlatform) Less(1); var g = new MeshLists(); const float s = 9000, t = 7; // one big sheet of ground
             g.Quad(g.Vert(-s, -s, 0, -s / t, -s / t, 0xFFFFFFFF), g.Vert(s, -s, 0, s / t, -s / t, 0xFFFFFFFF), g.Vert(s, s, 0, s / t, s / t, 0xFFFFFFFF), g.Vert(-s, s, 0, -s / t, s / t, 0xFFFFFFFF));
             Add("Ground", g, 0, "soil", Color.white, "Earth"); Add("Sea", MapMesh.Water(w), 1, "", Color.white, "Sea"); Add("Pavements", MapMesh.Roads(w, 1.5, MapMesh.Kerb), 2, "concrete", Color.white); Add("Roads", MapMesh.Roads(w, 0, MapMesh.Tarmac), 3, "road", Color.white);
             Add("Markings", MapMesh.Markings(w), 4, "", Color.white); Add("Potholes", MapMesh.Holes(w), 5, "pothole", new Color(0.55f, 0.55f, 0.55f));
@@ -96,8 +96,13 @@ namespace Darace
         int level; float slow, watched;
         void Watch(float dt)
         {
-            if (dt > 0.25f || level > 2) return; watched += dt; if (dt > 1f / 27) slow += dt; if (watched < 5) return; bool struggling = slow > watched * 0.5f; watched = slow = 0; if (!struggling) return; level++;
-            float shadows = level == 1 ? 50 : level == 2 ? 30 : 0; detail = level == 1 ? 140 : level == 2 ? 105 : 90; QualitySettings.shadowDistance = shadows; QualitySettings.shadowCascades = 1; QualitySettings.shadows = shadows > 0 ? ShadowQuality.HardOnly : ShadowQuality.Disable; Shader.SetGlobalFloat("_DaraceShadowEnd", Mathf.Max(1, shadows));
+            if (dt > 0.25f || level > 2) return; watched += dt; if (dt > 1f / 27) slow += dt; if (watched < 5) return; bool struggling = slow > watched * 0.5f; watched = slow = 0; if (struggling) Less(level + 1);
+        }
+        /// <summary>0 draws everything. Phones start at 1. Each step has nearer shadows, less detail far away and then fewer dots on the screen.</summary>
+        void Less(int to)
+        {
+            level = to; float shadows = level == 1 ? 55 : level == 2 ? 30 : 0; detail = level == 1 ? 140 : level == 2 ? 110 : 90; Web.Sharpness(level == 1 ? 2 : level == 2 ? 1.5f : 1.1f);
+            QualitySettings.shadowDistance = shadows; QualitySettings.shadowCascades = 1; QualitySettings.shadows = shadows > 0 ? ShadowQuality.HardOnly : ShadowQuality.Disable; Shader.SetGlobalFloat("_DaraceShadowEnd", Mathf.Max(1, shadows));
         }
 
         void LateUpdate()

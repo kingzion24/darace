@@ -43,7 +43,7 @@ New to the project, or Claude Code opening it for the first time? Read this part
 2. Clone this repo. In Unity Hub choose **Add project from disk** and pick the `unity` folder. The project was written for 6000.0; if your Unity 6 is newer, accept the upgrade.
 3. Open `Assets/Scenes/Main` and press **Play**. In the Game view pick a tall shape such as 1080 x 1920.
 
-The scene looks empty until you press Play, because the code builds the town. On slower phones the game draws fewer shadows and less detail by itself when it drops frames.
+The scene looks empty until you press Play, because the code builds the town. Phones start with less detail than a PC, and the game lowers it further by itself when it drops frames.
 
 | Keys | |
 | --- | --- |
@@ -93,6 +93,7 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | Walls, roofs, balconies, wires, awnings | `unity/Assets/Scripts/Sim/TownMesh.cs` |
 | Photo surfaces: road, soil, walls, shop signs, leaves, sky | pictures in `unity/Assets/Resources/Surfaces`. To make them again from the scans: `python3 tools/textures/build.py <folder>` |
 | Sun, haze, shadow distance | `unity/Assets/Scripts/Game/Config.cs`, and the shaders in `unity/Assets/Resources/Shaders` |
+| How sharp pictures are on the web, and so the download size | `ForPhones` in `unity/Assets/Editor/DaraceBuild.cs` |
 | Buttons, logo, signs | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
 | Traffic police: how far they see, where they look, what they stop you for | `Look`, `Sees` and `Police` in `unity/Assets/Scripts/Sim/Race.cs` |
 | Races, potholes, where police stand, which landmarks stand where | `tools/build-map.mjs`, then `npm run map` |
@@ -118,7 +119,7 @@ Checks: `dotnet run -c Release --project sim-tests` drives every race with every
 
 Real, from the open map of Dar: the roads and street names, where the mwendokasi lanes and stations are, the outlines and names of the buildings, the coastline, and the trees. The number of lanes is real where someone has mapped it (250 stretches of road). Elsewhere it follows the kind of road: two each way on divided roads, one each way on streets.
 
-Not real: how each building looks, and its height where the map does not say (tall buildings mostly have a real floor count). Shop signs, stalls, boats, potholes and police spots are made up. Landmarks stand in the right place and are modelled by hand from memory, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
+Not real: how each building looks, and its height where the map does not say (tall buildings mostly have a real floor count). Shop signs, stalls, boats, potholes and police spots are made up. Landmarks stand in the right place and are modelled by hand from memory and written descriptions, not from photos, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
 
 Distances are drawn at half size so that a race takes about four minutes, but vehicles and lanes are full size. So buildings shrink, and some small ones are left out where there is no room.
 

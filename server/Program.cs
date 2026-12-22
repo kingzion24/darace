@@ -138,7 +138,7 @@ if (Directory.Exists(web))
     {
         string f = r.File.Name, e = Path.GetExtension(f); var h = r.Context.Response.Headers;
         if (e is ".br" or ".gz") { h.ContentEncoding = e == ".br" ? "br" : "gzip"; string inner = Path.GetFileNameWithoutExtension(f); h.ContentType = inner.EndsWith(".wasm") ? "application/wasm" : inner.EndsWith(".js") ? "application/javascript" : "application/octet-stream"; }
-        h.CacheControl = f == "index.html" ? "no-cache" : "public, max-age=600";
+        h.CacheControl = f == "index.html" ? "no-cache" : r.Context.Request.Path.StartsWithSegments("/Build") && Path.GetFileNameWithoutExtension(f).Split('.')[0].Length >= 32 ? "public, max-age=31536000, immutable" : "public, max-age=600";
     } });
 }
 app.Run();

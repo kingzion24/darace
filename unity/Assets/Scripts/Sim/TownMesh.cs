@@ -9,7 +9,7 @@ namespace Darace.Sim
     /// <summary>The solid town: walls and roofs everywhere, and near you the balconies, awnings, tanks, poles, wires, trees and people.</summary>
     public static class TownMesh
     {
-        public const double Near = 128; const double Floor = 3.2, Tile = 12.8, Ground = 3.6;
+        public const double Near = 128; public const double Ground = 3.6; const double Floor = 3.2, Tile = 12.8;
         static readonly string[] Upper = { "flats_cream", "flats_teal", "flats_clay", "flats_white" };
         /// <summary>Painted iron roofs on houses: plain, red, green, blue, brown.</summary>
         static readonly uint[] Roofs = { 0xF0F0F0FF, 0xD0D0D2FF, 0xB8604CFF, 0x6F9A7CFF, 0x6C8FB4FF, 0xA88468FF, 0xE4E0D8FF };

@@ -260,8 +260,9 @@ const raw = town.buildings.map((b, i) => { const [ux, uy] = turned(b[2], b[3]), 
 { let n = 0; for (let i = 0; i < raw.length; i += raw[i].parts) { for (let k = 0; k < raw[i].parts; k++) raw[i + k].own = n; n++; } }
 
 // places people steer by, each with its own model in Models.cs. w and d are half sizes in game metres.
-const landmarks = MONUMENTS.map(m => ({ n: m.n, x: m.p[0], y: m.p[1], tx: 0, ty: -1, w: 2.2, d: 2.2 }));
-const LAND = [['landmark_stjoseph', [39.28792, -6.8192], 15, 7.5, 'long'], ['landmark_azania', [39.29120, -6.81760], 13, 7, 'long'], ['landmark_uhuru', [39.27955, -6.81845], 2.6, 2.6], ['landmark_kariakoo', [39.27490, -6.81966], 13, 11], ['landmark_stadium', [39.27385, -6.85365], 66, 54]];
+// The Askari points his bayonet at the harbour.
+const landmarks = MONUMENTS.map(m => { let t = [0, -1]; if (m.n === 'landmark_askari') { const s = resample(water[0], 5).reduce((a, p) => dist(p, m.p) < dist(a, m.p) ? p : a), l = dist(s, m.p); t = [(s[0] - m.p[0]) / l, (s[1] - m.p[1]) / l]; } return { n: m.n, x: m.p[0], y: m.p[1], tx: t[0], ty: t[1], w: 2.2, d: 2.2 }; });
+const LAND = [['landmark_stjoseph', [39.28792, -6.8192], 15, 7.5, 'long'], ['landmark_azania', [39.29120, -6.81760], 13, 7, 'long'], ['landmark_uhuru', [39.27955, -6.81845], 2.6, 2.6], ['landmark_kariakoo', [39.27490, -6.81966], 15, 10], ['landmark_stadium', [39.27385, -6.85365], 66, 54]];
 for (const [n, at, w, d, long] of LAND) {
   const c = P(at), old = raw.filter(b => Math.hypot(b.x - c[0], b.y - c[1]) < Math.max(w, d) * 0.9), like = old.filter(b => long).sort((a, b) => b.w * b.d - a.w * a.d)[0];
   let b = { x: like && dist([like.x, like.y], c) < 12 ? like.x : c[0], y: like && dist([like.x, like.y], c) < 12 ? like.y : c[1], ux: like?.ux ?? 1, uy: like?.uy ?? 0, w, d, h: 12, k: NONE, own: -4 };
@@ -311,7 +312,8 @@ for (const v of town.trees) { const t = T(v), g = roadGap(t); if (g > 60) contin
 for (const s of strips) if (s.c !== 'busway') for (const side of [-1, 1]) { const line = resample(s.p, 2); for (let i = 3; i < line.length - 2; i += Math.floor(R(8, minor(s.c) ? 34 : 18))) { const u = along(line, i), o = side * (s.hw + 3.5), t = [line[i][0] - u[1] * o, line[i][1] + u[0] * o]; if (okTree(t, 1.7) && fromSpine(t) < 60) trees.push([...t, R(1.2, 1.6), rnd() < 0.5 ? 2 : 3]); } }
 for (let i = 0; i < 600; i++) { const q = [posta[0] + R(-250, 1000), posta[1] + R(-100, 1300)]; if (inPoly(q, water[0]) && coast(q) > 6 && i % 6 === 0) trees.push([...q, 3.2, 4]); }
 for (const p of resample(water[0], 11)) { const q = [p[0] + R(-3, 3), p[1] + R(-3, 3)]; if (spine.some(s => dist(p, s) < 140) && okTree(q, 1.8)) trees.push([...q, R(2.4, 3.6), 1]); }
-const clear = trees.filter(t => { for (const b of around(blds, t[0], t[1])) if (hit(b, { x: t[0], y: t[1], ux: 1, uy: 0, w: 1, d: 1 }, 0)) return false; return true; });
+const clear = trees.filter(t => { if (landmarks.some(l => dist([l.x, l.y], t) < Math.max(l.w, l.d) + 7)) return false; // keep the landmarks in view
+  for (const b of around(blds, t[0], t[1])) if (hit(b, { x: t[0], y: t[1], ux: 1, uy: 0, w: 1, d: 1 }, 0)) return false; return true; });
 
 // ---- road conditions: pothole stretches, placed by distance along a route -----
 const at = (r, km) => { const f = resample(r.p, 2), i = Math.min(f.length - 3, Math.round(km * 1000 * SCALE / 2)); const a = f[i], b = f[i + 2], L = dist(a, b); return { p: a, t: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] }; };

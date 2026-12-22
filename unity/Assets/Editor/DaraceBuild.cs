@@ -11,9 +11,10 @@ public static class DaraceBuild
     [MenuItem("Darace/Build web game")]
     public static void Web()
     {
+        if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.WebGL, BuildTarget.WebGL)) { EditorUtility.DisplayDialog("Web Build Support is missing", "In Unity Hub open Installs, choose Add modules for this Unity version, tick Web Build Support, then try again.", "OK"); return; }
         PlayerSettings.companyName = Darace.Config.Studio; PlayerSettings.productName = Darace.Config.GameName;
         PlayerSettings.WebGL.template = "PROJECT:Darace"; PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip; PlayerSettings.WebGL.decompressionFallback = false; PlayerSettings.WebGL.dataCaching = true;
-        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly; PlayerSettings.WebGL.nameFilesAsHashes = true; PlayerSettings.runInBackground = true; PlayerSettings.colorSpace = ColorSpace.Linear;
+        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly; PlayerSettings.WebGL.nameFilesAsHashes = true; PlayerSettings.runInBackground = true; PlayerSettings.colorSpace = ColorSpace.Linear; PlayerSettings.SplashScreen.show = false;
         EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC; // the kind of picture phones can use directly
         string folder = Path.GetFullPath(Path.Combine(Application.dataPath, "../../web")); if (Directory.Exists(Path.Combine(folder, "Build"))) Directory.Delete(Path.Combine(folder, "Build"), true);
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Scene }, locationPathName = folder, target = BuildTarget.WebGL, options = BuildOptions.None });
@@ -28,8 +29,17 @@ public static class DaraceBuild
 /// <summary>Gives new pictures dropped into Resources/Sprites, Resources/Surfaces or Resources/Models the right settings.</summary>
 public class SpriteDefaults : AssetPostprocessor
 {
+    public override uint GetVersion() => 1;
+
+    /// <summary>Keeps the web download small. This decides the size of every photo surface and model picture on the web: ordinary traffic is never seen up close, so it gets less.</summary>
+    void ForPhones()
+    {
+        string file = Path.GetFileNameWithoutExtension(assetPath); bool detail = file.EndsWith("_m"), traffic = file.StartsWith("traffic_"), fine = detail || file == "leaves" || file == "skydome"; var t = (TextureImporter)assetImporter; var s = t.GetPlatformTextureSettings("WebGL");
+        s.overridden = true; s.format = fine ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; s.maxTextureSize = file == "skydome" ? 2048 : (detail ? 512 : 1024) / (traffic ? 2 : 1); t.SetPlatformTextureSettings(s);
+    }
     void OnPreprocessTexture()
     {
+        if (assetPath.StartsWith("Assets/Resources/Surfaces/") || assetPath.StartsWith("Assets/Resources/Models/")) ForPhones();
         if ((assetPath.StartsWith("Assets/Resources/Surfaces/") || assetPath.StartsWith("Assets/Resources/Models/")) && assetImporter.importSettingsMissing) { var p = (TextureImporter)assetImporter; bool detail = assetPath.EndsWith("_m.png"); p.sRGBTexture = !detail; p.wrapMode = TextureWrapMode.Repeat; p.anisoLevel = 4; p.maxTextureSize = detail ? 512 : 1024; return; }
         if (!assetPath.StartsWith("Assets/Resources/Sprites/") || !assetImporter.importSettingsMissing) return;
         var t = (TextureImporter)assetImporter; t.textureType = TextureImporterType.Sprite; t.spriteImportMode = SpriteImportMode.Single; t.spritePixelsPerUnit = 64; t.mipmapEnabled = true; t.alphaIsTransparency = true; t.textureCompression = TextureImporterCompression.Uncompressed;

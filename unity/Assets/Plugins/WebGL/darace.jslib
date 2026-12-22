@@ -7,5 +7,6 @@ mergeInto(LibraryManager.library, {
     window.daraceShare(new Blob([HEAPU8.slice(ptr, ptr + len)], { type: 'image/png' }), UTF8ToString(text));
   },
   DaraceBuzz: function (ms) { if (navigator.vibrate) navigator.vibrate(ms); },
+  DaraceSharpness: function (most) { Module.devicePixelRatio = Math.min(window.devicePixelRatio || 1, most); },
   DaraceReady: function () { if (window.daraceReady) window.daraceReady(); }
 });

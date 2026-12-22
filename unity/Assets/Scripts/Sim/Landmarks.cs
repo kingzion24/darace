@@ -43,6 +43,7 @@ namespace Darace.Sim
         {   // the bronze soldier of 1927 on his plinth, looking towards the harbour
             m.Rod(0, 0, 0, 0, 0, 0.25, 2.3, 2.25, Stone, 24, true); m.Slab(0, 0, 1.35, 1.35, 0.25, 0.55, White); m.Slab(0, 0, 1.1, 1.1, 0.55, 0.9, White); m.Box(-0.85, 0.85, 0.85, 0.9, 2.9, White, -0.75, 0.75, 0.75); m.Slab(0, 0, 0.95, 0.95, 2.9, 3.08, White); m.Slab(0, 0, 0.8, 0.8, 3.08, 3.3, White);
             for (int k = 0; k < 4; k++) p.Turned(k * Math.PI / 2, () => { p.Slab(0.83, 0, 0.02, 0.52, 1.25, 2.35, Bronze); p.Slab(0.85, 0, 0.02, 0.44, 1.35, 2.25, 0x6E5638A0); });
+            foreach (int e in new[] { -1, 1 }) for (int i = 0; i < 8; i++) { double y = -0.36 + i * 0.103; p.Rod(e * 0.87, y, 1.38, e * 0.88, y + 0.02, 1.95, 0.035, 0.045, Bronze, 5); p.Ball(e * 0.885, y + 0.03, 2.02, 0.03, 0.035, 0.045, Bronze, 6, 4); } // eight soldiers on one side, eight carriers on the other
             for (int k = 0; k < 8; k++) { double a = (k + 0.5) * Math.PI / 4, b = a + Math.PI / 4, c = Math.Cos(a) * 2.05, d = Math.Sin(a) * 2.05, e = Math.Cos(b) * 2.05, f = Math.Sin(b) * 2.05; p.Rod(c, d, 0.25, c, d, 0.85, 0.06, 0.05, Dark, 8, true); p.Rod(c, d, 0.75, (c + e) / 2, (d + f) / 2, 0.55, 0.015, 0.015, Dark, 4); p.Rod((c + e) / 2, (d + f) / 2, 0.55, e, f, 0.75, 0.015, 0.015, Dark, 4); }
         }
         static void ClockTower(ModelMaker m, ModelMaker p)
@@ -76,7 +77,7 @@ namespace Darace.Sim
         {   // white walls under red tiles, and the bell tower with its little stepped roofs
             m.Box(-12.6, 8.6, 4.2, 0, 7.2, White); m.Box(-9, 6, 6.6, 0, 4, White); Roof(r, -13, 8.9, 4.9, 6.9, 11.6, Tile); m.Gable(-12.6, 4.2, 7.2, 11.3, White); m.Gable(8.6, 4.2, 7.2, 11.3, White); m.Box(-5.5, -0.5, 6.6, 0, 7, White); foreach (int e in new[] { -1, 1 })
             {
-                r.Sheet(-9.3, 6.3, e * 7.1, 3.8, e * 4.2, 5.6, 0.12, Tile); for (int i = 0; i < 5; i++) { double y = -7.8 + i * 3.1; if (i == 1 || i == 2) continue; Lancet(p, true, e * 6.63, y, 1.2, 3.4, 0.5, Pane); Lancet(p, true, e * 4.23, y, 5.0, 6.7, 0.42, Pane); } Lancet(p, true, e * 6.63, -3, 1.4, 6, 0.9, Pane);
+                r.Sheet(-9.3, 6.3, e * 7.1, 3.8, e * 4.2, 5.6, 0.12, Tile); for (int i = 0; i < 5; i++) { double y = -7.8 + i * 3.1; if (i == 1 || i == 2) continue; Lancet(p, true, e * 6.63, y, 1.0, 2.8, 0.5, Pane); r.Sheet(y - 0.8, y + 0.8, e * 7.45, 2.75, e * 6.55, 3.35, 0.1, Tile); Lancet(p, true, e * 4.23, y, 5.0, 6.7, 0.42, Pane); } Lancet(p, true, e * 6.63, -3, 1.4, 5.4, 0.9, Pane); r.Sheet(-4.3, -1.7, e * 7.5, 5.4, e * 6.55, 6.1, 0.1, Tile); // tiled canopies over the windows
                 // a small gable across the roof on each side
                 r.Mesh.Quad(r.V(e * 7.1, -5.9, 6.8, Tile), r.V(e * 7.1, -3, 9.6, Tile), r.V(0, -3, 9.6, Tile), r.V(0, -5.9, 6.8, Tile)); r.Mesh.Quad(r.V(e * 7.1, -0.1, 6.8, Tile), r.V(e * 7.1, -3, 9.6, Tile), r.V(0, -3, 9.6, Tile), r.V(0, -0.1, 6.8, Tile)); int o = m.V(e * 6.6, -5.5, 7, White); m.V(e * 6.6, -0.5, 7, White); m.V(e * 6.6, -3, 9.4, White); m.Mesh.Tri.Add(o); m.Mesh.Tri.Add(o + 1); m.Mesh.Tri.Add(o + 2);
             }
@@ -88,17 +89,30 @@ namespace Darace.Sim
         // ---- Kariakoo market: a hall under concrete funnels that catch the rain ----
         static void Kariakoo(ModelMaker m, ModelMaker shop, ModelMaker p, double w, double d)
         {
-            m.Box(-w, w, d, 0, 0.35, Stone); double a = w - 1.6, b = d - 1.6; foreach (int e in new[] { -1, 1 })
+            m.Box(-w, w, d, 0, 0.35, Stone); double a = w - 1.6, b = d - 1.6;
+            void Front(double x0, double y0, double x1, double y1)
+            {   // a row of shops; the signs read from left to right as seen from the street
+                int o = shop.Mesh.Count; double wide = (Math.Abs(x1 - x0) + Math.Abs(y1 - y0)) * shop.Uv; for (int k = 0; k < 4; k++) { shop.V(k < 2 ? x0 : x1, k < 2 ? y0 : y1, k % 3 == 0 ? 0.35 : 3.6, 0xFFFFFFFF); shop.Mesh.Uv[2 * (o + k)] = (float)(k < 2 ? 0 : wide); shop.Mesh.Uv[2 * (o + k) + 1] = (float)(k % 3 == 0 ? 0 : TownMesh.Ground * shop.Uv); }
+                shop.Mesh.Quad(o, o + 1, o + 2, o + 3);
+            }
+            foreach (int e in new[] { -1, 1 })
             {
-                shop.Mesh.Quad(shop.V(e * b, -a, 0.35, 0xFFFFFFFF), shop.V(e * b, -a, 3.6, 0xFFFFFFFF), shop.V(e * b, a, 3.6, 0xFFFFFFFF), shop.V(e * b, a, 0.35, 0xFFFFFFFF)); shop.Mesh.Quad(shop.V(-b, e * a, 0.35, 0xFFFFFFFF), shop.V(-b, e * a, 3.6, 0xFFFFFFFF), shop.V(b, e * a, 3.6, 0xFFFFFFFF), shop.V(b, e * a, 0.35, 0xFFFFFFFF));
+                Front(e * b, -e * a, e * b, e * a); Front(e * b, e * a, -e * b, e * a);
                 for (int i = 0; i < 24; i++) { double y = -a + (i + 0.5) * a / 12; p.Box(y - 0.05, y + 0.05, 0.3, 4.2, 6.6, 0xC9BFA8FF, x: e * b); }
             }
-            m.Box(-a - 0.3, a + 0.3, b + 0.3, 3.6, 4.2, Grey); m.Box(-a + 0.6, a - 0.6, b - 0.6, 4.2, 6.8, 0x6A6660FF);
-            const int across = 3, along = 4; double sy = w / along, sx = d / across; for (int i = 0; i < along; i++) for (int k = 0; k < across; k++)
+            m.Box(-a - 0.3, a + 0.3, b + 0.3, 3.6, 4.2, Grey); m.Box(-a + 0.6, a - 0.6, b - 0.6, 4.2, 5.4, 0x6A6660FF);
+            // 24 funnels, four by six. The eight in the middle stand a metre higher, and hot air leaves through the gap.
+            const int across = 4, along = 6, steps = 4; double sy = w / along, sx = d / across, deep = 2.7; for (int i = 0; i < along; i++) for (int k = 0; k < across; k++)
             {
-                double y = -w + (2 * i + 1) * sy, x = -d + (2 * k + 1) * sx, up = (i + k) % 2 * 0.9; m.Slab(y, x, 0.35, 0.35, 0.3, 7 + up, Grey); m.Box(y - 0.35, y + 0.35, 0.35, 6.4 + up, 9.2 + up, Grey, y - sy * 0.98, y + sy * 0.98, sx * 0.98, x); m.Slab(y, x, sy * 0.98, sx * 0.98, 9.2 + up, 9.6 + up, Stone);
+                double y = -w + (2 * i + 1) * sy, x = -d + (2 * k + 1) * sx, top = i > 0 && i < along - 1 && k > 0 && k < across - 1 ? 10.4 : 9.4, hy = sy * 0.97, hx = sx * 0.97; m.Slab(y, x, 0.26, 0.26, 0.3, top - deep + 0.35, Grey);
+                foreach (int e in new[] { -1, 1 }) foreach (int f in new[] { -1, 1 })
+                {   // a quarter of the funnel: straight lines both ways, but curved as a whole
+                    int o = m.Mesh.Count; for (int u = 0; u <= steps; u++) for (int v = 0; v <= steps; v++) { double p1 = u / (double)steps, p2 = v / (double)steps; int n = m.V(x + f * hx * p2, y + e * hy * p1, top - deep * (1 - p1) * (1 - p2), Stone); m.Mesh.Uv[2 * n] = (float)((x + f * hx * p2) * m.Uv); m.Mesh.Uv[2 * n + 1] = (float)((y + e * hy * p1) * m.Uv); }
+                    for (int u = 0; u < steps; u++) for (int v = 0; v < steps; v++) { int q = o + u * (steps + 1) + v; m.Mesh.Quad(q, q + 1, q + steps + 2, q + steps + 1); }
+                }
+                foreach (int e in new[] { -1, 1 }) { m.Slab(y + e * hy, x, 0.07, hx + 0.07, top - 0.22, top + 0.16, Stone); m.Slab(y, x + e * hx, hy, 0.07, top - 0.22, top + 0.16, Stone); }
             }
-            p.Box(w - 0.2, w + 0.05, 5, 4.3, 5.6, 0x1F6B45FF);
+            p.Box(-3.4, 3.4, 0.12, 4.3, 5.5, 0x1F6B45FF, x: -b - 0.4); p.Box(-1.8, 1.8, 0.1, 0.35, 3.5, 0x17181AFF, x: -b - 0.05); // the main way in is on the west side
         }
 
         // ---- the national stadium: a bowl of seats in the colours of the flag, under a white ring ----

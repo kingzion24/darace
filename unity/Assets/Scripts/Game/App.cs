@@ -24,7 +24,7 @@ namespace Darace
             World = new World(JsonUtility.FromJson<MapData>(Resources.Load<TextAsset>("map").text)); RouteIndex = Mathf.Clamp(PlayerPrefs.GetInt("route", 0), 0, World.Routes.Length - 1); VehicleIndex = Mathf.Clamp(PlayerPrefs.GetInt("vehicle", 0), 0, 2);
             cam = Camera.main; if (!cam) { cam = new GameObject("Main Camera").AddComponent<Camera>(); cam.tag = "MainCamera"; } if (!cam.GetComponent<AudioListener>()) cam.gameObject.AddComponent<AudioListener>();
             cam.orthographic = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.grey; cam.nearClipPlane = 0.5f; cam.farClipPlane = 460; cam.allowHDR = false; cam.cullingMask = ~(1 << TownView.MapLayer | 1 << 9);
-            new GameObject("Town").AddComponent<TownView>().Build(World); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam); Sound = gameObject.AddComponent<Sound>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); OpenMenu(); Web.Ready();
+            new GameObject("Town").AddComponent<TownView>().Build(World); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam); Sound = gameObject.AddComponent<Sound>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); foreach (var k in TrafficKind.All) { Art.Model(k.Sprite); Art.Surface("model " + k.Sprite); } OpenMenu(); Web.Ready(); // load the traffic now, not in the middle of a race
         }
 
         // ---- menu ----
