@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright');
 const root = new URL('../../', import.meta.url), dir = new URL('unity/Assets/Resources/Sprites/', root), top = new URL('art/topdown/', root); for (const d of [dir, top]) mkdirSync(d, { recursive: true });
 // the game shows these as 3D models now; the drawings are kept for posters and posts
-const flat = /^(traffic_|tree_|umbrella_|landmark_|boda_|boat$|officer$|cone$|police_car$|finish$|buildings$|ground$|asphalt$|water$)/;
+const flat = /^(traffic_|tree_|umbrella_|landmark_|boda_|boat$|officer$|cone$|police_car$|finish$|buildings$|ground$|asphalt$|water$|dust$|spark$|skid$)/;
 const font = readFileSync(new URL('tools/sprites/bungee.woff2', root)).toString('base64');
 const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1500, height: 1500 } });
 p.on('pageerror', e => { console.error(e); process.exit(1); });
