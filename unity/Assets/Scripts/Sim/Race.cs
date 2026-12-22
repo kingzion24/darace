@@ -47,31 +47,35 @@ namespace Darace.Sim
     }
 
     [Flags] public enum Input : byte { None = 0, Left = 1, Right = 2, Brake = 4 }
-    public enum EventKind { Crash, Scrape, Slip, Splash, Rescue, Finish, Pothole, Busted }
+    public enum EventKind { Crash, Scrape, Slip, Splash, Rescue, Finish, Pothole, Busted, Unseen }
+    /// <summary>What traffic police stop you for, if they see it.</summary>
+    public enum Offence { None, Speeding, WrongWay, BusLane, Crash }
     public struct RaceEvent { public EventKind Kind; public double X, Y, Power; }
 
     /// <summary>One race. Same route, vehicle and inputs always give the same result.</summary>
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 2;
+        public const int Version = 3;
         public const int Hz = 60, MaxTicks = Hz * 60 * 10;
-        /// <summary>Police zones: be under the limit when you pass the officers or they stop you.</summary>
-        public const double SpeedLimit = 50 / 3.6, ZoneHalf = 14, StopSeconds = 3;
+        /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
+        public const double SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
         const double Dt = 1.0 / Hz, Range = 130, FinishRadius = 15;
 
         public readonly World World; public readonly Route Route; public readonly VehicleSpec V;
         public double X, Y, Hx, Hy, Vx, Vy, Steer, Boost, Stun, Held; public int Tick; public bool Finished, OnRoad = true, Sliding;
         public int StripUnder = -1; public readonly List<RaceEvent> Events = new List<RaceEvent>();
         public readonly List<TrafficCar> Active = new List<TrafficCar>();
-        readonly TrafficCar[][][] lanes; double safeX, safeY, safeHx, safeHy, nextX, nextY, nextHx, nextHy; int lostTicks, stuckTicks, lastHole = -1; readonly bool[] stopped;
+        readonly TrafficCar[][][] lanes; double safeX, safeY, safeHx, safeHy, nextX, nextY, nextHx, nextHy; int lostTicks, stuckTicks, lastHole = -1, seenTicks; readonly bool[] stopped; readonly int[] sins;
+        /// <summary>What the driver is doing wrong right now, what they were last stopped for, and by which policeman (-1 when free).</summary>
+        public Offence Doing, Caught; public int Cop = -1;
         public double Speed => Vx * Hx + Vy * Hy;
 
         public Race(World w, int route, int vehicle, bool traffic = true)
         {
             World = w; Route = w.Routes[route]; V = VehicleSpec.All[vehicle];
             Route.Ways[0].Line.Sample(4, out X, out Y, out Hx, out Hy); safeX = X; safeY = Y; safeHx = nextHx = Hx; safeHy = nextHy = Hy; nextX = X; nextY = Y;
-            stopped = new bool[w.Police.Length]; lanes = new TrafficCar[w.Strips.Length][][]; uint seed = 77;
+            stopped = new bool[w.Police.Length]; sins = new int[w.Police.Length]; lanes = new TrafficCar[w.Strips.Length][][]; uint seed = 77;
             for (int i = 0; i < lanes.Length; i++) lanes[i] = traffic ? MakeTraffic(w.Strips[i], ref seed) : new TrafficCar[0][];
         }
 
@@ -111,7 +115,7 @@ namespace Darace.Sim
         {
             Events.Clear(); if (Finished) return; Tick++;
             Drive(input); X += Vx * Dt; Y += Vy * Dt;
-            MoveTraffic(); HitTraffic(); HitBuildings(); RoadConditions(); Rescue(input);
+            MoveTraffic(); HitTraffic(); HitBuildings(); RoadConditions(); Police(); Rescue(input);
             double fx = X - Route.FinishX, fy = Y - Route.FinishY;
             if (fx * fx + fy * fy < FinishRadius * FinishRadius) { Finished = true; Emit(EventKind.Finish, X, Y, 1); }
         }
@@ -173,8 +177,10 @@ namespace Darace.Sim
             }
         }
 
+        bool HitCar;
         void HitTraffic()
         {
+            HitCar = false;
             foreach (var c in Active)
             {
                 double dx = X - c.X, dy = Y - c.Y; var k = TrafficKind.All[c.Kind]; double reach = k.HalfL + V.Half + 3; if (dx * dx + dy * dy > reach * reach) continue;
@@ -197,7 +203,7 @@ namespace Darace.Sim
                     c.SideV = Math.Max(-11, Math.Min(11, c.SideV * 0.5 + away * Math.Min(11, give * 1.5))); c.Push = Math.Max(-20, Math.Min(20, c.Push - (nx * c.Hx + ny * c.Hy) * give));
                     if (-vn > 4)
                     {
-                        c.Stun = 1.6; if (V.Mass < 1 && -vn > 9) { Stun = 0.7; Vx *= 0.6; Vy *= 0.6; }
+                        HitCar = true; c.Stun = 1.6; if (V.Mass < 1 && -vn > 9) { Stun = 0.7; Vx *= 0.6; Vy *= 0.6; }
                         Emit(EventKind.Crash, px - nx * V.Radius, py - ny * V.Radius, Math.Min(1, -vn / 25));
                     }
                 }
@@ -247,12 +253,45 @@ namespace Darace.Sim
                 Emit(EventKind.Pothole, h.X, h.Y, Math.Min(1, f / 30)); lastHole = i; break;
             }
             if (hit < 0) lastHole = -1;
+        }
+
+        /// <summary>Where a policeman looks: at the traffic coming to him, across the road to the traffic going away, then off to the pavement for a while.</summary>
+        public void Look(int cop, out double lx, out double ly)
+        {
+            var z = World.Police[cop]; double t = (Tick + cop * 211) % (13 * Hz) * Dt, k = t < 3.5 ? 0 : t < 4.5 ? (t - 3.5) * 2 : t < 6.5 ? 2 : t < 7 ? 2 + (t - 6.5) * 2 : t < 12.5 ? 3 : 3 + (t - 12.5) * 2; // quarter turns
+            double across = -(z.X - z.Px) * z.Ty + (z.Y - z.Py) * z.Tx > 0 ? 1 : -1, rx = -z.Ty * across, ry = z.Tx * across; // towards the road
+            double a = k <= 1 ? k - 1 : k <= 3 ? 1 - Math.Abs(k - 2) : 3 - k, b = k <= 2 ? 1 - Math.Abs(k - 1) : k <= 3 ? 2 - k : k - 4; lx = z.Tx * a + rx * b; ly = z.Ty * a + ry * b; double n = Math.Sqrt(lx * lx + ly * ly); lx /= n; ly /= n;
+        }
+        /// <summary>True when he is facing the player's side, however far. For the warning on screen.</summary>
+        public bool Watched(int cop) { var z = World.Police[cop]; Look(cop, out var lx, out var ly); double dx = X - z.Px, dy = Y - z.Py; return dx * lx + dy * ly > SeeAngle * Math.Sqrt(dx * dx + dy * dy); }
+        /// <summary>True when that policeman can see the player: near enough, in front of him, and not behind a building or a big vehicle.</summary>
+        public bool Sees(int cop)
+        {
+            var z = World.Police[cop]; double dx = X - z.Px, dy = Y - z.Py, d2 = dx * dx + dy * dy; if (d2 > SeeRange * SeeRange) return false;
+            if (d2 > 4) { Look(cop, out var lx, out var ly); if (dx * lx + dy * ly < SeeAngle * Math.Sqrt(d2)) return false; }
+            foreach (var c in Active)
+            {   // where the line of sight crosses the long middle of a bus or truck
+                var k = TrafficKind.All[c.Kind]; if (k.HalfL < 3) continue; double ex = c.X - z.Px, ey = c.Y - z.Py, cross = dx * c.Hy - dy * c.Hx; if (Math.Abs(cross) < 1e-6) continue;
+                double t = (ex * c.Hy - ey * c.Hx) / cross, s = (ex * dy - ey * dx) / cross; if (t > 0.02 && t < 0.98 && Math.Abs(s) < k.HalfL) return false;
+            }
+            return World.Clear(z.Px, z.Py, X, Y);
+        }
+
+        /// <summary>An offence only counts when a policeman sees it. Then he stops you. If nobody looks, you get away with it.</summary>
+        void Police()
+        {
+            double f = Speed; if (Held <= 0) Cop = -1; Doing = f > 3 ? World.RoadRule(X, Y, Hx, Hy) : Offence.None; if (HitCar) Doing = Offence.Crash;
+            bool fast = f > SpeedLimit + 0.8, seen = false;
             for (int i = 0; i < stopped.Length; i++)
             {
-                var z = World.Police[i]; double dx = X - z.X, dy = Y - z.Y;
-                if (stopped[i] || Math.Abs(dx * z.Tx + dy * z.Ty) > ZoneHalf || Math.Abs(-dx * z.Ty + dy * z.Tx) > 14 || Hx * z.Tx + Hy * z.Ty < 0) continue;
-                if (f > SpeedLimit + 0.8) { stopped[i] = true; Held = StopSeconds; Emit(EventKind.Busted, X, Y, 1); }
+                var z = World.Police[i]; double dx = X - z.Px, dy = Y - z.Py, d2 = dx * dx + dy * dy;
+                if (d2 > 60 * 60) { if (sins[i] > Hz / 2 && !stopped[i]) Emit(EventKind.Unseen, X, Y, 1); sins[i] = 0; stopped[i] = false; continue; }
+                if (stopped[i] || Held > 0) continue; var what = Doing != Offence.None ? Doing : fast && d2 < SpeedRange * SpeedRange ? Offence.Speeding : Offence.None;
+                if (what == Offence.None || d2 > SeeRange * SeeRange) continue; if (what != Offence.Speeding) sins[i]++; if (!Sees(i)) continue; seen = true;
+                if (what != Offence.Crash && ++seenTicks < Hz / 5) continue; // a glimpse is not enough
+                stopped[i] = true; Held = StopSeconds; Cop = i; Caught = what; seenTicks = 0; Emit(EventKind.Busted, X, Y, 1);
             }
+            if (!seen) seenTicks = 0;
         }
 
         void Rescue(Input input)
@@ -365,8 +404,8 @@ namespace Darace.Sim
             if (blocked) i |= Input.Brake;
             foreach (var z in r.World.Police)
             {
-                double a = (z.X - r.X) * z.Tx + (z.Y - r.Y) * z.Ty - Race.ZoneHalf, c = Math.Abs(-(z.X - r.X) * z.Ty + (z.Y - r.Y) * z.Tx);
-                if (c < 20 && a > -2 * Race.ZoneHalf - 2 && a < 60 && r.Hx * z.Tx + r.Hy * z.Ty > 0 && f > Math.Sqrt(Race.SpeedLimit * Race.SpeedLimit + 1.6 * r.V.Brake * Math.Max(0, a - 2))) i |= Input.Brake;
+                double a = (z.X - r.X) * z.Tx + (z.Y - r.Y) * z.Ty - Race.SpeedRange, c = Math.Abs(-(z.X - r.X) * z.Ty + (z.Y - r.Y) * z.Tx);
+                if (c < 20 && a > -2 * Race.SpeedRange - 2 && a < 60 && r.Hx * z.Tx + r.Hy * z.Ty > 0 && f > Math.Sqrt(Race.SpeedLimit * Race.SpeedLimit + 1.6 * r.V.Brake * Math.Max(0, a - 2))) i |= Input.Brake;
             }
             return i;
         }

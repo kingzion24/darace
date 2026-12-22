@@ -99,6 +99,20 @@ namespace Darace.Sim
             }
             Head(m, lean * 1.25 + 0.015, hip + 0.02 + 0.72, skin, helmet, null, false); m.Shift(from, x, y);
         }
+        /// <summary>Traffic police in white. Watching, he keeps his hands behind his back; stopping you, he holds up a flat hand and blows his whistle.</summary>
+        public static void Police(ModelMaker m, bool stop)
+        {
+            const uint white = 0xE2DFD6F0, black = 0x1A1A1E90, gold = 0xC79A3A60, skin = 0x5A3A2AC0; double hip = 0.92, sh = hip + 0.47, z = hip + 0.74;
+            foreach (int s in new[] { -1, 1 }) Leg(m, white, new[] { s * 0.085, 0, hip }, new[] { s * 0.1, 0.02, 0.5 }, new[] { s * 0.12, 0, 0 }, skin, false); Torso(m, white, skin, 0, hip + 0.02, 0.01, 1);
+            Tube(m, black, 14, new[] { 0, 0, hip + 0.03, 0.17, 0.127, 0, 0, hip + 0.085, 0.165, 0.123 }); m.Box(0.12, 0.135, 0.03, hip + 0.035, hip + 0.08, gold); foreach (int s in new[] { -1, 1 }) m.Box(-0.03, 0.03, 0.05, sh + 0.062, sh + 0.075, black, x: s * 0.13);
+            foreach (int s in new[] { -1, 1 })
+            {
+                double[] a = { s * 0.17, 0.01, sh }; if (!stop) { Arm(m, white, skin, a, new[] { s * 0.25, -0.1, sh - 0.27 }, new[] { s * 0.05, -0.19, sh - 0.42 }, true); continue; }
+                if (s < 0) Arm(m, white, skin, a, new[] { s * 0.27, 0.16, sh - 0.12 }, new[] { s * 0.05, 0.2, z - 0.1 }, true); else Arm(m, white, 0xE8E6DEF0, a, new[] { 0.37, 0.14, sh + 0.02 }, new[] { 0.4, 0.27, sh + 0.27 }, true);
+            }
+            Head(m, 0.02, z, skin, null, null, false); if (stop) m.Rod(0, 0.1, z - 0.062, 0, 0.15, z - 0.066, 0.009, 0.013, gold, 6);
+            Tube(m, black, 16, new[] { 0, 0.012, z + 0.045, 0.089, 0.108, 0, 0.012, z + 0.085, 0.091, 0.11 }); Tube(m, white, 16, new[] { 0, 0.012, z + 0.085, 0.092, 0.111, 0, 0.018, z + 0.125, 0.128, 0.145, 0, 0.018, z + 0.14, 0.122, 0.138, 0, 0.012, z + 0.155, 0.002, 0.002 }); m.Ball(0, 0.125, z + 0.05, 0.075, 0.05, 0.012, black, 10, 4); m.Ball(0, 0.128, z + 0.1, 0.017, 0.008, 0.02, gold, 6, 4);
+        }
         static uint Cloths(uint c) => c & 0xFFFFFF00 | 0xF0;
     }
 }

@@ -30,7 +30,7 @@ namespace Darace
 
             foreach (var z in w.Police)
             {
-                double nx = -z.Ty, ny = z.Tx; var r = Art.Stamp(transform, "sign_50", 5); r.transform.localPosition = Art.At(z.X - nx * 6.4 - z.Tx * 55, z.Y - ny * 6.4 - z.Ty * 55, 2.4f); r.transform.localRotation = Art.Board(z.Tx, z.Ty); r.transform.localScale = Vector3.one * 0.7f;
+                w.Kerb(z, -40, 0.9, out var px, out var py); var r = Art.Stamp(transform, "sign_50", 5); r.transform.localPosition = Art.At(px, py, 2.4f); r.transform.localRotation = Art.Board(z.Tx, z.Ty); r.transform.localScale = Vector3.one * 0.7f;
             }
             // street names on the corners, the way people remember turns
             foreach (var q in w.Data.signs)

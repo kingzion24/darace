@@ -62,7 +62,8 @@ namespace Darace.Sim
     /// <summary>A race from A to B with three suggested roads, quickest first. The game suggests the middle one. Any street counts: only the finish matters.</summary>
     public class Route { public string Id, From, To; public Way[] Ways; public Way Suggested => Ways[Ways.Length / 2]; public double FinishX, FinishY; }
 
-    public class PoliceZone { public double X, Y, Tx, Ty; }
+    /// <summary>A traffic policeman. X, Y is a spot on the road, T the way its traffic goes, and Px, Py where he stands at the kerb.</summary>
+    public class PoliceZone { public double X, Y, Tx, Ty, Px, Py; }
     public class Pothole { public double X, Y, R; }
 
     public class World
@@ -116,7 +117,7 @@ namespace Darace.Sim
             for (int i = 0; i < Police.Length; i++)
             {
                 double tx = d.police[4 * i + 2], ty = d.police[4 * i + 3], n = Math.Sqrt(tx * tx + ty * ty);
-                Police[i] = new PoliceZone { X = d.police[4 * i] / 10.0, Y = d.police[4 * i + 1] / 10.0, Tx = tx / n, Ty = ty / n };
+                Police[i] = new PoliceZone { X = d.police[4 * i] / 10.0, Y = d.police[4 * i + 1] / 10.0, Tx = tx / n, Ty = ty / n }; Kerb(Police[i], 0, 0.7, out Police[i].Px, out Police[i].Py);
             }
         }
 
@@ -131,6 +132,41 @@ namespace Darace.Sim
             if (x < minX || y < minY) return None; int i = (int)((x - minX) / Cell), j = (int)((y - minY) / Cell);
             return i >= cols || j >= rows ? None : g[j * cols + i] ?? None;
         }
+        /// <summary>The first free place beside the road next to a policeman: 'on' metres further along, 'gap' metres from the tarmac. Left side of the traffic if there is room.</summary>
+        public void Kerb(PoliceZone z, double on, double gap, out double px, out double py)
+        {
+            for (int k = 0; k < 14; k++) for (int side = -1; side <= 1; side += 2)
+            {   // no room here: try a little further along, forwards and back
+                double at = on + (k + 1) / 2 * 5 * (k % 2 == 0 ? 1 : -1);
+                for (double o = 2; o < 22; o += 0.25) { px = z.X + z.Tx * at - z.Ty * o * side; py = z.Y + z.Ty * at + z.Tx * o * side; if (RoadGap(px, py, out _) >= gap) { if (!Blocked(px, py, 0.4)) return; break; } }
+            }
+            px = z.X + z.Tx * on + z.Ty * 6; py = z.Y + z.Ty * on - z.Tx * 6;
+        }
+        bool Blocked(double x, double y, double more)
+        {
+            foreach (int i in BuildingsNear(x, y)) { var b = Buildings[i]; double dx = x - b.X, dy = y - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + more && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + more) return true; }
+            return false;
+        }
+        /// <summary>True when no building stands between two points.</summary>
+        public bool Clear(double ax, double ay, double bx, double by)
+        {
+            double dx = bx - ax, dy = by - ay; int n = (int)(Math.Sqrt(dx * dx + dy * dy) / 1.5) + 1;
+            for (int i = 1; i < n; i++) if (Blocked(ax + dx * i / n, ay + dy * i / n, 0)) return false; return true;
+        }
+        /// <summary>What a driver at x, y heading (hx, hy) is doing wrong by being on this road. Where roads cross, any road that allows it is enough.</summary>
+        public Offence RoadRule(double x, double y, double hx, double hy)
+        {
+            var found = Offence.None;
+            foreach (int v in At(roadCells, x, y))
+            {
+                var st = Strips[v >> 12]; int k = v & 4095; var l = st.Line; double ax = l.X[k - 1], ay = l.Y[k - 1], dx = l.X[k] - ax, dy = l.Y[k] - ay, q = dx * dx + dy * dy; if (q < 1e-6) continue;
+                double t = Math.Max(0, Math.Min(1, ((x - ax) * dx + (y - ay) * dy) / q)), ex = x - ax - t * dx, ey = y - ay - t * dy; if (ex * ex + ey * ey > st.Half * st.Half) continue;
+                if (st.Class == "busway") { if (found == Offence.None) found = Offence.BusLane; continue; }
+                if (!st.OneWay || (dx * hx + dy * hy) / Math.Sqrt(q) > -0.7) return Offence.None; found = Offence.WrongWay;
+            }
+            return found;
+        }
+
         public List<int> HolesNear(double x, double y) => At(holeCells, x, y);
         public List<int> BuildingsNear(double x, double y) => At(buildingCells, x, y);
 

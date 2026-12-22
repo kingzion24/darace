@@ -313,12 +313,17 @@ for (let i = 0; i < 600; i++) { const q = [posta[0] + R(-250, 1000), posta[1] + 
 for (const p of resample(water[0], 11)) { const q = [p[0] + R(-3, 3), p[1] + R(-3, 3)]; if (spine.some(s => dist(p, s) < 140) && okTree(q, 1.8)) trees.push([...q, R(2.4, 3.6), 1]); }
 const clear = trees.filter(t => { for (const b of around(blds, t[0], t[1])) if (hit(b, { x: t[0], y: t[1], ux: 1, uy: 0, w: 1, d: 1 }, 0)) return false; return true; });
 
-// ---- road conditions: pothole stretches and police speed zones, placed by distance along a route -----
+// ---- road conditions: pothole stretches, placed by distance along a route -----
 const at = (r, km) => { const f = resample(r.p, 2), i = Math.min(f.length - 3, Math.round(km * 1000 * SCALE / 2)); const a = f[i], b = f[i + 2], L = dist(a, b); return { p: a, t: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] }; };
-const holes = [], police = [];
+const holes = [];
 for (const [ri, from, to] of [[0, 2.8, 3.1], [0, 5.6, 6.0], [0, 8.4, 9.0], [0, 10.6, 11.1], [1, 1.1, 1.4], [1, 5.0, 5.4], [2, 5.4, 6.2], [3, 1.4, 1.65], [4, 2.0, 2.2], [5, 1.3, 1.5]])
   for (let km = from; km < to; km += 0.011) { const { p, t } = at(routes[ri], km), o = R(-4.6, 4.6), h = [p[0] - t[1] * o, p[1] + t[0] * o, R(0.6, 1.25)]; if (holes.every(q => dist(q, h) > 2.6)) holes.push(h); }
-for (const [ri, km] of [[0, 1.7], [0, 7.6], [0, 10.0], [1, 4.0], [2, 7.0], [3, 0.8], [4, 1.5]]) { const { p, t } = at(routes[ri], km); police.push([p[0], p[1], t[0] * 100, t[1] * 100]); }
+// ---- traffic police: each one is a spot on a road and the way its traffic goes. World finds the kerb he stands on. ----
+const police = [], post = (p, t, apart) => { if (police.every(q => dist(q, p) > apart)) police.push([p[0], p[1], t[0] * 100, t[1] * 100]); };
+for (const r of routes) { const km = r.p.slice(1).reduce((s, p, i) => s + dist(r.p[i], p), 0) / SCALE / 1000; for (const f of [0.14, 0.38, 0.62, 0.86]) { const { p, t } = at(r, km * f); post(p, t, 190); } }
+// some one-way streets are watched near the end where wrong-way drivers would come in, the others are not
+for (const s of strips) if (s.one && s.c !== 'busway' && !/link|service/.test(s.c)) { const f = resample(s.p, 2); if (f.length < 60) continue; const i = f.length - 22, p = f[i]; if (routes.some(r => lineDist(p, r.p) < 120)) post(p, along(f, i), 240); }
+console.log('police', police.length);
 
 // ---- neighbourhood names (approximate centres, please correct) ----------------------------------
 const places = [['Posta', 39.2895, -6.8172], ['Kivukoni', 39.2950, -6.8180], ['Stesheni', 39.2852, -6.8225], ['Gerezani', 39.2815, -6.8268], ['Bandari', 39.2845, -6.8309], ['Kurasini', 39.2856, -6.8385], ['Mgulani', 39.2823, -6.8480], ['Sabasaba', 39.2788, -6.8575], ['Mtoni', 39.2755, -6.8685], ['Kwa Aziz Ali', 39.2698, -6.8785], ['Mtongani', 39.2695, -6.8880], ['Mission', 39.2682, -6.8965], ['Zakhem', 39.2696, -6.9050], ['Rangi Tatu', 39.2704, -6.9160], ['Mnazi Mmoja', 39.2812, -6.8195], ['Kisutu', 39.2835, -6.8135], ['Kariakoo', 39.2755, -6.8175], ['Fire', 39.2780, -6.8150]].map(([n, x, y]) => [n, ...P([x, y]).map(v => Math.round(v))]);

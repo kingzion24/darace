@@ -4,6 +4,39 @@ A free racing game on the real streets of Dar es Salaam, played in a phone brows
 
 Powered by Hareha Labs.
 
+## Start here
+
+New to the project, or Claude Code opening it for the first time? Read this part, then go to the section you need.
+
+**What it is.** A race lasts from one to about five minutes. Each race has three real roads to the finish, and the game suggests only the middle one, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city.
+
+**How it is made.** The game is a Unity 6 project, built for the web. A small .NET 8 server keeps the scores. One Docker container serves both.
+
+| Folder | What is in it |
+| --- | --- |
+| `unity/Assets/Scripts/Sim` | the race: driving, traffic, police, the map. No Unity code, because the server runs these files too |
+| `unity/Assets/Scripts/Game` | what you see and press: camera, screens, sound, sharing. `App.cs` is where it starts |
+| `unity/Assets/Resources` | models, photo surfaces, shaders, fonts and `map.json`, the finished town |
+| `server` | scores, ghosts and friend codes, all in `Program.cs` |
+| `data`, `tools` | the real map of Dar, and the scripts that turn it into `map.json`, pictures and models |
+| `sim-tests` | drives every race and checks the rules |
+
+**Where to go next**
+
+- To play it: [Play it in Unity](#play-it-in-unity)
+- To put it on a server: [Put it online](#put-it-online)
+- To change something: [Change things](#change-things) says which file
+- To understand it: [How it works](#how-it-works)
+
+**Before you change code**
+
+1. In `Sim`, use only `+ - * /` and `Math.Sqrt`, `Floor`, `Min`, `Max` and `Abs` for anything that affects the race. The server must get exactly the same result as the phone. The list of rules is at the top of `World.cs`.
+2. If driving, traffic, police or the map change, add 1 to `Race.Version`.
+3. Do not edit `map.json` by hand. Change `tools/build-map.mjs` and run `npm run map`.
+4. Run `dotnet run -c Release --project sim-tests` before you push. Every line should say `ok`.
+
+**State of the project.** All the code is written and compiles, and the race rules are tested. Still to be checked: a full run in the Unity editor, the web build, and its speed on real phones.
+
 ## Play it in Unity
 
 1. Install [Unity Hub](https://unity.com/download) and any Unity 6 editor. In the installer, tick **Web Build Support**.
@@ -61,7 +94,8 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | Photo surfaces: road, soil, walls, shop signs, leaves, sky | pictures in `unity/Assets/Resources/Surfaces`. To make them again from the scans: `python3 tools/textures/build.py <folder>` |
 | Sun, haze, shadow distance | `unity/Assets/Scripts/Game/Config.cs`, and the shaders in `unity/Assets/Resources/Shaders` |
 | Buttons, logo, signs | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
-| Races, potholes, police, which landmarks stand where | `tools/build-map.mjs`, then `npm run map` |
+| Traffic police: how far they see, where they look, what they stop you for | `Look`, `Sees` and `Police` in `unity/Assets/Scripts/Sim/Race.cs` |
+| Races, potholes, where police stand, which landmarks stand where | `tools/build-map.mjs`, then `npm run map` |
 | Real roads, lanes, buildings, names, coast | downloaded into `data` by `python3 tools/data/fetch.py <empty folder>` (needs `pip install duckdb shapely`), then `npm run map` |
 
 After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild the web game **and** restart the server. Old times then stop counting, because they were set on a different town.
@@ -71,6 +105,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - `unity/Assets/Scripts/Sim` is the race itself: plain C# with no Unity in it. The game and the server run the same files.
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
 - `tools/build-map.mjs` searches the road network for three ways between the two places, times them, and suggests the middle one.
+- Traffic police look up the road, down the road, and away for a while. Going the wrong way, using the mwendokasi lane, speeding past them or hitting a car costs a 3 second stop, but only if they see it. Buildings, buses and trucks hide you.
 - On the map screen, each person counts once for each road they finished on.
 - The camera rides low behind the vehicle. Trees and people are built only when you come near them, to keep phones fast.
 - `art/topdown` holds the first, top-down drawings of the vehicles and town. The game no longer loads them; use them for posters and posts.

@@ -174,10 +174,9 @@ namespace Darace.Sim
                 At(px, py, Math.Cos(a), Math.Sin(a), m => { if (kind == 4) Boat(m, r); else Stall(m, r, kind == 2 ? Red : 0x1B86C9FFu, i); });
             }
             foreach (var z in w.Police)
-            {
-                double nx = -z.Ty, ny = z.Tx; At(z.X - nx * 5.2, z.Y - ny * 5.2, -z.Tx, -z.Ty, Officer); At(z.X - nx * 5.6 - z.Tx * 3, z.Y - ny * 5.6 - z.Ty * 3, -z.Tx, -z.Ty, Officer);
-                double px = z.X - nx * 6.6 + z.Tx * 5, py = z.Y - ny * 6.6 + z.Ty * 5; put(px, py, s => Stand(s, "police_car", px, py, z.Tx, z.Ty));
-                for (int i = 0; i < 4; i++) At(z.X - nx * 4.4 + z.Tx * (i * 3 - 4), z.Y - ny * 4.4 + z.Ty * (i * 3 - 4), 0, 1, Cone); At(z.X - nx * 6.4 - z.Tx * 55, z.Y - ny * 6.4 - z.Ty * 55, z.Tx, z.Ty, m => m.Rod(0, 0.05, 0, 0, 0.05, 2.3, 0.05, 0.05, Steel));
+            {   // the policeman himself moves, so RaceView draws him
+                w.Kerb(z, 7, 1.7, out var px, out var py); put(px, py, s => Stand(s, "police_car", px, py, z.Tx, z.Ty));
+                for (int i = 0; i < 3; i++) { w.Kerb(z, i * 1.6 - 5, 0.35, out var cx, out var cy); At(cx, cy, 0, 1, Cone); } w.Kerb(z, -40, 0.9, out var gx, out var gy); At(gx, gy, z.Tx, z.Ty, m => m.Rod(0, 0.05, 0, 0, 0.05, 2.3, 0.05, 0.05, Steel));
             }
             foreach (var s in w.Data.signs) At(s.x / 10.0, s.y / 10.0, 0, 1, m => m.Rod(0, 0, 0, 0, 0, 3.2, 0.06, 0.05, Steel));
             foreach (var q in w.Data.named) { Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out _, out var wide, out var high); uint c = q.n.Length % 3 == 0 ? 0x16305AFFu : q.n.Length % 3 == 1 ? 0x23262BFFu : 0x7A1F1CFFu; At(x, y, tx, ty, m => m.Box(0.03, 0.12, wide, z - high, z + high, c)); }
@@ -236,11 +235,8 @@ namespace Darace.Sim
             double l = r * 1.2; var b = m.Box(-l * 0.8, l * 0.75, l * 0.22, 0, 0.75, White, -l * 0.9, l, l * 0.3); b.Both(0, 1, 0.6, 0.85, 0x1B86C9FF).Paint('T', 0.12, 0.88, 0.06, 0.9, 0x9A6B3FFF); m.Rod(0, l * 0.15, 0.7, 0, l * 0.15, l * 1.1 + 1, 0.07, 0.05, 0x6E4E36FF);
             int o = m.V(0, l * 0.75, 0.9, 0xF3E7CBFF); m.V(0.05, -l * 0.6, l * 1.15 + 1, 0xFFF8E6FF); m.V(l * 0.12, -l * 0.75, 1.1, 0xE7D9B8FF); m.Mesh.Tri.Add(o); m.Mesh.Tri.Add(o + 1); m.Mesh.Tri.Add(o + 2);
         }
-        static void Officer(ModelMaker m)
-        {   // white traffic police uniform, one arm up to stop you
-            uint white = 0xE2DFD6F0; m.Person(0, 0, 0, white, white, Skin, false, null, null, 0.01); m.Rod(0, 0, 0.93, 0, 0, 0.98, 0.17, 0.17, Dark, 12); m.Rod(0.19, 0.02, 1.38, 0.33, 0.12, 1.52, 0.062, 0.05, white, 8); m.Rod(0.33, 0.12, 1.52, 0.36, 0.2, 1.8, 0.05, 0.04, white, 8); m.Ball(0.365, 0.21, 1.86, 0.04, 0.022, 0.07, 0xF0EEE6F0, 8, 5);
-            m.Rod(0, -0.005, 1.76, 0, -0.005, 1.8, 0.088, 0.09, Dark, 12); m.Rod(0, 0, 1.8, 0, 0, 1.85, 0.115, 0.12, white, 14, true); m.Ball(0, 0.085, 1.765, 0.07, 0.05, 0.012, Dark, 10, 4);
-        }
+        /// <summary>A traffic policeman, watching or stopping someone.</summary>
+        public static MeshLists Officer(bool stop) { var m = new ModelMaker().Local(); People.Police(m, stop); return m.Mesh; }
         static void Cone(ModelMaker m) { m.Box(-0.22, 0.22, 0.22, 0, 0.05, Dark); m.Rod(0, 0, 0.05, 0, 0, 0.32, 0.17, 0.115, 0xF0641EFF, 8); m.Rod(0, 0, 0.32, 0, 0, 0.5, 0.115, 0.075, White, 8); m.Rod(0, 0, 0.5, 0, 0, 0.72, 0.075, 0.03, 0xF0641EFF, 8, true); }
         /// <summary>The arch you drive under at the end.</summary>
         public static MeshLists Finish(double half)

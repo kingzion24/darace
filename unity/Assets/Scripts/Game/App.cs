@@ -113,7 +113,8 @@ namespace Darace
                     case EventKind.Pothole: Sound.Thud(); Web.Buzz(25); break;
                     case EventKind.Slip: Sound.Whoosh(); break;
                     case EventKind.Splash: Sound.Splash(); hud.Say("SPLASH!", "That is the sea", 1.5f); break;
-                    case EventKind.Busted: Sound.Whistle(); Web.Buzz(200); hud.Say("SIMAMA!", "The police stopped you for speeding", 3.2f); break;
+                    case EventKind.Busted: Sound.Whistle(); Web.Buzz(200); hud.Say("SIMAMA!", race.Caught == Offence.WrongWay ? "He saw you go the wrong way" : race.Caught == Offence.BusLane ? "He saw you in the mwendokasi lane" : race.Caught == Offence.Crash ? "He saw you hit that car" : "He saw you speeding", 3.2f); break;
+                    case EventKind.Unseen: hud.Say("UMEPONA!", "The police did not see you", 1.6f); break;
                 }
         }
 

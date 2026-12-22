@@ -26,7 +26,7 @@ namespace Darace
     {
         class Puff { public SpriteRenderer R; public float Age, Life; public Vector3 V; public float Grow, Alpha, Spin; public bool Flat, Smoke; }
         Race race; Camera cam; Transform body; MeshFilter shape; SpriteRenderer shadow; TextMesh slogan; MaterialPropertyBlock tint; Vector2 prev, prevDir, now, dir; float shake, jolt, back; Vector2 camPos, camDir;
-        readonly List<MeshFilter> cars = new List<MeshFilter>(); readonly List<SpriteRenderer> shades = new List<SpriteRenderer>(); readonly List<Puff> puffs = new List<Puff>(); int nextPuff; float dustT, exhaustT;
+        readonly List<MeshFilter> cars = new List<MeshFilter>(); readonly List<SpriteRenderer> shades = new List<SpriteRenderer>(); readonly List<Puff> puffs = new List<Puff>(); readonly Dictionary<int, MeshFilter> police = new Dictionary<int, MeshFilter>(); Mesh watching, stopping; int nextPuff; float dustT, exhaustT;
         public readonly List<Rival> Rivals = new List<Rival>(); public Vector2 Position => now; public Vector2 Heading => dir;
 
         public void Init(Camera c) { cam = c; }
@@ -80,6 +80,7 @@ namespace Darace
             }
             for (int i = n; i < cars.Count; i++) { cars[i].gameObject.SetActive(false); shades[i].enabled = false; }
 
+            Watchers(p, dt);
             foreach (var g in Rivals)
             {
                 bool seen = (g.Pos - p).sqrMagnitude < 150 * 150; if (g.Body) { g.Body.enabled = seen; g.Label.gameObject.SetActive(seen); } if (!seen) continue;
@@ -102,6 +103,17 @@ namespace Darace
                 float k = q.Age / q.Life; q.R.transform.localPosition += q.V * dt; q.R.transform.localScale = Vector3.one * (q.Smoke ? 0.35f + q.Grow * 0.5f * Mathf.Sqrt(k) : 1 + q.Grow * k); if (!q.Flat) q.R.transform.localRotation = cam.transform.rotation * Quaternion.Euler(0, 0, q.Spin); var c = q.R.color; c.a = q.Alpha * (1 - k); q.R.color = c;
             }
             MoveCamera(p, d, speed, dt, cinematic);
+        }
+        /// <summary>The traffic police close by. They look up and down the road; whoever caught you turns to you with a hand up.</summary>
+        void Watchers(Vector2 p, float dt)
+        {
+            for (int i = 0; i < race.World.Police.Length; i++)
+            {
+                var z = race.World.Police[i]; var at = new Vector2((float)z.Px, (float)-z.Py); bool near = (at - p).sqrMagnitude < 160 * 160; police.TryGetValue(i, out var o); if (o && o.gameObject.activeSelf != near) o.gameObject.SetActive(near); if (!near) continue;
+                if (!o) { if (!watching) { watching = Art.ToMesh(Models.Officer(false)); stopping = Art.ToMesh(Models.Officer(true)); } police[i] = o = Art.Solid(transform, "Traffic police", watching, Art.Surface("paint")).GetComponent<MeshFilter>(); o.transform.localPosition = at; }
+                bool stop = race.Cop == i; var pose = stop ? stopping : watching; if (o.sharedMesh != pose) o.sharedMesh = pose; race.Look(i, out var lx, out var ly); var to = stop ? p - at : new Vector2((float)lx, (float)-ly);
+                o.transform.localRotation = Quaternion.Slerp(o.transform.localRotation, Facing(to), 1 - Mathf.Exp(-dt * 10));
+            }
         }
         static void Shade(SpriteRenderer s, Vector2 p, Quaternion r, float hl, float hw) { s.transform.localPosition = p; s.transform.localRotation = r; s.transform.localScale = new Vector3(hw * 1.35f, hl * 1.3f, 1); s.color = new Color(1, 1, 1, 0.8f); }
 
