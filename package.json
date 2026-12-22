@@ -1,0 +1,7 @@
+{
+  "name": "darace-tools",
+  "private": true,
+  "type": "module",
+  "scripts": { "map": "node tools/build-map.mjs", "sprites": "node tools/sprites/make.mjs" },
+  "devDependencies": { "playwright": "^1.63.0" }
+}

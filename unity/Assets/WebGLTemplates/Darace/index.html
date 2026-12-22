@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{{ PRODUCT_NAME }}}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#14182b">
+<meta name="description" content="Race across the real streets of Dar es Salaam. No guide, only what you know. Free to play, by {{{ COMPANY_NAME }}}.">
+<meta property="og:title" content="{{{ PRODUCT_NAME }}}">
+<meta property="og:description" content="Posta to Mbagala. How fast can you get there?">
+<style>
+html,body{margin:0;height:100%;background:#17868f;overflow:hidden;overscroll-behavior:none;font:18px/1.4 system-ui,sans-serif;color:#fff6dc;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#game{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;touch-action:none;outline:0;-webkit-tap-highlight-color:transparent}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#17868f;text-align:center;padding:24px}
+#load img{width:min(78vw,420px)}#load p{margin:0}
+#bar{width:min(70vw,340px);height:16px;border-radius:8px;background:#14182b;overflow:hidden}#bar i{display:block;height:100%;width:3%;background:#ffc52e;border-radius:8px;transition:width .2s}
+dialog{border:0;border-radius:20px;padding:24px;width:min(88vw,400px);box-sizing:border-box;background:#fff6dc;color:#14182b;text-align:center;max-height:94dvh}
+dialog::backdrop{background:rgba(20,24,43,.75)}dialog h2{margin:0 0 14px;font-size:24px;line-height:1.2}
+dialog input{width:100%;box-sizing:border-box;font:700 28px system-ui;padding:12px;border:3px solid #14182b;border-radius:12px;text-align:center;background:#fff;color:#14182b;-webkit-user-select:text;user-select:text}
+dialog .code{text-transform:uppercase;letter-spacing:.3em}
+dialog button{width:100%;min-height:54px;margin-top:12px;border:0;border-radius:12px;font:700 20px system-ui;background:#e8452c;color:#fff}dialog button.alt{background:#14182b;color:#fff6dc}
+dialog img{max-width:100%;max-height:56dvh;border-radius:12px;-webkit-touch-callout:default}dialog small{display:block;margin-top:8px}
+button:focus-visible,input:focus-visible{outline:4px solid #17868f;outline-offset:2px}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="-1"></canvas>
+<div id="load"><img src="TemplateData/logo.png" alt="{{{ PRODUCT_NAME }}}"><p>Powered by {{{ COMPANY_NAME }}}</p><div id="bar" role="progressbar" aria-label="Loading"><i></i></div><p id="note">Loading the streets of Dar</p><small>Roads © OpenStreetMap contributors</small></div>
+<dialog id="ask"><form method="dialog"><h2></h2><input autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="Your answer"><button value="ok">OK</button><button class="alt" value="no" formnovalidate>Cancel</button></form></dialog>
+<dialog id="share"><h2>Show them you know Dar</h2><img alt="Your score card"><button id="send">Share</button><button id="save" class="alt">Save picture</button><button id="close" class="alt">Close</button><small>Post it on TikTok, Instagram or WhatsApp.</small></dialog>
+<script>
+{
+  const $ = s => document.querySelector(s);
+  // typing: a real input, so phone keyboards work
+  window.daraceAsk = (title, value, max, code, done) => {
+    const d = $('#ask'), i = d.querySelector('input'); d.querySelector('h2').textContent = title; i.value = value; i.maxLength = max; i.className = code ? 'code' : '';
+    d.returnValue = 'no'; d.onclose = () => { const v = i.value.trim(); done(d.returnValue === 'ok' && v ? v : null); $('#game').focus(); }; d.showModal(); i.focus(); i.select();
+  };
+  // sharing: opened from a real tap on this dialog, which phones insist on
+  window.daraceShare = (blob, text) => {
+    const d = $('#share'), url = URL.createObjectURL(blob), file = new File([blob], 'do-you-know-dar.png', { type: 'image/png' }), can = navigator.canShare && navigator.canShare({ files: [file] });
+    d.querySelector('img').src = url; $('#send').hidden = !can; $('#send').onclick = () => navigator.share({ files: [file], text }).catch(() => {});
+    $('#save').onclick = () => { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); }; $('#close').onclick = () => d.close(); d.onclose = () => { URL.revokeObjectURL(url); $('#game').focus(); }; d.showModal();
+  };
+  window.daraceReady = () => $('#load').remove();
+  document.addEventListener('contextmenu', e => { if (e.target.id === 'game') e.preventDefault(); });
+  const s = document.createElement('script'); s.src = 'Build/{{{ LOADER_FILENAME }}}';
+  s.onload = () => createUnityInstance($('#game'), {
+    dataUrl: 'Build/{{{ DATA_FILENAME }}}', frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+#if USE_WASM
+    codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+#endif
+#if SYMBOLS_FILENAME
+    symbolsUrl: 'Build/{{{ SYMBOLS_FILENAME }}}',
+#endif
+    streamingAssetsUrl: 'StreamingAssets', companyName: {{{ JSON.stringify(COMPANY_NAME) }}}, productName: {{{ JSON.stringify(PRODUCT_NAME) }}}, productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
+  }, p => { $('#bar i') && ($('#bar i').style.width = 3 + p * 97 + '%'); }).catch(e => { const n = $('#note'); if (n) n.textContent = 'This phone could not start the game. Try Chrome or Safari, updated.'; console.error(e); });
+  s.onerror = () => { $('#note').textContent = 'The download stopped. Check your connection and reload.'; };
+  document.body.append(s);
+}
+</script>
+</body>
+</html>

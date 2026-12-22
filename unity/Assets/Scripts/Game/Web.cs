@@ -1,0 +1,31 @@
+using System;
+using UnityEngine;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System.Runtime.InteropServices;
+#endif
+
+namespace Darace
+{
+    /// <summary>Phone features that live in the web page: typing, sharing, vibration. In the editor they fall back to something simple.</summary>
+    public static class Web
+    {
+        public static Action<string> Answer;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] static extern void DaraceAsk(string title, string value, int max, int code);
+        [DllImport("__Internal")] static extern void DaraceShare(byte[] png, int length, string text);
+        [DllImport("__Internal")] static extern void DaraceBuzz(int ms);
+        [DllImport("__Internal")] static extern void DaraceReady();
+        public static void Ask(string title, string value, int max, bool code, Action<string> done) { Answer = done; WebGLInput.captureAllKeyboardInput = false; DaraceAsk(title, value, max, code ? 1 : 0); }
+        public static void Share(byte[] png, string text) => DaraceShare(png, png.Length, text);
+        public static void Buzz(int ms) => DaraceBuzz(ms);
+        public static void Ready() => DaraceReady();
+        public static void Asked(string v) { WebGLInput.captureAllKeyboardInput = true; var a = Answer; Answer = null; if (a != null && v != "\n") a(v); }
+#else
+        public static void Ask(string title, string value, int max, bool code, Action<string> done) => Hud.AskInEditor(title, value, max, done);
+        public static void Share(byte[] png, string text) { string p = System.IO.Path.Combine(Application.persistentDataPath, "score-card.png"); System.IO.File.WriteAllBytes(p, png); Debug.Log("Score card saved to " + p + "\n" + text); Application.OpenURL("file://" + p); }
+        public static void Buzz(int ms) { }
+        public static void Ready() { }
+        public static void Asked(string v) { }
+#endif
+    }
+}

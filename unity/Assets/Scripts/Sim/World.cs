@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+
+// The Sim folder has no Unity code in it. The game and the score server both compile it, so the
+// server can replay a race and get exactly the same time. Rules that keep that true:
+//   * double only, and only + - * / and Math.Sqrt / Floor / Min / Max / Abs (no Sin, Pow, Atan2)
+//   * no wall clock, no System.Random, no Dictionary iteration
+// Game coordinates are metres, x east and y SOUTH. The view flips y.
+namespace Darace.Sim
+{
+    [Serializable] public class RoadData { public int n; public string c; public int hw; public int one; public int[] p; }
+    [Serializable] public class WayData { public string name; public double km; public int secs; public int[] p; }
+    [Serializable] public class SignData { public string n; public int x, y, tx, ty; }
+    [Serializable] public class RouteData { public string id, from, to; public WayData[] ways; }
+    [Serializable] public class PlaceData { public string n; public int x, y; }
+    [Serializable] public class MapData
+    {
+        public string attribution; public string[] names; public RoadData[] roads; public RouteData[] routes;
+        public int[] buildings, trees, water, holes, police, left; public PlaceData[] places, landmarks; public SignData[] signs;
+    }
+
+    /// <summary>A polyline that can be sampled by distance along it.</summary>
+    public class Polyline
+    {
+        public readonly double[] X, Y, S; public readonly double Length, MinX, MinY, MaxX, MaxY;
+        public Polyline(int[] p)
+        {
+            int n = p.Length / 2; X = new double[n]; Y = new double[n]; S = new double[n];
+            MinX = MinY = 1e9; MaxX = MaxY = -1e9;
+            for (int i = 0; i < n; i++)
+            {
+                X[i] = p[2 * i] / 10.0; Y[i] = p[2 * i + 1] / 10.0;
+                MinX = Math.Min(MinX, X[i]); MaxX = Math.Max(MaxX, X[i]); MinY = Math.Min(MinY, Y[i]); MaxY = Math.Max(MaxY, Y[i]);
+                if (i > 0) { double dx = X[i] - X[i - 1], dy = Y[i] - Y[i - 1]; S[i] = S[i - 1] + Math.Sqrt(dx * dx + dy * dy); }
+            }
+            Length = S[n - 1];
+        }
+        public void Sample(double s, out double x, out double y, out double tx, out double ty)
+        {
+            int a = 0, b = S.Length - 1;
+            while (b - a > 1) { int m = (a + b) >> 1; if (S[m] <= s) a = m; else b = m; }
+            double l = S[b] - S[a]; if (l < 1e-9) l = 1e-9;
+            double t = Math.Max(0, Math.Min(1, (s - S[a]) / l));
+            tx = (X[b] - X[a]) / l; ty = (Y[b] - Y[a]) / l; x = X[a] + (X[b] - X[a]) * t; y = Y[a] + (Y[b] - Y[a]) * t;
+        }
+    }
+
+    public class Strip { public Polyline Line; public double Half; public bool OneWay; public string Class, Name; }
+    public class Building { public double X, Y, Ux, Uy, W, D, H; public int Style; }
+    public class Way { public string Name; public double Km; public int Seconds; public Polyline Line; }
+    /// <summary>A race from A to B with three suggested roads, quickest first. The game suggests the middle one. Any street counts: only the finish matters.</summary>
+    public class Route { public string Id, From, To; public Way[] Ways; public Way Suggested => Ways[Ways.Length / 2]; public double FinishX, FinishY; }
+
+    public class PoliceZone { public double X, Y, Tx, Ty; }
+    public class Pothole { public double X, Y, R; }
+
+    public class World
+    {
+        public const double Cell = 16;
+        public readonly MapData Data; public readonly Strip[] Strips; public readonly Building[] Buildings; public readonly Route[] Routes;
+        public readonly Polyline Shore; public readonly Pothole[] Holes; public readonly PoliceZone[] Police;
+        readonly double minX, minY; readonly int cols, rows; readonly List<int>[] roadCells, buildingCells, holeCells, leftCells;
+
+        public World(MapData d)
+        {
+            Data = d; Strips = new Strip[d.roads.Length];
+            double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+            for (int i = 0; i < Strips.Length; i++)
+            {
+                var r = d.roads[i]; var l = new Polyline(r.p);
+                Strips[i] = new Strip { Line = l, Half = r.hw / 10.0, OneWay = r.one == 1, Class = r.c, Name = d.names[r.n] };
+                x0 = Math.Min(x0, l.MinX); y0 = Math.Min(y0, l.MinY); x1 = Math.Max(x1, l.MaxX); y1 = Math.Max(y1, l.MaxY);
+            }
+            minX = x0 - 64; minY = y0 - 64; cols = (int)((x1 - minX + 64) / Cell) + 1; rows = (int)((y1 - minY + 64) / Cell) + 1;
+            roadCells = new List<int>[cols * rows]; buildingCells = new List<int>[cols * rows];
+            for (int i = 0; i < Strips.Length; i++)
+            {
+                var l = Strips[i].Line; double pad = Strips[i].Half + 10;
+                for (int k = 1; k < l.X.Length; k++)
+                    Fill(roadCells, i << 12 | k, Math.Min(l.X[k], l.X[k - 1]) - pad, Math.Min(l.Y[k], l.Y[k - 1]) - pad, Math.Max(l.X[k], l.X[k - 1]) + pad, Math.Max(l.Y[k], l.Y[k - 1]) + pad);
+            }
+            Buildings = new Building[d.buildings.Length / 8];
+            for (int i = 0; i < Buildings.Length; i++)
+            {
+                int o = i * 8; var q = d.buildings; double ux = q[o + 2], uy = q[o + 3], n = Math.Sqrt(ux * ux + uy * uy);
+                var b = new Building { X = q[o] / 10.0, Y = q[o + 1] / 10.0, Ux = ux / n, Uy = uy / n, W = q[o + 4] / 10.0, D = q[o + 5] / 10.0, H = q[o + 6] / 10.0, Style = q[o + 7] };
+                Buildings[i] = b; double r = Math.Sqrt(b.W * b.W + b.D * b.D) + 3; Fill(buildingCells, i, b.X - r, b.Y - r, b.X + r, b.Y + r);
+            }
+            Routes = new Route[d.routes.Length];
+            for (int i = 0; i < Routes.Length; i++)
+            {
+                var r = d.routes[i]; var ways = new Way[r.ways.Length];
+                for (int k = 0; k < ways.Length; k++) ways[k] = new Way { Name = r.ways[k].name, Km = r.ways[k].km, Seconds = r.ways[k].secs, Line = new Polyline(r.ways[k].p) };
+                var l = ways[0].Line; Routes[i] = new Route { Id = r.id, From = r.from, To = r.to, Ways = ways, FinishX = l.X[l.X.Length - 1], FinishY = l.Y[l.Y.Length - 1] };
+            }
+            Shore = new Polyline(d.water);
+            Holes = new Pothole[d.holes.Length / 3]; holeCells = new List<int>[cols * rows];
+            for (int i = 0; i < Holes.Length; i++)
+            {
+                var h = Holes[i] = new Pothole { X = d.holes[3 * i] / 10.0, Y = d.holes[3 * i + 1] / 10.0, R = d.holes[3 * i + 2] / 10.0 };
+                Fill(holeCells, i, h.X - 3, h.Y - 3, h.X + 3, h.Y + 3);
+            }
+            leftCells = new List<int>[cols * rows]; int step = 2 + Routes.Length; for (int i = 0; i < d.left.Length; i += step) Fill(leftCells, i, d.left[i] - 48, d.left[i + 1] - 48, d.left[i] + 48, d.left[i + 1] + 48);
+            Police = new PoliceZone[d.police.Length / 4];
+            for (int i = 0; i < Police.Length; i++)
+            {
+                double tx = d.police[4 * i + 2], ty = d.police[4 * i + 3], n = Math.Sqrt(tx * tx + ty * ty);
+                Police[i] = new PoliceZone { X = d.police[4 * i] / 10.0, Y = d.police[4 * i + 1] / 10.0, Tx = tx / n, Ty = ty / n };
+            }
+        }
+
+        void Fill(List<int>[] g, int v, double x0, double y0, double x1, double y1)
+        {
+            int a = Math.Max(0, (int)((x0 - minX) / Cell)), b = Math.Min(cols - 1, (int)((x1 - minX) / Cell)), c = Math.Max(0, (int)((y0 - minY) / Cell)), e = Math.Min(rows - 1, (int)((y1 - minY) / Cell));
+            for (int j = c; j <= e; j++) for (int i = a; i <= b; i++) (g[j * cols + i] ??= new List<int>()).Add(v);
+        }
+        static readonly List<int> None = new List<int>();
+        List<int> At(List<int>[] g, double x, double y)
+        {
+            if (x < minX || y < minY) return None; int i = (int)((x - minX) / Cell), j = (int)((y - minY) / Cell);
+            return i >= cols || j >= rows ? None : g[j * cols + i] ?? None;
+        }
+        public List<int> HolesNear(double x, double y) => At(holeCells, x, y);
+        public List<int> BuildingsNear(double x, double y) => At(buildingCells, x, y);
+
+        /// <summary>Distance to the nearest road edge: negative on the tarmac, 99 when no road is near.</summary>
+        public double RoadGap(double x, double y, out int strip) => Gap(x, y, -1, out strip);
+        public double RoadGapExcept(double x, double y, int skip) => Gap(x, y, skip, out _);
+        double Gap(double x, double y, int skip, out int strip)
+        {
+            double best = 99; strip = -1;
+            foreach (int v in At(roadCells, x, y))
+            {
+                if (v >> 12 == skip) continue;
+                var st = Strips[v >> 12]; int k = v & 4095; var l = st.Line;
+                double ax = l.X[k - 1], ay = l.Y[k - 1], dx = l.X[k] - ax, dy = l.Y[k] - ay, q = dx * dx + dy * dy;
+                double t = q > 0 ? Math.Max(0, Math.Min(1, ((x - ax) * dx + (y - ay) * dy) / q)) : 0, ex = x - ax - t * dx, ey = y - ay - t * dy;
+                double g = Math.Sqrt(ex * ex + ey * ey) - st.Half; if (g < best) { best = g; strip = v >> 12; }
+            }
+            return best;
+        }
+
+        /// <summary>About how many seconds of good driving are left from here to the finish, by the best road. -1 when far from any street. For positions on screen, never for scores.</summary>
+        public double SecondsLeft(int route, double x, double y)
+        {
+            double best = 1e9, v = -1; var l = Data.left; foreach (int i in At(leftCells, x, y)) { double dx = l[i] - x, dy = l[i + 1] - y, q = dx * dx + dy * dy; if (q < best) { best = q; v = l[i + 2 + route]; } }
+            return v;
+        }
+
+        public bool InWater(double x, double y)
+        {
+            if (x < Shore.MinX || x > Shore.MaxX || y < Shore.MinY || y > Shore.MaxY) return false;
+            bool c = false; var X = Shore.X; var Y = Shore.Y;
+            for (int i = 0, j = X.Length - 1; i < X.Length; j = i++)
+                if ((Y[i] > y) != (Y[j] > y) && x < (X[j] - X[i]) * (y - Y[i]) / (Y[j] - Y[i]) + X[i]) c = !c;
+            return c;
+        }
+    }
+}

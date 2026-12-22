@@ -1,0 +1,29 @@
+using UnityEngine;
+
+namespace Darace
+{
+    /// <summary>All sounds are made in code, so there are no audio files to download.</summary>
+    public class Sound : MonoBehaviour
+    {
+        const int Rate = 22050; AudioSource engine, fx; AudioClip crash, thud, beep, go, whoosh, whistle, splash; public bool Muted { get; private set; }
+        void Awake()
+        {
+            Muted = PlayerPrefs.GetInt("muted", 0) == 1; engine = gameObject.AddComponent<AudioSource>(); fx = gameObject.AddComponent<AudioSource>(); engine.loop = true; engine.volume = 0;
+            engine.clip = Make("engine", 1, t => { float f = 0; for (int k = 1; k < 9; k++) f += Mathf.Sin(t * 6.2832f * 55 * k + k) / k * (k % 2 == 0 ? 0.6f : 1); return f * 0.35f * (0.8f + 0.2f * Mathf.Sin(t * 6.2832f * 27)); });
+            float n = 0; crash = Make("crash", 0.5f, t => { n = Mathf.Lerp(n, Random.value * 2 - 1, 0.45f); return n * Mathf.Exp(-t * 9) * 1.4f + Mathf.Sin(t * 420) * Mathf.Exp(-t * 14) * 0.5f; });
+            thud = Make("thud", 0.3f, t => Mathf.Sin(t * 6.2832f * (90 - 120 * t)) * Mathf.Exp(-t * 13)); beep = Make("beep", 0.18f, t => Mathf.Sin(t * 6.2832f * 440) * (1 - t / 0.18f) * 0.6f); go = Make("go", 0.5f, t => Mathf.Sin(t * 6.2832f * 880) * (1 - t / 0.5f) * 0.6f);
+            whoosh = Make("whoosh", 0.35f, t => { n = Mathf.Lerp(n, Random.value * 2 - 1, 0.1f + t); return n * Mathf.Sin(t / 0.35f * 3.1416f) * 0.8f; }); splash = Make("splash", 0.8f, t => { n = Mathf.Lerp(n, Random.value * 2 - 1, 0.3f); return n * Mathf.Exp(-t * 4); });
+            whistle = Make("whistle", 0.7f, t => Mathf.Sin(t * 6.2832f * 2350 + 3 * Mathf.Sin(t * 6.2832f * 32)) * 0.35f * Mathf.Min(1, (0.7f - t) * 12));
+        }
+        static AudioClip Make(string name, float seconds, System.Func<float, float> f) { var d = new float[(int)(Rate * seconds)]; for (int i = 0; i < d.Length; i++) d[i] = Mathf.Clamp(f(i / (float)Rate), -1, 1); var c = AudioClip.Create(name, d.Length, 1, Rate, false); c.SetData(d, 0); return c; }
+        public void Toggle() { Muted = !Muted; PlayerPrefs.SetInt("muted", Muted ? 1 : 0); }
+        public void Engine(float speed01, int vehicle, bool on)
+        {
+            if (on && !engine.isPlaying) engine.Play(); engine.volume = Mathf.MoveTowards(engine.volume, on && !Muted ? 0.16f + 0.1f * speed01 : 0, Time.deltaTime); if (!on && engine.volume <= 0) engine.Stop();
+            float gear = speed01 * 3.6f % 1; engine.pitch = new[] { 0.75f, 1.5f, 1.15f }[vehicle] * (0.7f + speed01 * 0.7f + gear * 0.35f);
+        }
+        void Play(AudioClip c, float v) { if (!Muted) fx.PlayOneShot(c, v); }
+        public void Crash(float p) => Play(crash, 0.3f + p * 0.7f); public void Thud() => Play(thud, 0.9f); public void Beep() => Play(beep, 0.5f); public void Go() => Play(go, 0.6f);
+        public void Whoosh() => Play(whoosh, 0.6f); public void Whistle() => Play(whistle, 0.6f); public void Splash() => Play(splash, 0.8f);
+    }
+}

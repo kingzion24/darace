@@ -1,0 +1,83 @@
+# Do You Know Dar?
+
+A free racing game on the real streets of Dar es Salaam, played in a phone browser. Pick a daladala, bodaboda or bajaji, get from A to B, and arrive first. The game suggests one road. It is not the fastest one.
+
+Powered by Hareha Labs.
+
+## Play it in Unity
+
+1. Install [Unity Hub](https://unity.com/download) and any Unity 6 editor. In the installer, tick **Web Build Support**.
+2. Clone this repo. In Unity Hub choose **Add project from disk** and pick the `unity` folder. The project was written for 6000.0; if your Unity 6 is newer, accept the upgrade.
+3. Open `Assets/Scenes/Main` and press **Play**. In the Game view pick a tall shape such as 1080 x 1920.
+
+The scene looks empty until you press Play, because the code builds the town.
+
+| Keys | |
+| --- | --- |
+| Left / Right (or A / D) | steer |
+| Down (or S) | brake |
+
+The vehicle accelerates by itself. On a phone, hold the buttons on screen.
+
+Scores, ghosts and codes need the score server. To run it on your PC, install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and run this in the repo folder:
+
+```
+dotnet run --project server --urls http://localhost:8080
+```
+
+## Put it online
+
+1. In Unity: **Darace > Build web game**. The result goes in the `web` folder.
+2. Copy the repo folder, with `web` in it, to your server. `web` is not kept in git.
+3. On the server, with Docker installed:
+
+```
+docker compose up -d --build
+```
+
+4. The game now listens on `127.0.0.1:8080`, which only the server itself can reach. Put a web server with HTTPS in front. With [Caddy](https://caddyserver.com) the whole config is:
+
+```
+play.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+HTTPS matters: phones only allow sharing a picture to other apps from a secure page.
+
+Scores are in the Docker volume `scores`. `docker compose down` keeps them, `docker compose down -v` deletes them.
+
+## Change things
+
+| To change | Go to |
+| --- | --- |
+| Names, colours, camera tilt (2D to 2.5D), number of ghosts | `unity/Assets/Scripts/Game/Config.cs` |
+| How vehicles drive | `VehicleSpec` in `unity/Assets/Scripts/Sim/Race.cs` |
+| Sprites | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
+| Races, potholes, police, landmarks, buildings | `tools/build-map.mjs`, then `npm run map` |
+| Roads | `data/dar-roads.geojson`, then `npm run map` |
+
+After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild the web game **and** restart the server. Old times then stop counting, because they were set on a different town.
+
+## How it works
+
+- `unity/Assets/Scripts/Sim` is the race itself: plain C# with no Unity in it. The game and the server run the same files.
+- A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
+- `tools/build-map.mjs` searches the road network for three ways between the two places, times them, and suggests the middle one.
+- On the map screen, each person counts once for each road they finished on.
+- Ghosts are the real drives of earlier players. A race loads up to 60; the server allows 200.
+- In a code race (up to four people), whoever falls too far behind the group is out.
+
+Checks: `dotnet run -c Release --project sim-tests` drives every race with every vehicle.
+
+## What is real and what is not yet
+
+Real: the roads and most street names. They cover the main roads and the streets close to them, not every street in Dar.
+
+Approximate: the coastline, the exact spots of places and landmarks, and all buildings, which are generated. Distances are drawn at half size so that a race takes about four minutes.
+
+## Credits
+
+Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL, by way of [Dar-BRT-Project-Qgis](https://github.com/Heed725/Dar-BRT-Project-Qgis). Keep this credit wherever the game is shown.
+
+Fonts: Bungee and Barlow Condensed, under the SIL Open Font License (texts are next to the fonts).

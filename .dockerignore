@@ -1,0 +1,7 @@
+**/bin
+**/obj
+unity/Library
+unity/Temp
+node_modules
+data
+server/data

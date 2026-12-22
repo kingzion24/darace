@@ -1,0 +1,169 @@
+using System;
+using System.Collections.Generic;
+using Darace.Sim;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace Darace
+{
+    /// <summary>Every screen in the game. App decides which one to show.</summary>
+    public class Hud : MonoBehaviour
+    {
+        static Hud self; App app; RectTransform root, screen; Canvas canvas; CanvasScaler scaler; Texture2D mapTexture; RenderTexture corner; Camera cornerCam;
+        static readonly Vector2 Mid = new Vector2(0.5f, 0.5f), Top = new Vector2(0.5f, 1), TL = new Vector2(0, 1), TR = new Vector2(1, 1), Low = new Vector2(0.5f, 0), BL = Vector2.zero, BR = new Vector2(1, 0);
+        static readonly Color Ink = Config.Ink, Cream = Config.Cream, Dim = new Color(0.08f, 0.09f, 0.17f, 0.62f), Soft = new Color(0.08f, 0.09f, 0.17f, 0.65f);
+        // race screen
+        Text clock, street, speed, place, banner, sub; Image left, right, brake, warn; Text warnText; RectTransform goal, me; float bannerUntil; readonly List<RectTransform> dots = new List<RectTransform>();
+
+        public void Init(App a)
+        {
+            self = this; app = a; var g = new GameObject("Interface"); g.transform.SetParent(transform, false); canvas = g.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            scaler = g.AddComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1080, 1920); g.AddComponent<GraphicRaycaster>(); root = (RectTransform)g.transform;
+            if (!EventSystem.current) { var e = new GameObject("Events"); e.transform.SetParent(transform, false); e.AddComponent<EventSystem>(); e.AddComponent<StandaloneInputModule>(); }
+            corner = new RenderTexture(256, 256, 16) { name = "Corner map" }; var c = new GameObject("Corner map camera"); c.transform.SetParent(transform, false); cornerCam = c.AddComponent<Camera>(); cornerCam.enabled = false; cornerCam.orthographic = true; cornerCam.orthographicSize = 170; cornerCam.cullingMask = 1 << TownView.MapLayer; cornerCam.targetTexture = corner; cornerCam.clearFlags = CameraClearFlags.SolidColor; cornerCam.backgroundColor = new Color(0.14f, 0.16f, 0.26f, 1); cornerCam.nearClipPlane = 1; cornerCam.farClipPlane = 100;
+        }
+        void Update() { scaler.matchWidthOrHeight = Screen.width > Screen.height * 0.5625f ? 1 : 0; }
+
+        RectTransform Clear(string name, bool dim)
+        {
+            if (screen) Destroy(screen.gameObject); clock = null; screen = Ui.Fill(root, name); if (dim) Ui.Paint(screen, Dim, null); return Column(screen);
+        }
+        static RectTransform Column(RectTransform p) { var r = Ui.Fill(p, "Column"); r.anchorMin = new Vector2(0.5f, 0); r.anchorMax = new Vector2(0.5f, 1); r.sizeDelta = new Vector2(1080, 0); return r; }
+
+        // ------------------------------------------------------------------ menu
+        public void Menu(BoardReply board)
+        {
+            var p = Clear("Menu", false); Ui.Picture(p, "logo", Top, 0, -110, 800, 431); var by = Ui.Label(p, "Powered by " + Config.Studio, 40, Cream, Top, 0, -545, 900, 56); Ui.Shadow(by);
+            Ui.Button(p, app.Sound.Muted ? "Sound off" : "Sound on", 24, Cream, Ink, TR, -30, -30, 170, 74, () => { app.Sound.Toggle(); Menu(board); });
+
+            string leader = board == null ? "Scores are offline right now" : board.today.Length > 0 ? $"Leader today: {board.today[0].name}  {Config.Clock(board.today[0].ms)}" : "No leader yet today. Be the first!";
+            var lead = Ui.Panel(p, Low, 0, 1010, 1000, 92, Config.Sun); Ui.Label(lead.transform, leader, 42, Ink, Mid, -70, 0, 780, 70, TextAnchor.MiddleLeft); Ui.Label(lead.transform, "See all", 36, Ink, new Vector2(1, 0.5f), -34, 0, 150, 60, TextAnchor.MiddleRight); Ui.Click(lead.rectTransform, app.OpenBoard);
+
+            var sheet = Ui.Panel(p, Low, 0, 24, 1032, 966, Cream).transform;
+            var routes = app.World.Routes;
+            for (int i = 0; i < routes.Length; i++)
+            {
+                int k = i; bool on = i == app.RouteIndex; var r = Ui.Panel(sheet, TL, 26, -26 - i * 104, 980, 94, on ? Ink : new Color(0, 0, 0, 0.07f)); double a = 1e9, b = 0; foreach (var w in routes[i].Ways) { a = Math.Min(a, w.Km); b = Math.Max(b, w.Km); }
+                Ui.Label(r.transform, routes[i].From + " to " + routes[i].To, 48, on ? Config.Sun : Ink, new Vector2(0, 0.5f), 34, 0, 640, 80, TextAnchor.MiddleLeft); Ui.Label(r.transform, b - a < 1 ? $"3 roads, {b:0.#} km" : $"3 roads, {a:0} to {b:0} km", 34, on ? Cream : Ink, new Vector2(1, 0.5f), -34, 0, 290, 60, TextAnchor.MiddleRight, Art.Text);
+                Ui.Click(r.rectTransform, () => app.Choose(k, app.VehicleIndex));
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                int k = i; bool on = i == app.VehicleIndex; var r = Ui.Panel(sheet, TL, 26 + i * 332, -346, 316, 262, on ? Config.Sea : new Color(0, 0, 0, 0.07f)); var v = Ui.Picture(r.transform, VehicleSpec.All[i].Id, Mid, 0, 30, i == 0 ? 110 : i == 1 ? 78 : 104, i == 0 ? 256 : i == 1 ? 130 : 170); v.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
+                Ui.Label(r.transform, VehicleSpec.All[i].Name, 42, on ? Color.white : Ink, Low, 0, 14, 300, 56); Ui.Click(r.rectTransform, () => app.Choose(app.RouteIndex, k));
+            }
+            Ui.Label(sheet, VehicleSpec.All[app.VehicleIndex].Blurb, 36, Ink, TL, 40, -622, 952, 60, TextAnchor.MiddleCenter, Art.Text);
+            Ui.Button(sheet, "DRIVE", 74, Config.Red, Color.white, TL, 26, -700, 980, 140, app.Briefing); Ui.Button(sheet, "Race a friend", 40, Ink, Cream, TL, 26, -850, 980, 92, FriendMenu);
+        }
+
+        // ------------------------------------------------------------------ briefing: three ways to get there
+        public void Briefing(RoadsReply roads, string note, Action go)
+        {
+            var p = Clear("Briefing", true); var r = app.World.Routes[app.RouteIndex]; Ui.Label(p, Config.GameName, 58, Config.Sun, Top, 0, -40, 1000, 80, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, $"Get from {r.From} to {r.To}. Earliest one there wins.", 44, Cream, Top, 0, -122, 1000, 64);
+            var pic = new MapPicture(app.World, r, 720, 620); if (mapTexture) Destroy(mapTexture); mapTexture = new Texture2D(pic.W, pic.H, TextureFormat.RGBA32, false); mapTexture.LoadRawTextureData(pic.Pixels); mapTexture.Apply(false, true);
+            var frame = Ui.Panel(p, Top, 0, -205, 1000, 866, Cream); var raw = Ui.Box(frame.transform, "Map", Mid, 0, 0, 964, 830).gameObject.AddComponent<RawImage>(); raw.texture = mapTexture; raw.raycastTarget = false;
+            var l = r.Ways[0].Line; Pin(raw.rectTransform, pic, l.X[0], l.Y[0], r.From); Pin(raw.rectTransform, pic, r.FinishX, r.FinishY, r.To);
+            var way = r.Suggested; var row = Ui.Panel(p, Top, 0, -1086, 1000, 90, Config.Red); Ui.Label(row.transform, "We suggest " + way.Name, 46, Color.white, new Vector2(0, 0.5f), 34, 0, 730, 80, TextAnchor.MiddleLeft); Ui.Label(row.transform, $"{way.Km:0.0} km", 42, Color.white, new Vector2(1, 0.5f), -34, 0, 190, 70, TextAnchor.MiddleRight);
+            Ui.Label(p, "There is a faster road. Do you know it?", 46, Config.Sun, Top, 0, -1186, 1000, 66); int all = 0; if (roads != null) foreach (var q in roads.roads) all += q.drivers;
+            Ui.Label(p, all == 0 ? "Nobody has finished yet. You will be the first." : "What other drivers picked", 38, Cream, Top, 0, -1256, 1000, 54, TextAnchor.MiddleCenter, Art.Text);
+            if (all > 0) for (int i = 0; i < roads.roads.Length && i < 4; i++)
+            {
+                var q = roads.roads[i]; var bar = Ui.Panel(p, Top, 0, -1316 - i * 66, 1000, 60, Soft); var part = Ui.Panel(bar.transform, new Vector2(0, 0.5f), 0, 0, Mathf.Max(60, 1000f * q.drivers / all), 60, Config.Sea); part.raycastTarget = false;
+                Ui.Label(bar.transform, q.way < 0 ? "Their own road" : r.Ways[q.way].Name, 36, Color.white, new Vector2(0, 0.5f), 26, 0, 700, 54, TextAnchor.MiddleLeft); Ui.Label(bar.transform, q.drivers == 1 ? "1 driver" : q.drivers + " drivers", 34, Color.white, new Vector2(1, 0.5f), -26, 0, 240, 54, TextAnchor.MiddleRight);
+            }
+            Ui.Label(p, "Roads © OpenStreetMap contributors", 26, Cream, Low, 0, 8, 1000, 36, TextAnchor.MiddleCenter, Art.Text); Ui.Label(p, note, 36, Cream, Low, 0, 206, 1000, 56, TextAnchor.MiddleCenter, Art.Text);
+            Ui.Button(p, "GO!", 70, Config.Red, Color.white, Low, 135, 40, 730, 150, go); Ui.Button(p, "Back", 36, Cream, Ink, BL, 40, 40, 250, 150, app.OpenMenu);
+        }
+        static void Pin(RectTransform map, MapPicture pic, double x, double y, string name)
+        {
+            pic.Find(x, y, out float u, out float v); var a = new Vector2(u, v); var dot = Ui.Box(map, "Pin", a, 0, 0, 44, 44); dot.pivot = Mid; Ui.Paint(dot, Ink, "ui_dot", false); var tag = Ui.Panel(map, a, 0, 0, 230, 62, Ink); tag.rectTransform.pivot = new Vector2(u > 0.65f ? 1.12f : -0.12f, 0.5f); tag.raycastTarget = false; Ui.Label(tag.transform, name, 40, Config.Sun, Mid, 0, 0, 210, 54);
+        }
+
+        // ------------------------------------------------------------------ friends
+        void FriendMenu()
+        {
+            var p = Clear("Friends", true); var box = Ui.Panel(p, Mid, 0, 0, 960, 760, Cream).transform; Ui.Label(box, "Race a friend", 66, Ink, Top, 0, -40, 860, 90, TextAnchor.MiddleCenter, Art.Display); var r = app.World.Routes[app.RouteIndex];
+            Ui.Label(box, $"Make a code for {r.From} to {r.To} and send it to a friend. You both start at the same moment, wherever you are.", 38, Ink, Top, 0, -140, 840, 130, TextAnchor.MiddleCenter, Art.Text);
+            Ui.Button(box, "Make a code", 50, Config.Red, Color.white, Top, 0, -300, 840, 130, () => app.WithName(() => app.JoinRoom(null))); Ui.Button(box, "I have a code", 50, Config.Sea, Color.white, Top, 0, -446, 840, 130, () => app.WithName(() => Web.Ask("Type your friend's code", "", 4, true, app.JoinRoom))); Ui.Button(box, "Back", 38, Ink, Cream, Top, 0, -600, 840, 100, app.OpenMenu);
+        }
+        public void Lobby(RoomReply room, bool host)
+        {
+            var p = Clear("Lobby", true); var box = Ui.Panel(p, Mid, 0, 0, 980, 1420, Cream).transform; var r = app.World.Routes[room.route]; Ui.Label(box, r.From + " to " + r.To, 50, Ink, Top, 0, -36, 900, 70); Ui.Label(box, "Your code", 38, Ink, Top, 0, -116, 900, 50, TextAnchor.MiddleCenter, Art.Text);
+            var code = Ui.Panel(box, Top, 0, -170, 860, 190, Ink); Ui.Label(code.transform, string.Join(" ", room.code.ToCharArray()), 130, Config.Sun, Mid, 0, 0, 800, 170, TextAnchor.MiddleCenter, Art.Display);
+            for (int i = 0; i < room.players.Length && i < 4; i++)
+            {
+                var q = room.players[i]; var row = Ui.Panel(box, Top, 0, -390 - i * 82, 860, 74, new Color(0, 0, 0, 0.07f)); Ui.Label(row.transform, q.name + (q.id == room.you ? " (you)" : ""), 42, Ink, new Vector2(0, 0.5f), 30, 0, 480, 64, TextAnchor.MiddleLeft); Ui.Label(row.transform, VehicleSpec.All[q.vehicle].Name, 36, Ink, new Vector2(1, 0.5f), -30, 0, 280, 60, TextAnchor.MiddleRight, Art.Text);
+            }
+            for (int i = 0; i < 3; i++) { int k = i; Ui.Button(box, VehicleSpec.All[i].Name, 30, i == app.VehicleIndex ? Config.Sea : new Color(0.85f, 0.8f, 0.7f), i == app.VehicleIndex ? Color.white : Ink, Low, -290 + i * 290, 300, 280, 90, () => app.LobbyVehicle(k)); }
+            if (host) Ui.Button(box, room.players.Length > 1 ? "START RACE" : "Waiting for a friend", room.players.Length > 1 ? 56 : 40, room.players.Length > 1 ? Config.Red : new Color(0.6f, 0.55f, 0.5f), Color.white, Low, 0, 150, 860, 136, app.StartRoom); else Ui.Label(box, "Waiting for the host to start", 42, Ink, Low, 0, 170, 860, 90);
+            Ui.Button(box, "Leave", 34, Ink, Cream, Low, 0, 40, 860, 90, app.OpenMenu);
+        }
+
+        // ------------------------------------------------------------------ racing
+        public void Racing()
+        {
+            Clear("Race", false); var p = screen; dots.Clear(); var tl = Ui.Panel(p, TL, 28, -28, 400, 118, Soft); clock = Ui.Label(tl.transform, "0:00.00", 84, Color.white, Mid, 0, 2, 370, 110);
+            var st = Ui.Panel(p, TL, 28, -156, 400, 62, Config.Green); street = Ui.Label(st.transform, "", 38, Color.white, Mid, 0, 0, 370, 54); var pl = Ui.Panel(p, TL, 28, -228, 200, 62, Soft); place = Ui.Label(pl.transform, "", 38, Config.Sun, Mid, 0, 0, 180, 54);
+            var map = Ui.Panel(p, TR, -28, -28, 292, 292, Cream); map.raycastTarget = false; var hold = Ui.Box(map.transform, "Corner map", Mid, 0, 0, 270, 270); var raw = hold.gameObject.AddComponent<RawImage>(); raw.texture = corner; raw.raycastTarget = false; goal = Ui.Box(hold, "Goal", Mid, 0, 0, 40, 40); Ui.Paint(goal, Config.Red, "ui_dot", false); me = Ui.Box(hold, "Me", Mid, 0, 0, 40, 40); Ui.Paint(me, Config.Sun, "ui_arrow", false);
+            Ui.Button(p, "Quit", 26, Cream, Ink, TR, -28, -334, 140, 66, app.OpenMenu);
+            warn = Ui.Panel(p, Top, 0, -330, 520, 110, Config.Red); warnText = Ui.Label(warn.transform, "POLISI! Under 50", 54, Color.white, Mid, 0, 0, 490, 100); warn.gameObject.SetActive(false);
+            banner = Ui.Label(p, "", 170, Color.white, Mid, 0, 250, 1000, 230, TextAnchor.MiddleCenter, Art.Display); Ui.Shadow(banner); sub = Ui.Label(p, "", 48, Cream, Mid, 0, 100, 1000, 80); Ui.Shadow(sub);
+            left = Pad(p, BL, 40, "ui_steer", false); right = Pad(p, BR, -40, "ui_steer", true); brake = Pad(p, Low, 0, "ui_brake", false); speed = Ui.Label(p, "0", 76, Color.white, Low, 0, 290, 300, 90); Ui.Shadow(speed);
+        }
+        static Image Pad(Transform p, Vector2 a, float x, string icon, bool flip) { var r = Ui.Box(p, icon, a, x, 60, 230, 230); var i = Ui.Paint(r, Color.white, "ui_round", false); var g = Ui.Picture(r, icon, Mid, 0, 0, 130, 130); if (flip) g.rectTransform.localScale = new Vector3(-1, 1, 1); return i; }
+        public void Say(string big, string small, float seconds) { if (!banner) return; banner.text = big; sub.text = small; bannerUntil = Time.time + seconds; }
+
+        public void Tick(Race race, RaceView view, Sim.Input input, int position, int of)
+        {
+            if (!clock) return; clock.text = Config.Clock((int)(race.Tick * 1000L / Race.Hz)); speed.text = Mathf.RoundToInt((float)Math.Max(0, race.Speed) * 3.6f) + " km/h"; place.text = of > 1 ? $"{position} of {of}" : ""; place.transform.parent.gameObject.SetActive(of > 1);
+            string s = race.StripUnder >= 0 && race.OnRoad ? race.World.Strips[race.StripUnder].Name : ""; if (s != "") street.text = s; else if (!race.OnRoad) street.text = "Off the road"; street.transform.parent.gameObject.SetActive(street.text != "");
+            Lit(left, input == Sim.Input.Left); Lit(right, input == Sim.Input.Right); Lit(brake, (input & Sim.Input.Brake) != 0); if (Time.time > bannerUntil && banner.text != "") banner.text = sub.text = "";
+            bool near = false; foreach (var z in race.World.Police) { double a = (z.X - race.X) * z.Tx + (z.Y - race.Y) * z.Ty, c = Math.Abs(-(z.X - race.X) * z.Ty + (z.Y - race.Y) * z.Tx); if (a > -Race.ZoneHalf && a < 95 && c < 14 && race.Hx * z.Tx + race.Hy * z.Ty > 0.5) near = true; } bool fast = race.Speed > Race.SpeedLimit + 0.5;
+            warn.gameObject.SetActive(near && race.Held <= 0); warn.color = fast ? (Time.time % 0.4f < 0.2f ? Config.Red : Config.Blue) : Config.Green; warnText.text = fast ? "POLISI! Under 50" : "Good. Pole pole";
+
+            var at = view.Position; var up = view.Heading; if (Time.frameCount % 2 == 0) { cornerCam.transform.position = new Vector3(at.x, at.y, -50) + (Vector3)(up * 40); cornerCam.transform.rotation = Quaternion.LookRotation(Vector3.forward, up); cornerCam.Render(); }
+            me.anchoredPosition = OnMap(at, at, up); goal.anchoredPosition = OnMap(new Vector2((float)race.Route.FinishX, (float)-race.Route.FinishY), at, up);
+            for (int i = 0; i < view.Rivals.Count; i++) { if (i == dots.Count) { var d = Ui.Box(me.parent, "Rival", Mid, 0, 0, 20, 20); Ui.Paint(d, Color.white, "ui_dot", false); dots.Add(d); } var g = view.Rivals[i]; dots[i].gameObject.SetActive(!g.Done && !g.Out && (g.Pos - at).magnitude < 160); dots[i].anchoredPosition = OnMap(g.Pos, at, up); }
+        }
+        static Vector2 OnMap(Vector2 p, Vector2 at, Vector2 up) { p -= at + up * 40; var q = new Vector2(p.x * up.y - p.y * up.x, p.x * up.x + p.y * up.y) * (135f / 170f); float m = Mathf.Max(Mathf.Abs(q.x), Mathf.Abs(q.y)); return m > 118 ? q * 118 / m : q; }
+        static void Lit(Image i, bool on) { i.color = on ? Config.Sun : Color.white; i.rectTransform.localScale = Vector3.one * (on ? 0.92f : 1); }
+
+        // ------------------------------------------------------------------ results
+        public void Results(int ms, RunReply reply, bool waiting, RoomReply room, Action share)
+        {
+            var p = Clear("Results", true); var r = app.World.Routes[app.RouteIndex]; Ui.Label(p, $"You reached {r.To}", 60, Cream, Top, 0, -90, 1000, 90, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, Config.Clock(ms), 200, Config.Sun, Top, 0, -190, 1000, 230, TextAnchor.MiddleCenter, Art.Display);
+            string line = waiting ? "Checking your run..." : reply == null ? "No connection, so this time was not saved." : !string.IsNullOrEmpty(reply.error) ? reply.error : reply.todayRank == 1 ? "You lead Dar today!" : $"Number {reply.todayRank} today, {reply.allRank} of all time" + (reply.best ? ". Your best yet!" : ""); Ui.Label(p, line, 50, Cream, Top, 0, -430, 1000, 74);
+            var box = Ui.Panel(p, Top, 0, -540, 1000, 660, Cream).transform; bool live = room != null; Ui.Label(box, live ? "This race" : "Fastest today", 46, Ink, Top, 0, -24, 900, 64);
+            if (live) { var list = new List<RoomPlayer>(room.players); foreach (var q in list) if (q.@out) q.ms = -1; list.Sort((a, b) => (a.ms > 0 ? a.ms : a.ms == 0 ? int.MaxValue - 1 : int.MaxValue).CompareTo(b.ms > 0 ? b.ms : b.ms == 0 ? int.MaxValue - 1 : int.MaxValue)); for (int i = 0; i < list.Count && i < 6; i++) Row(box, i, i + 1, list[i].name, list[i].vehicle, list[i].ms, list[i].id == room.you); }
+            else if (reply != null && reply.today != null) for (int i = 0; i < reply.today.Length && i < 5; i++) { var e = reply.today[i]; Row(box, i, e.rank, e.name, e.vehicle, e.ms, e.me); }
+            Ui.Button(p, "Share my time", 52, Config.Sea, Color.white, Low, 0, 390, 1000, 140, share); if (live) Ui.Button(p, "Back to our code", 52, Config.Red, Color.white, Low, 0, 230, 1000, 140, app.BackToLobby); else Ui.Button(p, "Again", 60, Config.Red, Color.white, Low, 0, 230, 1000, 140, app.StartSolo);
+            Ui.Button(p, "Menu", 38, Cream, Ink, Low, -255, 90, 490, 116, app.OpenMenu); Ui.Button(p, "Change name", 38, Cream, Ink, Low, 255, 90, 490, 116, app.ChangeName);
+        }
+        static void Row(Transform box, int i, int rank, string name, int vehicle, int ms, bool mine)
+        {
+            var row = Ui.Panel(box, Top, 0, -100 - i * 90, 940, 82, mine ? Config.Sun : new Color(0, 0, 0, i % 2 == 0 ? 0.07f : 0.03f)); var t = row.transform; Ui.Label(t, rank.ToString(), 44, Ink, new Vector2(0, 0.5f), 16, 0, 90, 70); Ui.Label(t, name, 44, Ink, new Vector2(0, 0.5f), 120, 0, 380, 70, TextAnchor.MiddleLeft);
+            Ui.Label(t, VehicleSpec.All[Mathf.Clamp(vehicle, 0, 2)].Name, 34, Ink, new Vector2(1, 0.5f), -230, 0, 200, 60, TextAnchor.MiddleRight, Art.Text); Ui.Label(t, ms > 0 ? Config.Clock(ms) : ms < 0 ? "out" : "driving", 44, Ink, new Vector2(1, 0.5f), -24, 0, 190, 70, TextAnchor.MiddleRight);
+        }
+
+        // ------------------------------------------------------------------ leaderboard
+        public void Board(BoardReply b, bool today)
+        {
+            var p = Clear("Leaderboard", true); var r = app.World.Routes[app.RouteIndex]; Ui.Label(p, today ? "Leader of the day" : "All time", 64, Config.Sun, Top, 0, -60, 1000, 90, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, r.From + " to " + r.To, 46, Cream, Top, 0, -150, 1000, 64);
+            Ui.Button(p, "Today", 40, today ? Config.Sun : Cream, Ink, Top, -255, -230, 490, 100, () => Board(b, true)); Ui.Button(p, "All time", 40, today ? Cream : Config.Sun, Ink, Top, 255, -230, 490, 100, () => Board(b, false));
+            var box = Ui.Panel(p, Top, 0, -350, 1000, 1140, Cream).transform; var list = b == null ? null : today ? b.today : b.all; int mine = b == null ? 0 : today ? b.todayRank : b.allRank;
+            Ui.Label(box, b == null ? "No connection to the scores." : list.Length == 0 ? "Nobody has driven this one yet today." : today ? "A new day starts at midnight, Dar time" : "The fastest ever", 38, Ink, Top, 0, -26, 900, 60, TextAnchor.MiddleCenter, Art.Text);
+            if (list != null) { for (int i = 0; i < list.Length && i < 10; i++) Row(box, i, list[i].rank, list[i].name, list[i].vehicle, list[i].ms, list[i].me); if (mine > 10) Row(box, 10, mine, Api.Name, app.VehicleIndex, today ? b.todayMs : b.allMs, true); }
+            if (b != null && b.yesterday.Length > 0) Ui.Label(p, $"Yesterday: {b.yesterday[0].name}  {Config.Clock(b.yesterday[0].ms)}", 44, Cream, Top, 0, -1510, 1000, 70); Ui.Button(p, "Back", 50, Config.Red, Color.white, Low, 0, 60, 1000, 130, app.OpenMenu);
+        }
+        public void GameOver(string why, bool live) { var p = Clear("Game over", true); Ui.Label(p, "GAME OVER", 130, Config.Sun, Mid, 0, 330, 1000, 170, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, why, 50, Cream, Mid, 0, 170, 940, 150); if (live) Ui.Button(p, "Back to our code", 52, Config.Red, Color.white, Mid, 0, -20, 900, 140, app.BackToLobby); Ui.Button(p, "Try this road alone", 46, Config.Sea, Color.white, Mid, 0, -180, 900, 130, app.StartSolo); Ui.Button(p, "Menu", 42, Cream, Ink, Mid, 0, -330, 900, 120, app.OpenMenu); }
+        public void Notice(string text, Action then) { var p = Clear("Notice", true); var box = Ui.Panel(p, Mid, 0, 0, 900, 420, Cream).transform; Ui.Label(box, text, 48, Ink, Top, 0, -40, 800, 200); Ui.Button(box, "OK", 50, Config.Red, Color.white, Low, 0, 40, 800, 120, then); }
+
+        /// <summary>A plain text box, only used while playing inside the Unity editor.</summary>
+        public static void AskInEditor(string title, string value, int max, Action<string> done)
+        {
+            var veil = Ui.Fill(self.root, "Ask"); Ui.Paint(veil, Dim, null); var box = Ui.Panel(veil, Mid, 0, 0, 900, 460, Cream).transform; Ui.Label(box, title, 50, Ink, Top, 0, -30, 820, 80); var f = Ui.Panel(box, Top, 0, -130, 800, 120, Color.white); var t = Ui.Label(f.transform, "", 60, Ink, Mid, 0, 0, 760, 100, TextAnchor.MiddleLeft);
+            t.resizeTextForBestFit = false; var i = f.gameObject.AddComponent<InputField>(); i.textComponent = t; i.characterLimit = max; i.text = value; i.ActivateInputField(); Ui.Button(box, "OK", 50, Config.Red, Color.white, Low, 0, 40, 800, 120, () => { string v = i.text; Destroy(veil.gameObject); done(v); });
+        }
+    }
+}
