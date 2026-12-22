@@ -21,3 +21,5 @@ node_modules/
 .vscode/
 # the web build
 /web/
+# downloads for the tools
+/work/

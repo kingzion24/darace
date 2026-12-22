@@ -25,12 +25,12 @@ public static class DaraceBuild
     public static void Open() { if (UnityEditor.SceneManagement.EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Scene); }
 }
 
-/// <summary>Gives new pictures dropped into Resources/Sprites or Resources/Surfaces the right settings.</summary>
+/// <summary>Gives new pictures dropped into Resources/Sprites, Resources/Surfaces or Resources/Models the right settings.</summary>
 public class SpriteDefaults : AssetPostprocessor
 {
     void OnPreprocessTexture()
     {
-        if (assetPath.StartsWith("Assets/Resources/Surfaces/") && assetImporter.importSettingsMissing) { var p = (TextureImporter)assetImporter; bool detail = assetPath.EndsWith("_m.png"); p.sRGBTexture = !detail; p.wrapMode = TextureWrapMode.Repeat; p.anisoLevel = 4; p.maxTextureSize = detail ? 512 : 1024; return; }
+        if ((assetPath.StartsWith("Assets/Resources/Surfaces/") || assetPath.StartsWith("Assets/Resources/Models/")) && assetImporter.importSettingsMissing) { var p = (TextureImporter)assetImporter; bool detail = assetPath.EndsWith("_m.png"); p.sRGBTexture = !detail; p.wrapMode = TextureWrapMode.Repeat; p.anisoLevel = 4; p.maxTextureSize = detail ? 512 : 1024; return; }
         if (!assetPath.StartsWith("Assets/Resources/Sprites/") || !assetImporter.importSettingsMissing) return;
         var t = (TextureImporter)assetImporter; t.textureType = TextureImporterType.Sprite; t.spriteImportMode = SpriteImportMode.Single; t.spritePixelsPerUnit = 64; t.mipmapEnabled = true; t.alphaIsTransparency = true; t.textureCompression = TextureImporterCompression.Uncompressed;
     }

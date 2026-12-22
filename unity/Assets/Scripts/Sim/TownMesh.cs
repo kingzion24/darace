@@ -11,6 +11,8 @@ namespace Darace.Sim
     {
         public const double Near = 128; const double Floor = 3.2, Tile = 12.8, Ground = 3.6;
         static readonly string[] Upper = { "flats_cream", "flats_teal", "flats_clay", "flats_white" };
+        /// <summary>Painted iron roofs on houses: plain, red, green, blue, brown.</summary>
+        static readonly uint[] Roofs = { 0xF0F0F0FF, 0xD0D0D2FF, 0xB8604CFF, 0x6F9A7CFF, 0x6C8FB4FF, 0xA88468FF, 0xE4E0D8FF };
         static double Rnd(int seed) { double v = Math.Abs(Math.Floor(seed * 7919.0 % 10007) * 0.0099930); return v - Math.Floor(v); }
         static uint Grey(double k, double warm = 0) { uint P(double v) => (uint)Math.Max(0, Math.Min(255, v * 255)); return P(k + warm) << 24 | P(k) << 16 | P(k - warm) << 8 | 255; }
         static double[] Corners(Building b, double grow = 0)
@@ -25,7 +27,7 @@ namespace Darace.Sim
             var o = new Dictionary<long, SurfaceSet>(); int seed = 0;
             foreach (var b in w.Buildings)
             {
-                seed++; long key = Models.Block(b.X, b.Y); if (!o.TryGetValue(key, out var set)) o[key] = set = new SurfaceSet(); var c = Corners(b); double t = 0.86 + 0.14 * Rnd(seed); uint col = Grey(t, (Rnd(seed + 5000) - 0.5) * 0.07);
+                seed++; if (b.Style == 8 || b.Style == 10) continue; long key = Models.Block(b.X, b.Y); if (!o.TryGetValue(key, out var set)) o[key] = set = new SurfaceSet(); var c = Corners(b); double t = 0.86 + 0.14 * Rnd(seed); uint col = Grey(t, (Rnd(seed + 5000) - 0.5) * 0.07);
                 for (int k = 0; k < 4; k++)
                 {
                     int n = (k + 1) % 4; double x0 = c[2 * k], y0 = c[2 * k + 1], x1 = c[2 * n], y1 = c[2 * n + 1], l = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)); int bays = Bays(l), from = (int)(Rnd(seed + k * 31) * 4), row = seed + k & 1;
@@ -34,13 +36,15 @@ namespace Darace.Sim
                     double u = from / 4.0, ue = (from + bays) / 4.0;
                     if (b.Style < 4) { Wall("shops", 0, Ground, u, ue, row * 0.5, row * 0.5 + Ground / Tile); int f = seed % 4; Wall(Main(b), Ground, b.H, 0, bays / 4.0, f / 4.0, (f + Floors(b)) / 4.0); }
                     else if (b.Style == 4) Wall("shops", 0, b.H, u, ue, row * 0.5, row * 0.5 + Math.Min(6.35, b.H) / Tile);
+                    else if (b.Style == 9) { int f = seed / 3 % 4; Wall(Upper[seed % 4], 0, b.H, from / 4.0, (from + bays) / 4.0, f / 4.0, (f + 1) / 4.0); }
                     else if (b.Style == 5) Wall("warehouse", 0, b.H, 0, l / 5, 0, b.H / 5);
                     else if (b.Style == 6) Wall("container", 0, b.H, 0, l / 6, from / 4.0, from / 4.0 + Math.Round(b.H / 2.6) / 4);
                     else Wall("arches", 0, b.H, 0, bays / 4.0, 0, Math.Max(1, Math.Round(b.H / 6.4)) / 2);
                 }
-                string roof = b.Style == 4 ? (seed % 3 == 0 ? "rust" : "iron") : b.Style == 5 || b.Style == 7 ? "iron" : b.Style == 6 ? "container" : "concrete"; var r = set.On(roof); int q = r.Count; double s4 = b.Style == 6 ? 0.02 : 0.25;
+                string roof = b.Style == 4 || b.Style == 9 ? (seed % 3 == 0 ? "rust" : "iron") : b.Style == 5 || b.Style == 7 ? "iron" : b.Style == 6 ? "container" : "concrete"; var r = set.On(roof); int q = r.Count; double s4 = b.Style == 6 ? 0.02 : 0.25;
                 for (int k = 0; k < 4; k++) r.Vert(c[2 * k], c[2 * k + 1], b.H, (k == 0 || k == 3 ? 0 : 2 * b.W) * s4, (k < 2 ? 0 : 2 * b.D) * s4 + (b.Style == 6 ? 0.05 : 0), col); r.Quad(q, q + 1, q + 2, q + 3);
             }
+            foreach (var q in w.Data.landmarks) { long key = Models.Block(q.x / 10.0, q.y / 10.0); if (!o.TryGetValue(key, out var set)) o[key] = set = new SurfaceSet(); Landmarks.Build(set, q); }
             return o;
         }
 
@@ -57,7 +61,7 @@ namespace Darace.Sim
 
         static void Dress(World w, SurfaceSet s, Building b, int seed)
         {
-            if (b.Style == 6) return; var c = Corners(b); var top = On(s, "concrete", b.X, b.Y, b.Ux, b.Uy, 0.25); uint slab = Grey(0.86 + 0.1 * Rnd(seed + 9));
+            if (b.Style == 6 || b.Style == 8 || b.Style == 10) return; var c = Corners(b); var top = On(s, "concrete", b.X, b.Y, b.Ux, b.Uy, 0.25); uint slab = Grey(0.86 + 0.1 * Rnd(seed + 9));
             if (b.Style < 4)
             {   // raised edge round the roof, water tanks, and slabs that stick out
                 foreach (int e in new[] { -1, 1 }) { top.Box(-b.W - 0.22, b.W + 0.22, 0.14, b.H - 0.3, b.H + 0.75, slab, x: e * (b.D + 0.08)); top.Slab(e * (b.W + 0.08), 0, 0.14, b.D + 0.06, b.H - 0.3, b.H + 0.75, slab); }
@@ -71,13 +75,14 @@ namespace Darace.Sim
             for (int k = 0; k < 4; k++)
             {
                 int n = (k + 1) % 4; double x0 = c[2 * k], y0 = c[2 * k + 1], dx = c[2 * n] - x0, dy = c[2 * n + 1] - y0, l = Math.Sqrt(dx * dx + dy * dy); dx /= l; dy /= l; int bays = Bays(l); double bay = l / bays; // (dy, -dx) points out of the wall
+                if (w.RoadGap(x0 + dx * l / 2 + dy * 2, y0 + dy * l / 2 - dx * 2, out _) > 11) continue; // nobody sees the back yards
                 if ((b.Style == 0 || b.Style == 2) && l > 5)
                 {
                     int floors = Floors(b); double high = (b.H - Ground) / floors; for (int f = 0; f < floors && f < 6; f++) for (int i = 0; i < bays; i++)
                     {
                         if (i % 2 != 0) continue; double at = (i + 0.5) * bay, z = Ground + f * high + 0.12; var m = On(s, "concrete", x0 + dx * at + dy * 0.45, y0 + dy * at - dx * 0.45, dx, dy, 0.3);
                         m.Box(-bay * 0.44, bay * 0.44, 0.5, z, z + 0.14, slab); if ((seed + f) % 3 == 0) { m.Box(-bay * 0.44, bay * 0.44, 0.05, z + 0.14, z + 1.05, slab, x: -0.45); continue; }
-                        var p = On(s, "paint", x0 + dx * at + dy * 0.45, y0 + dy * at - dx * 0.45, dx, dy); uint rail = seed % 2 == 0 ? 0x2C2E30C0u : 0x7D3A2AC0u; p.Bar(-bay * 0.44, -0.45, z + 1.05, bay * 0.44, -0.45, z + 1.05, 0.03, rail); p.Bar(-bay * 0.44, -0.45, z + 0.3, bay * 0.44, -0.45, z + 0.3, 0.02, rail); if (f < 3) for (int g = 0; g <= 9; g++) { double gy = -bay * 0.44 + g * bay * 0.88 / 9; p.Mesh.Quad(p.V(-0.45, gy - 0.014, z + 0.14, rail), p.V(-0.45, gy - 0.014, z + 1.05, rail), p.V(-0.45, gy + 0.014, z + 1.05, rail), p.V(-0.45, gy + 0.014, z + 0.14, rail)); }
+                        var p = On(s, "paint", x0 + dx * at + dy * 0.45, y0 + dy * at - dx * 0.45, dx, dy); uint rail = seed % 2 == 0 ? 0x2C2E30C0u : 0x7D3A2AC0u; foreach (double g in new[] { 1.02, 0.28 }) p.Mesh.Quad(p.V(-0.45, -bay * 0.44, z + g, rail), p.V(-0.45, -bay * 0.44, z + g + 0.05, rail), p.V(-0.45, bay * 0.44, z + g + 0.05, rail), p.V(-0.45, bay * 0.44, z + g, rail)); if (f < 3) for (int g = 0; g <= 9; g++) { double gy = -bay * 0.44 + g * bay * 0.88 / 9; p.Mesh.Quad(p.V(-0.45, gy - 0.014, z + 0.14, rail), p.V(-0.45, gy - 0.014, z + 1.05, rail), p.V(-0.45, gy + 0.014, z + 1.05, rail), p.V(-0.45, gy + 0.014, z + 0.14, rail)); }
                     }
                 }
                 if (b.Style <= 4) for (int i = 0; i < bays; i++)
@@ -86,15 +91,15 @@ namespace Darace.Sim
                     var m = On(s, tin ? "iron" : "paint", x0 + dx * at, y0 + dy * at, dx, dy, 0.5); m.Sheet(-bay * 0.46, bay * 0.46, -0.05, z + 0.1, -deep, z - 0.42, 0.04, col); var p = On(s, "paint", x0 + dx * at, y0 + dy * at, dx, dy); foreach (int e in new[] { -1, 1 }) p.Bar(e * bay * 0.43, -deep + 0.08, 0, e * bay * 0.43, -deep + 0.08, z - 0.42, 0.03, 0x54504AC0);
                 }
             }
-            if (b.Style <= 4) for (int k = 0; k < 4; k++)
+            if (b.Style <= 4 || b.Style == 9) for (int k = 0; k < 4; k++)
             {   // people outside the shops: alone, or two talking
-                if (Rnd(seed * 3 + k * 19) > 0.07) continue; int n = (k + 1) % 4, who = seed * 4 + k; double x0 = c[2 * k], y0 = c[2 * k + 1], dx = c[2 * n] - x0, dy = c[2 * n + 1] - y0, l = Math.Sqrt(dx * dx + dy * dy); dx /= l; dy /= l; double at = l * (0.2 + 0.6 * Rnd(who + 7)), x = x0 + dx * at + dy * 1.0, y = y0 + dy * at - dx * 1.0; if (w.RoadGap(x, y, out _) < 0.7) continue;
+                if (Rnd(seed * 3 + k * 19) > 0.07) continue; int n = (k + 1) % 4, who = seed * 4 + k; double x0 = c[2 * k], y0 = c[2 * k + 1], dx = c[2 * n] - x0, dy = c[2 * n + 1] - y0, l = Math.Sqrt(dx * dx + dy * dy); dx /= l; dy /= l; double at = l * (0.2 + 0.6 * Rnd(who + 7)), x = x0 + dx * at + dy * 1.0, y = y0 + dy * at - dx * 1.0; double gap = w.RoadGap(x, y, out _); if (gap < 0.7 || gap > 9) continue;
                 ModelMaker Crowd(double px, double py, double hx, double hy) { var m = On(s, "paint", px, py, hx, hy, 0); m.Coarse = true; return m; }
                 if (Rnd(who + 3) < 0.5) People.Standing(Crowd(x, y, dy, -dx), who); else { People.Standing(Crowd(x, y, dx, dy), who); People.Standing(Crowd(x + dx * 0.85, y + dy * 0.85, -dx, -dy), who + 1); }
             }
-            if (b.Style == 4 || b.Style == 5 || b.Style == 7)
+            if (b.Style == 4 || b.Style == 5 || b.Style == 7 || b.Style == 9)
             {   // sloping iron roof with an overhang
-                double rise = b.Style == 5 ? 1.8 : 1.1, over = 0.55; uint col = seed % 3 == 0 && b.Style == 4 ? 0xFFFFFFFF : Grey(0.8 + 0.2 * Rnd(seed + 3)); var m = On(s, b.Style == 4 && seed % 3 == 0 ? "rust" : "iron", b.X, b.Y, b.Ux, b.Uy, 0.33); foreach (int e in new[] { -1, 1 }) m.Sheet(-b.W - over, b.W + over, e * (b.D + over), b.H - 0.12, 0, b.H + rise, 0.05, col);
+                double rise = b.Style == 5 ? 1.8 : b.Style == 9 ? 0.55 + b.D * 0.28 : 1.1, over = 0.55; bool old = seed % 3 == 0 && (b.Style == 4 || b.Style == 9); uint col = old ? 0xFFFFFFFF : b.Style == 9 ? Roofs[seed % Roofs.Length] : Grey(0.8 + 0.2 * Rnd(seed + 3)); var m = On(s, old ? "rust" : "iron", b.X, b.Y, b.Ux, b.Uy, 0.33); foreach (int e in new[] { -1, 1 }) m.Sheet(-b.W - over, b.W + over, e * (b.D + over), b.H - 0.12, 0, b.H + rise, 0.05, col);
                 var g = On(s, "concrete", b.X, b.Y, b.Ux, b.Uy, 0.3); foreach (int e in new[] { -1, 1 }) g.Gable(e * b.W, b.D, b.H, b.H + rise - 0.1, slab);
             }
         }

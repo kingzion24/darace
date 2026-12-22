@@ -11,7 +11,7 @@ namespace Darace
     {
         public const int MapLayer = 8;      // only the corner-map camera draws this layer
         class Sign { public Transform T; public SpriteRenderer Back; public TextMesh Name; public MeshRenderer NameDraw; }
-        Transform sky, street, sun; readonly List<Sign> signs = new List<Sign>(); Dictionary<long, List<Action<SurfaceSet>>> plans; readonly Dictionary<long, Transform> built = new Dictionary<long, Transform>();
+        Transform sky, street, sun; readonly List<Sign> signs = new List<Sign>(); readonly List<GameObject> names = new List<GameObject>(); int nextName; Dictionary<long, List<Action<SurfaceSet>>> plans; readonly Dictionary<long, Transform> built = new Dictionary<long, Transform>();
         /// <summary>How far away balconies, wires, trees and people are built (metres). Slow phones get less.</summary>
         float detail = 190;
 
@@ -38,11 +38,19 @@ namespace Darace
                 var o = new GameObject("Sign " + q.n).transform; o.SetParent(transform, false); o.localPosition = Art.At(q.x / 10.0, q.y / 10.0, 3.5f); o.localScale = Vector3.one * 0.62f;
                 var back = Art.Stamp(o, "sign_street", 12); back.transform.localScale = new Vector3(0.3f + q.n.Length * 0.135f, 1, 1); var name = Art.Words(o, q.n, 0.22f, Color.white, 13); signs.Add(new Sign { T = o, Back = back, Name = name, NameDraw = name.GetComponent<MeshRenderer>() });
             }
+            // the names of real buildings on their fronts, and of the mwendokasi stations at both ends
+            void Fixed(string text, double x, double y, double z, double tx, double ty, double size) { var t = Art.Words(transform, text, (float)size, Color.white, 11); t.transform.localPosition = Art.At(x, y, (float)z); t.transform.localRotation = Art.Board(tx, ty); t.gameObject.SetActive(false); names.Add(t.gameObject); }
+            foreach (var q in w.Data.named) { Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out var size, out _, out _); Fixed(q.n, x, y, z, tx, ty, size); }
+            foreach (var q in w.Data.stops)
+            {
+                double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, end = q.w / 10.0 - 4 + 1.0; string text = (q.n == "" ? "Mwendokasi" : q.n).ToUpper(); double size = Math.Min(0.095, 4.4 / (2.7 * text.Length));
+                foreach (int e in new[] { -1, 1 }) Fixed(text, q.x / 10.0 + tx * end * e, q.y / 10.0 + ty * end * e, 3.78, -tx * e, -ty * e, size);
+            }
             var seen = new HashSet<string>();
             foreach (var r in w.Routes)
             {
-                r.Ways[0].Line.Sample(r.Ways[0].Line.Length, out var x, out var y, out var tx, out var ty); if (!seen.Add(r.To)) continue;
-                var arch = Art.Solid(transform, "Finish " + r.To, Art.ToMesh(Models.Finish(6.5)), Art.Surface("paint")).transform; arch.localPosition = Art.At(x, y); arch.localRotation = Art.Facing(tx, ty); Label(arch, r.To.ToUpper(), 0.3f, Config.Sun, -0.3f, 6.25f);
+                r.Ways[0].Line.Sample(r.Ways[0].Line.Length, out var x, out var y, out var tx, out var ty); if (!seen.Add(r.To)) continue; w.RoadGap(x, y, out int on); double half = on < 0 ? 6.5 : w.Strips[on].Half + 1.2;
+                var arch = Art.Solid(transform, "Finish " + r.To, Art.ToMesh(Models.Finish(half)), Art.Surface("paint")).transform; arch.localPosition = Art.At(x, y); arch.localRotation = Art.Facing(tx, ty); Label(arch, r.To.ToUpper(), 0.3f, Config.Sun, -0.3f, 6.25f);
             }
         }
         /// <summary>Words on the back of something, readable from behind it.</summary>
@@ -100,6 +108,7 @@ namespace Darace
                 float d = Vector3.Distance(p, s.T.position); bool on = d < 130; if (s.T.gameObject.activeSelf != on) s.T.gameObject.SetActive(on); if (!on) continue;
                 s.T.rotation = c.transform.rotation; int order = 600 - (int)(d * 4); s.Back.sortingOrder = order; s.NameDraw.sortingOrder = order + 1; float a = Mathf.Clamp01((130 - d) / 40); s.Back.color = s.Name.color = new Color(1, 1, 1, a);
             }
+            for (int k = 0; k < 40 && names.Count > 0; k++) { var g = names[nextName++ % names.Count]; bool on = (p - g.transform.position).sqrMagnitude < 120 * 120; if (g.activeSelf != on) g.SetActive(on); } // a few at a time is enough
             Watch(Time.unscaledDeltaTime);
         }
     }

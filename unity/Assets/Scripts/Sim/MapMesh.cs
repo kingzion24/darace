@@ -48,15 +48,19 @@ namespace Darace.Sim
             return m;
         }
 
+        /// <summary>Painted lines: dashes between lanes going the same way, a line down the middle of two-way roads, and edges on the wide ones.</summary>
         public static MeshLists Markings(World w)
         {
-            var m = new MeshLists(); double x, y, tx, ty;
+            const uint white = 0xF4F0E4E0, soft = 0xF4F0E4C0, yellow = 0xE8B83AE0; var m = new MeshLists();
             for (int i = 0; i < w.Strips.Length; i++)
             {
-                var s = w.Strips[i]; if (s.Half < 4 || s.Class == "trunk_link" || s.Class == "primary_link") continue; bool big = s.OneWay;
-                for (double d = 3; d < s.Line.Length - 3; d += 7) { s.Line.Sample(d, out x, out y, out tx, out ty); if (!Crossed(w, i, x, y)) m.Rect(x, y, tx, ty, 1.6, 0.11, 0, 0xF4F0E4E0); }
-                if (big) for (int side = -1; side <= 1; side += 2) for (double d = 2; d < s.Line.Length - 2; d += 4)
-                { s.Line.Sample(d, out x, out y, out tx, out ty); x -= ty * side * (s.Half - 0.45); y += tx * side * (s.Half - 0.45); if (!Crossed(w, i, x, y)) m.Rect(x, y, tx, ty, 2.02, 0.08, 0, 0xF4F0E4C0); }
+                var s = w.Strips[i]; if (s.Class == "residential" || s.Class == "unclassified" || s.Class.EndsWith("_link")) continue; int self = i;
+                void Line(double across, double step, double half, double thick, uint col)
+                { for (double d = step / 2; d < s.Line.Length - half; d += step) { s.Line.Sample(d, out var x, out var y, out var tx, out var ty); x -= ty * across; y += tx * across; if (!Crossed(w, self, x, y)) m.Rect(x, y, tx, ty, half, thick, 0, col); } }
+                if (s.Class == "busway") { for (int e = -1; e <= 1; e += 2) Line(e * (s.Half - 0.15), 4, 2.02, 0.07, yellow); continue; }
+                for (int k = 1; k < s.Each; k++) { double at = (s.LaneAt(k - 1) + s.LaneAt(k)) / 2; Line(at, 7, 1.6, 0.09, white); if (!s.OneWay) Line(-at, 7, 1.6, 0.09, white); }
+                if (!s.OneWay) { if (s.Each > 1) { Line(-0.14, 4, 2.02, 0.07, white); Line(0.14, 4, 2.02, 0.07, white); } else Line(0, 6, 1.5, 0.09, white); }
+                if (s.OneWay || s.Each > 1) for (int e = -1; e <= 1; e += 2) Line(e * (s.Half - 0.35), 4, 2.02, 0.07, soft);
             }
             return m;
         }
@@ -85,6 +89,6 @@ namespace Darace.Sim
 
         // colours shared by the game and the map picture
         public static uint Kerb(Strip s) => s.Class == "busway" ? 0xB9B2A6FFu : s.Class == "service" ? 0xC9A878FFu : 0xCDBFA8FFu;
-        public static uint Tarmac(Strip s) => s.Class == "busway" ? 0xC8B4A0FFu : s.Class == "service" ? 0xFFF0D8FFu : s.Class == "residential" || s.Class == "unclassified" ? 0xEAE6E2FFu : 0xE6E6E8FFu;
+        public static uint Tarmac(Strip s) => s.Class == "busway" ? 0xE2B8A4FFu : s.Class == "service" ? 0xFFF0D8FFu : s.Class == "residential" || s.Class == "unclassified" ? 0xEAE6E2FFu : 0xE6E6E8FFu;
     }
 }

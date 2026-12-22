@@ -72,7 +72,7 @@ namespace Darace
                 var q = roads.roads[i]; var bar = Ui.Panel(p, Top, 0, -1316 - i * 66, 1000, 60, Soft); var part = Ui.Panel(bar.transform, new Vector2(0, 0.5f), 0, 0, Mathf.Max(60, 1000f * q.drivers / all), 60, Config.Sea); part.raycastTarget = false;
                 Ui.Label(bar.transform, q.way < 0 ? "Their own road" : r.Ways[q.way].Name, 36, Color.white, new Vector2(0, 0.5f), 26, 0, 700, 54, TextAnchor.MiddleLeft); Ui.Label(bar.transform, q.drivers == 1 ? "1 driver" : q.drivers + " drivers", 34, Color.white, new Vector2(1, 0.5f), -26, 0, 240, 54, TextAnchor.MiddleRight);
             }
-            Ui.Label(p, "Roads © OpenStreetMap contributors", 26, Cream, Low, 0, 8, 1000, 36, TextAnchor.MiddleCenter, Art.Text); Ui.Label(p, note, 36, Cream, Low, 0, 206, 1000, 56, TextAnchor.MiddleCenter, Art.Text);
+            Ui.Label(p, "Map © OpenStreetMap contributors, Overture Maps", 26, Cream, Low, 0, 8, 1000, 36, TextAnchor.MiddleCenter, Art.Text); Ui.Label(p, note, 36, Cream, Low, 0, 206, 1000, 56, TextAnchor.MiddleCenter, Art.Text);
             Ui.Button(p, "GO!", 70, Config.Red, Color.white, Low, 135, 40, 730, 150, go); Ui.Button(p, "Back", 36, Cream, Ink, BL, 40, 40, 250, 150, app.OpenMenu);
         }
         static void Pin(RectTransform map, MapPicture pic, double x, double y, string name)

@@ -54,7 +54,7 @@ namespace Darace.Sim
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 1;
+        public const int Version = 2;
         public const int Hz = 60, MaxTicks = Hz * 60 * 10;
         /// <summary>Police zones: be under the limit when you pass the officers or they stop you.</summary>
         public const double SpeedLimit = 50 / 3.6, ZoneHalf = 14, StopSeconds = 3;
@@ -79,25 +79,24 @@ namespace Darace.Sim
 
         TrafficCar[][] MakeTraffic(Strip st, ref uint seed)
         {
-            double off, gap; int n = 2; bool brt = st.Class == "busway";
+            double gap; bool brt = st.Class == "busway"; int each = st.Each, n = st.OneWay ? each : 2 * each;
             switch (st.Class)
             {
-                case "trunk": case "primary": off = 2.4; gap = 62; break;
-                case "secondary": case "tertiary": off = 2.7; gap = 52; break;
-                case "trunk_link": case "primary_link": case "secondary_link": off = 0; gap = 70; n = 1; break;
-                case "residential": case "unclassified": off = 2; gap = 95; break;
-                case "busway": off = 0; gap = 330; n = 1; break;
+                case "trunk": case "primary": gap = 100; break;
+                case "secondary": case "tertiary": gap = 84; break;
+                case "trunk_link": case "primary_link": case "secondary_link": case "tertiary_link": gap = 90; break;
+                case "residential": case "unclassified": gap = 120; break;
+                case "busway": gap = 330; break;
                 default: return new TrafficCar[0][];
             }
             var r = new TrafficCar[n][];
             for (int k = 0; k < n; k++)
             {
-                // Tanzania drives on the left: right of travel is (-ty, tx), so the left lane is negative.
-                int dir = st.OneWay || k == 0 ? 1 : -1; double lane = st.OneWay ? (k == 0 ? -off : off) : -off;
-                double speed = brt ? 15 : st.OneWay ? (k == 0 ? 10 : 13) : 10;
+                int dir = k < each ? 1 : -1, lane = k % each; // the lane next to the kerb is the slow one
+                double speed = brt ? 15 : each > 1 ? 10 + 3 * lane : 10;
                 var list = new List<TrafficCar>();
                 for (double s = gap * Rnd(ref seed); s < st.Line.Length - 12; s += Math.Max(brt ? 120 : 17, gap * (0.35 + 1.3 * Rnd(ref seed))))
-                    list.Add(new TrafficCar { Kind = brt ? TrafficKind.Brt : Pick(ref seed), Dir = dir, Lane = lane, Speed = speed, Start = s });
+                    list.Add(new TrafficCar { Kind = brt ? TrafficKind.Brt : Pick(ref seed), Dir = dir, Lane = st.LaneAt(lane), Speed = speed, Start = s });
                 r[k] = list.ToArray();
             }
             return r;
@@ -340,9 +339,9 @@ namespace Darace.Sim
             if (r.Tick % 5 == 0 && !r.V.Slips)
             {
                 double best = -1e9; int pick = 0;
-                for (int k = -2; k <= 2; k++)
+                for (int k = -1; k <= 1; k++)
                 {
-                    double o = k * 2.2, free = 60;
+                    double o = k * 1.9, free = 60;
                     foreach (var c in r.Active)
                     {
                         double dx = c.X - r.X, dy = c.Y - r.Y, fw = dx * r.Hx + dy * r.Hy; if (fw < -3 || fw > 60) continue;
@@ -350,7 +349,7 @@ namespace Darace.Sim
                     }
                     double score = free - Math.Abs(o - lane) * 2; if (score > best) { best = score; pick = k; }
                 }
-                lane = pick * 2.2; blocked = best + Math.Abs(pick * 2.2 - lane) * 2 < f * 0.75 && f > 12;
+                lane = pick * 1.9; blocked = best + Math.Abs(pick * 1.9 - lane) * 2 < f * 0.75 && f > 12;
             }
             l.Sample(Math.Min(l.Length, t.S + 5 + f * 0.42), out x, out y, out tx, out ty); x -= ty * lane; y += tx * lane;
             double ax = x - r.X, ay = y - r.Y, d = Math.Sqrt(ax * ax + ay * ay) + 1e-9, cross = (r.Hx * ay - r.Hy * ax) / d, dot = (r.Hx * ax + r.Hy * ay) / d; if (dot < 0) cross = cross < 0 ? -1 : 1;

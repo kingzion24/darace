@@ -1,7 +1,8 @@
-// Turns real road coordinates (data/dar-roads.geojson) into the game map (unity/Assets/Resources/map.json).
+// Turns the real town (the files in data/) into the game map (unity/Assets/Resources/map.json).
 // Run: npm run map
 //
-// Roads are real. Buildings, trees and the shoreline are generated/approximate for now.
+// Real: roads, lane counts, bus lanes and stations, buildings with their floors, coastline, trees, names (see tools/data/fetch.py).
+// Made up: potholes, police, stalls, boats.
 // SCALE squeezes distances evenly: every corner keeps its true angle and order, but a
 // 13 km drive becomes 6.5 km so that a race lasts minutes.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -9,24 +10,27 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const SCALE = 0.5, LON0 = 39.28, LAT0 = -6.86;
 const KX = Math.cos(LAT0 * Math.PI / 180) * 111320 * SCALE, KY = 110574 * SCALE;
 const P = ([lon, lat]) => [(lon - LON0) * KX, -(lat - LAT0) * KY];
-const src = new URL('../data/dar-roads.geojson', import.meta.url);
-const out = new URL('../unity/Assets/Resources/map.json', import.meta.url);
+const file = n => new URL(`../${n}`, import.meta.url), read = n => JSON.parse(readFileSync(file(n), 'utf8'));
+const out = file('unity/Assets/Resources/map.json');
 
 let seed = 20261222;
 const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const R = (a, b) => a + rnd() * (b - a);
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-// half width in game metres, and whether OSM draws it as one line per direction
-const CLASS = {
-  trunk: [5, 1], primary: [5, 1], secondary: [5.5, 0], tertiary: [5.5, 0], trunk_link: [4, 1], primary_link: [4, 1],
-  secondary_link: [4, 1], residential: [4.2, 0], unclassified: [4.2, 0], construction: [4.2, 0], service: [3.4, 0], busway: [2.4, 1],
+// Half the width of a road in game metres. Distances are halved but vehicles are not, so lanes stay full width.
+const HALF = { residential: 3.6, unclassified: 3.8, trunk_link: 3.4, primary_link: 3.4, secondary_link: 3.4, tertiary_link: 3.4, busway: 1.75 };
+const LANE = 3.8, EDGE = 0.4;
+const RANK = ['unclassified', 'residential', 'tertiary_link', 'secondary_link', 'primary_link', 'trunk_link', 'tertiary', 'secondary', 'primary', 'trunk', 'busway'];
+const road = f => {
+  const c = f.properties.highway, one = f.properties.one, small = HALF[c] && c !== 'busway', known = !small && f.properties.lanes;
+  // where nobody has counted: two lanes each way on divided roads, one each way on the others
+  const ln = c === 'busway' ? (one ? 1 : 2) : c.endsWith('_link') ? 1 : known ? (one ? known : Math.max(2, known - known % 2)) : 2;
+  return { n: f.properties.name, c, one, ln, hw: c === 'busway' ? HALF.busway * (one ? 1 : 2) : HALF[c] || (ln * LANE) / 2 + EDGE, p: f.geometry.coordinates.map(P) };
 };
-const RANK = ['service', 'construction', 'unclassified', 'residential', 'secondary_link', 'primary_link', 'trunk_link', 'tertiary', 'secondary', 'primary', 'trunk', 'busway'];
-
-const feats = JSON.parse(readFileSync(src, 'utf8')).features;
-const corridor = feats.find(f => f.properties.highway === 'corridor').geometry.coordinates.map(P);
-let ways = feats.filter(f => CLASS[f.properties.highway]).map(f => ({ n: f.properties.name, c: f.properties.highway, p: f.geometry.coordinates.map(P) }));
+const town = read('data/dar-town.json'), T = v => P([v[0] / 1e6, v[1] / 1e6]), turned = (ux, uy) => { const l = Math.hypot(ux, uy); return [ux / l, -uy / l]; };
+let ways = read('data/dar-roads.geojson').features.map(road);
+let buses = read('data/dar-busways.geojson').features.map(road);
 
 const segDist = (p, a, b) => {
   const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
@@ -48,60 +52,39 @@ const offset = (l, k) => l.map((p, i) => {
   return [p[0] - (b[1] - a[1]) / d * k, p[1] + (b[0] - a[0]) / d * k];
 });
 
-// The source has no carriageways for part of Kilwa Road, only its centre line: rebuild both sides there.
-{
-  const main = ways.filter(w => w.c !== 'busway' && w.c !== 'service');
-  const fine = resample(corridor, 6); let run = [];
-  const flush = () => {
-    if (run.length > 8) {
-      ways.push({ n: 'Kilwa Road', c: 'trunk', p: offset(run, -3.6) });
-      ways.push({ n: 'Kilwa Road', c: 'trunk', p: offset(run, 3.6).reverse() });
-      console.log('filled gap', Math.round(run.length * 6), 'm');
-    }
-    run = [];
-  };
-  fine.forEach((p, i) => {
-    if (main.some(w => lineDist(p, w.p) < 14)) flush();
-    else { if (!run.length) run.push(...fine.slice(Math.max(0, i - 3), i)); run.push(p); }
-  });
-  flush();
-}
-
-// Roundabouts are missing from the source, which leaves streets ending a few metres apart: join those ends.
-{
-  const deg = new Map(), kk = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
-  for (const w of ways) w.p.forEach((p, i) => deg.set(kk(p), (deg.get(kk(p)) || 0) + (i && i < w.p.length - 1 ? 2 : 1)));
-  const ends = ways.filter(w => w.c !== 'service' && w.c !== 'busway').flatMap(w => [w.p[0], w.p.at(-1)].filter(p => deg.get(kk(p)) === 1).map(p => ({ w, p }))); let n = 0;
-  ends.forEach((a, i) => { for (const b of ends.slice(i + 1)) if (a.w !== b.w && dist(a.p, b.p) < 24) { ways.push({ n: a.w.n, c: 'unclassified', p: [a.p, b.p] }); n++; } });
-  console.log('joined', n, 'street ends');
-}
-
 // ---- routes -------------------------------------------------------------------------------
 const key = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
 // For every race: search for the quickest road by driving time, then search again with the roads already
 // found made slower, until there are three clearly different ways. The game suggests the MIDDLE one,
 // so there is always a faster way for players who know the town. To add a race, add a line here.
-const JOIN = [39.2775, -6.8615];         // Kilwa Road south of here is one road, taken from the corridor line
+const JOIN = [39.27668, -6.86385], END = [39.2703, -6.9150];        // south of here Kilwa Road is the only sensible road
 const races = [
-  { id: 'mbagala', from: 'Posta', to: 'Mbagala', a: [39.29175, -6.81775], b: JOIN, tail: corridor },
+  { id: 'mbagala', from: 'Posta', to: 'Mbagala', a: [39.29175, -6.81775], b: JOIN, end: END },
   { id: 'kariakoo', from: 'Posta', to: 'Kariakoo', a: [39.29175, -6.81775], b: [39.2752, -6.8160] },
-  { id: 'nyumbani', from: 'Kariakoo', to: 'Mbagala', a: [39.2752, -6.8160], b: JOIN, tail: corridor },
+  { id: 'nyumbani', from: 'Kariakoo', to: 'Mbagala', a: [39.2752, -6.8160], b: JOIN, end: END },
 ];
-const PACE = { trunk: 32, primary: 31, secondary: 27, tertiary: 26, residential: 21, unclassified: 21, construction: 14, service: 13, busway: 12 }; // m/s a good driver averages
+const PACE = { trunk: 32, primary: 31, secondary: 27, tertiary: 26, residential: 19, unclassified: 20 }; // m/s a good driver averages
 const net = new Map();
 for (const w of ways) for (let i = 1; i < w.p.length; i++) {
-  const a = w.p[i - 1], b = w.p[i], ka = key(a), kb = key(b), t = dist(a, b) / (PACE[w.c] || 20), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  for (const [k, p] of [[ka, a], [kb, b]]) if (!net.has(k)) net.set(k, { p, e: [] });
-  net.get(ka).e.push({ to: kb, t, w, mid }); net.get(kb).e.push({ to: ka, t: t * (CLASS[w.c][1] ? 3 : 1), w, mid });
+  const a = w.p[i - 1], b = w.p[i], ka = key(a), kb = key(b), t = dist(a, b) / (PACE[w.c] || 20), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (ka === kb) continue;
+  for (const [k, p] of [[ka, a], [kb, b]]) if (!net.has(k)) net.set(k, { p, e: [], back: [] });
+  net.get(ka).e.push({ to: kb, t, w, mid }); net.get(kb).back.push([ka, t]);
+  if (!w.one) { net.get(kb).e.push({ to: ka, t, w, mid }); net.get(ka).back.push([kb, t]); }
 }
+// streets that lead nowhere are no use as a start or an end
+const main = new Set(); { const go = (from, next) => { const seen = new Set([from]), q = [from]; while (q.length) for (const k of next(q.pop())) if (!seen.has(k)) { seen.add(k); q.push(k); } return seen; }, from = nearNode(P([39.2879, -6.8197]), () => true), f = go(from, k => net.get(k).e.map(e => e.to)), b = go(from, k => net.get(k).back.map(e => e[0])); for (const k of f) if (b.has(k)) main.add(k); console.log('crossings', net.size, 'connected', main.size); }
+function nearNode(p, ok = k => main.has(k)) { let m = 1e9, k; for (const [q, v] of net) if (ok(q)) { const d = dist(p, v.p); if (d < m) m = d, k = q; } return k; }
+class Heap { a = []; push(k, v) { const a = this.a; let i = a.push([v, k]) - 1; while (i) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } } pop() { const a = this.a, r = a[0], l = a.pop(); if (a.length) { a[0] = l; for (let i = 0; ;) { let c = 2 * i + 1; if (c >= a.length) break; if (c + 1 < a.length && a[c + 1][0] < a[c][0]) c++; if (a[i][0] <= a[c][0]) break; [a[c], a[i]] = [a[i], a[c]]; i = c; } } return r; } }
 const turn = (a, b, c) => { const ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1], d = (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1); return d > 0.75 ? 0 : d > -0.3 ? 2 : 9; };
+// Kilwa Road has two sides: join and leave it on the one that goes south
+const SOUTH = k => main.has(k) && net.get(k).e.some(e => e.w.one && net.get(e.to).p[1] - net.get(k).p[1] > 0.7 * dist(net.get(e.to).p, net.get(k).p)) && net.get(k).back.some(([q]) => net.get(k).p[1] - net.get(q).p[1] > 0.7 * dist(net.get(q).p, net.get(k).p));
+const spot = c => nearNode(P(c), c === JOIN || c === END ? SOUTH : undefined);
 function search(A, B, slow) {
-  const near = p => { let m = 1e9, k; for (const [q, v] of net) if (v.e.some(e => e.w.c !== 'busway')) { const d = dist(p, v.p); if (d < m) m = d, k = q; } return k; };
-  const s = near(P(A)), t = near(P(B)), D = new Map([[s, 0]]), real = new Map([[s, 0]]), prev = new Map(), open = new Set([s]);
-  while (open.size) {
-    let u, m = 1e9; for (const k of open) if (D.get(k) < m) m = D.get(k), u = k; if (u === t) break; open.delete(u); const from = prev.get(u);
+  const s = spot(A), t = spot(B), D = new Map([[s, 0]]), real = new Map([[s, 0]]), prev = new Map(), open = new Heap(), done = new Set(); open.push(s, 0);
+  while (open.a.length) {
+    const [m, u] = open.pop(); if (done.has(u)) continue; if (u === t) break; done.add(u); const from = prev.get(u);
     for (const e of net.get(u).e) {
-      const bend = from ? turn(net.get(from.k).p, net.get(u).p, net.get(e.to).p) : 0, c = m + e.t * slow(e.mid) + bend; if (c < (D.get(e.to) ?? 1e9)) { D.set(e.to, c); real.set(e.to, real.get(u) + e.t + bend); prev.set(e.to, { k: u, e }); open.add(e.to); }
+      const bend = from ? turn(net.get(from.k).p, net.get(u).p, net.get(e.to).p) : 0, c = m + e.t * slow(e.mid) + bend; if (c < (D.get(e.to) ?? 1e9)) { D.set(e.to, c); real.set(e.to, real.get(u) + e.t + bend); prev.set(e.to, { k: u, e }); open.push(e.to, c); }
     }
   }
   const p = [], used = []; for (let k = t; k; k = prev.get(k)?.k) { p.unshift(net.get(k).p); if (prev.get(k)) used.unshift(prev.get(k).e); } return { p, used, time: real.get(t) };
@@ -119,56 +102,105 @@ for (const r of races) {
   const along = f => { const m = new Map(); for (const e of f.used) if (e.w.n) { const n = e.w.n.replace(/ (Road|Street|Drive|Avenue)$/, ''); m.set(n, (m.get(n) || 0) + e.t); } return [...m].sort((x, y) => y[1] - x[1]); };
   for (const f of found) {
     const other = found.filter(g => g !== f).flatMap(g => along(g).slice(0, 4).map(x => x[0])), mine = along(f), special = mine.filter(x => !other.includes(x[0])), name = (special.length ? special : mine).slice(0, 2).map(x => x[0]).join(' and ');
-    let p = f.p, time = f.time; if (r.tail) { const e = p.at(-1), k = r.tail.reduce((m, q, i) => dist(q, e) < dist(r.tail[m], e) ? i : m, 0), t = r.tail.slice(k + 1); p = [...p, ...t]; for (let i = 1; i < t.length; i++) time += dist(t[i - 1], t[i]) / PACE.trunk; }
+    let p = f.p, time = f.time; if (r.end) { const t = search(r.b, r.end, () => 1); p = [...p, ...t.p.slice(1)]; time += t.time; }
     routes.push({ race: r, name, time, p });
   }
   console.log(r.id, found.length, 'ways');
 }
 
 // ---- keep only streets near a route, then join them into long strips ------------------------
-const spine = routes.flatMap(r => resample(r.p, 40));
-ways = ways.filter(w => w.p.some(p => spine.some(q => dist(p, q) < 420)));
-const strips = []; const used = new Set();
+const spine = routes.flatMap(r => resample(r.p, 25)), SIDE = 110, FAR = 320;
+const spineCells = new Map(); for (const q of spine) { const k = Math.floor(q[0] / FAR) + ',' + Math.floor(q[1] / FAR); (spineCells.get(k) || spineCells.set(k, []).get(k)).push(q); }
+const fromSpine = p => { let m = 1e9; const x = Math.floor(p[0] / FAR), y = Math.floor(p[1] / FAR); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of spineCells.get(x + i + ',' + (y + j)) || []) m = Math.min(m, dist(p, q)); return m; };
+const minor = c => c === 'residential' || c === 'unclassified';
+ways = ways.filter(w => w.p.some(p => fromSpine(p) < (minor(w.c) ? SIDE : FAR)));
+buses = buses.filter(w => w.p.some(p => fromSpine(p) < FAR));
 const near = (a, b) => dist(a, b) < 0.6;
-for (const w of ways) {
-  if (used.has(w)) continue; used.add(w); let p = [...w.p];
-  for (let go = true; go;) {
-    go = false;
-    for (const v of ways) {
-      if (used.has(v) || v.c !== w.c || v.n !== w.n) continue;
-      const one = CLASS[w.c][1];
-      if (near(p.at(-1), v.p[0])) p.push(...v.p.slice(1));
-      else if (near(v.p.at(-1), p[0])) p.unshift(...v.p.slice(0, -1));
-      else if (!one && near(p.at(-1), v.p.at(-1))) p.push(...[...v.p].reverse().slice(1));
-      else if (!one && near(p[0], v.p[0])) p.unshift(...[...v.p].reverse().slice(0, -1));
-      else continue;
-      used.add(v); go = true;
+function join(list) {
+  const strips = [], used = new Set(), ends = new Map(), kk = p => Math.round(p[0]) + ',' + Math.round(p[1]);
+  for (const w of list) for (const p of [w.p[0], w.p.at(-1)]) (ends.get(kk(p)) || ends.set(kk(p), []).get(kk(p))).push(w);
+  const at = p => { const o = []; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) o.push(...(ends.get(Math.round(p[0]) + i + ',' + (Math.round(p[1]) + j)) || [])); return o; };
+  const straight = (a, b, c) => { const l = dist(a, b) * dist(b, c); return !l || ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])) / l > 0.2; };
+  for (const w of list) {
+    if (used.has(w)) continue; used.add(w); let p = [...w.p];
+    for (let go = true; go && p.length < 900;) {
+      go = false;
+      for (const v of [...at(p.at(-1)), ...at(p[0])]) {
+        if (used.has(v) || v.c !== w.c || v.n !== w.n || v.hw !== w.hw || v.one !== w.one) continue; const r = [...v.p].reverse();
+        if (near(p.at(-1), v.p[0]) && straight(p.at(-2), p.at(-1), v.p[1])) p.push(...v.p.slice(1));
+        else if (near(v.p.at(-1), p[0]) && straight(v.p.at(-2), p[0], p[1])) p.unshift(...v.p.slice(0, -1));
+        else if (!w.one && near(p.at(-1), r[0]) && straight(p.at(-2), p.at(-1), r[1])) p.push(...r.slice(1));
+        else if (!w.one && near(p[0], r.at(-1)) && straight(r.at(-2), p[0], p[1])) p.unshift(...r.slice(0, -1));
+        else continue;
+        used.add(v); go = true; break;
+      }
     }
+    strips.push({ n: w.n, c: w.c, hw: w.hw, ln: w.ln, one: w.one, p });
   }
-  strips.push({ n: w.n, c: w.c, hw: CLASS[w.c][0], one: CLASS[w.c][1], p });
+  return strips;
 }
 const rdp = (l, e) => {
   if (l.length < 3) return l; let m = 0, k = 0;
   for (let i = 1; i < l.length - 1; i++) { const d = segDist(l[i], l[0], l.at(-1)); if (d > m) m = d, k = i; }
   return m > e ? [...rdp(l.slice(0, k + 1), e).slice(0, -1), ...rdp(l.slice(k), e)] : [l[0], l.at(-1)];
 };
-// Squeezed to half size, the two sides of a divided road overlap. Push them apart so that oncoming lanes
-// never share space, leaving room for the bus lanes where there are some.
-{
-  const big = strips.filter(s => s.c === 'trunk' || s.c === 'primary'), bus = strips.filter(s => s.c === 'busway');
-  const nearestOn = (p, l) => { let m = 1e9, o; for (let i = 1; i < l.length; i++) { const d = segDist(p, l[i - 1], l[i]); if (d < m) { m = d; const a = l[i - 1], b = l[i], L = dist(a, b) || 1; o = [(b[0] - a[0]) / L, (b[1] - a[1]) / L, a, b]; } } return [m, o]; };
-  for (const s of big) s.f = resample(s.p, 8);
-  const moved = big.map(s => {
-    const push = s.f.map((p, i) => {
-      const a = s.f[Math.max(0, i - 1)], b = s.f[Math.min(s.f.length - 1, i + 1)], L = dist(a, b) || 1, t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; let best = 99;
-      for (const o of big) if (o !== s) { const [d, v] = nearestOn(p, o.f); if (d < best && v[0] * t[0] + v[1] * t[1] < -0.6) best = d; }
-      const want = bus.some(q => lineDist(p, q.p) < 9) ? 17 : 11.5; return best < want ? (want - best) / 2 : 0;
-    });
-    const soft = push.map((_, i) => { let q = 0, n = 0; for (let k = -4; k <= 4; k++) if (push[i + k] !== undefined) q += push[i + k], n++; return q / n; });
-    return s.f.map((p, i) => { const a = s.f[Math.max(0, i - 1)], b = s.f[Math.min(s.f.length - 1, i + 1)], L = dist(a, b) || 1; return [p[0] + (b[1] - a[1]) / L * soft[i], p[1] - (b[0] - a[0]) / L * soft[i]]; }); // to the left
-  });
-  big.forEach((s, i) => { s.p = moved[i]; delete s.f; });
+const nearestOn = (p, l) => { let m = 1e9, o; for (let i = 1; i < l.length; i++) { const d = segDist(p, l[i - 1], l[i]); if (d < m) { m = d; const a = l[i - 1], b = l[i], L = dist(a, b) || 1; o = [(b[0] - a[0]) / L, (b[1] - a[1]) / L, a, b]; } } return [m, o]; };
+const along = (l, i) => { const a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)], L = dist(a, b) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
 
+// Kilwa Road's bus lanes are too new for the source: they run down its middle, so draw them half way between its two sides.
+{
+  const sides = join(ways).filter(s => s.one && s.c === 'trunk'), old = buses.map(b => b.p), made = [];
+  for (const s of sides) if (/^(Kilwa Road|Gerezani Street)$/.test(s.n)) {
+    let run = []; const flush = () => { if (run.length > 6) made.push({ n: '', c: 'busway', one: 1, ln: 1, hw: HALF.busway, p: run }); run = []; }, f = resample(s.p, 6);
+    f.forEach((p, i) => {
+      const t = along(f, i); let best = 22, q; for (const o of sides) if (o !== s) { const [d, v] = nearestOn(p, o.p); if (d < best && v[0] * t[0] + v[1] * t[1] < -0.8 && (v[2][0] - p[0]) * -t[1] + (v[2][1] - p[1]) * t[0] > 0) best = d, q = v; }
+      if (q && old.every(l => lineDist(p, l) > 12)) run.push([p[0] - t[1] * (best / 2 - 0.4), p[1] + t[0] * (best / 2 - 0.4)]); else flush();   // the middle is on the right: people drive on the left
+    }); flush();
+  }
+  buses.push(...made); console.log('bus lanes added', Math.round(made.reduce((s, b) => s + b.p.length * 6, 0)), 'm');
+}
+const strips = join([...ways, ...buses]);
+
+// Squeezed to half size, roads that run side by side overlap. Push them apart until the two directions, the bus
+// lanes and the bus stations between them each have their own space.
+const stations = town.stations.map(s => { const [ux, uy] = turned(s[3], s[4]), [x, y] = T([s[1], s[2]]); return { n: s[0], x, y, ux, uy, w: Math.max(9, s[5] / 10 * SCALE), d: 1.5 }; })
+  .filter(s => fromSpine([s.x, s.y]) < FAR && strips.some(b => b.c === 'busway' && lineDist([s.x, s.y], b.p) < 7));
+{
+  const G = 24, grid = new Map(), cellOf = p => Math.floor(p[0] / G) + ',' + Math.floor(p[1] / G), big = strips.filter(s => s.p.length > 1);
+  for (const s of big) {
+    s.f = resample(s.p, 7); s.o = s.f; s.dir = s.f.map((_, i) => { let x = 0, y = 0; for (let k = -1; k <= 1; k++) if (s.f[i + k]) { const t = along(s.f, i + k); x += t[0]; y += t[1]; } const l = Math.hypot(x, y) || 1; return [x / l, y / l]; }); s.m = s.f.map(() => 0);
+    s.ends = [s.p[0], s.p.at(-1)].filter(p => strips.some(o => o !== s && lineDist(p, o.p) < 0.8));
+  }
+  for (let turnNo = 0; turnNo < 90; turnNo++) {
+    grid.clear(); for (const s of big) s.f.forEach((p, i) => { const k = cellOf(p), c = grid.get(k) || grid.set(k, new Map()).get(k); (c.get(s) || c.set(s, []).get(s)).push(i); });
+    let worst = 0; const moves = big.map(s => s.f.map((p, i) => {
+      if (s.c.endsWith('_link')) return 0; const t = s.dir[i], seen = new Map(), x = Math.floor(p[0] / G), y = Math.floor(p[1] / G); let mv = 0;
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const [o, l] of grid.get(x + a + ',' + (y + b)) || []) if (o !== s && !o.c.endsWith('_link') && !(minor(s.c) && minor(o.c))) seen.set(o, [...(seen.get(o) || []), ...l]);
+      for (const [o, l] of seen) {
+        let k = l[0]; for (const j of l) if (dist(o.f[j], p) < dist(o.f[k], p)) k = j; const u = o.dir[k], dot = u[0] * t[0] + u[1] * t[1]; if (Math.abs(dot) < 0.85 || k === 0 || k === o.f.length - 1) continue;
+        // which side the other road is on comes from the real map, so roads never change places. Positive: on our right.
+        const bus = s.c === 'busway' && o.c === 'busway', apart = (a, b) => -(b[0] - a[0]) * t[1] + (b[1] - a[1]) * t[0], was = apart(s.o[i], o.o[k]), side = was >= 0 ? 1 : -1, d = apart(p, o.f[k]) * side; if (Math.abs(was) < 0.15) continue;
+        let need = s.hw + o.hw + (bus ? 0.2 : s.c === 'busway' || o.c === 'busway' ? 0.4 : s.one && o.one && dot < 0 ? 1.4 : 0.8);
+        if (bus && dot < 0 && stations.some(z => Math.abs((p[0] - z.x) * z.ux + (p[1] - z.y) * z.uy) < z.w + 10 && dist(p, [z.x, z.y]) < z.w + 24)) need = Math.max(need, 2 * HALF.busway + 3.4);
+        for (const e of [...s.ends, ...o.ends]) need *= Math.min(1, dist(s.o[i], e) / 26 + 0.05); if (d < need) mv -= side * (need - d) * 0.3;
+      }
+      worst = Math.max(worst, Math.abs(mv)); return Math.max(-1, Math.min(1, mv));
+    }));
+    big.forEach((s, j) => {
+      const m = s.m.map((v, i) => Math.max(-13, Math.min(13, v + moves[j][i]))); s.m = m.map((_, i) => { let q = 0, n = 0; for (let k = -3; k <= 3; k++) if (m[i + k] !== undefined) { const w = 4 - Math.abs(k); q += m[i + k] * w; n += w; } return q / n; });
+      s.f = s.o.map((p, i) => [p[0] - s.dir[i][1] * s.m[i], p[1] + s.dir[i][0] * s.m[i]]);
+    });
+    if (turnNo === 89) console.log('widest squeeze left', worst.toFixed(2), 'm a step');
+  }
+  for (const s of big) { s.p = s.f; for (const k of ['f', 'o', 'dir', 'm', 'ends']) delete s[k]; }
+  // a station stands exactly between its two bus lanes
+  for (const z of stations) {
+    const side = [1, -1].map(e => { let m = 12, r; for (const b of strips) if (b.c === 'busway') { const [d, v] = nearestOn([z.x, z.y], b.p); if (d < m && (v[0] * z.ux + v[1] * z.uy) * e > 0.8) { m = d; r = v; } } if (!r) return null; const u = (z.x - r[2][0]) * r[0] + (z.y - r[2][1]) * r[1]; return [r[2][0] + r[0] * u, r[2][1] + r[1] * u, r[0] * e, r[1] * e]; });
+    z.gap = side[0] && side[1] ? dist(side[0], side[1]) : 0; if (!z.gap) continue; z.x = (side[0][0] + side[1][0]) / 2; z.y = (side[0][1] + side[1][1]) / 2; const l = Math.hypot(side[0][2] + side[1][2], side[0][3] + side[1][3]); z.ux = (side[0][2] + side[1][2]) / l; z.uy = (side[0][3] + side[1][3]) / l; z.d = Math.min(1.7, z.gap / 2 - HALF.busway - 0.05);
+  }
+  console.log('stations', stations.map(z => (z.n || '?') + ' ' + z.gap.toFixed(1)).join(', '));
+}
+{
   // the suggested route should follow the correct (left) side, not the bus lane in the middle
   for (const r of routes) {
     const f = resample(r.p, 6), snap = f.map((p, i) => {
@@ -180,21 +212,36 @@ const rdp = (l, e) => {
   }
 }
 for (const s of strips) s.p = rdp(s.p, 0.25);
+for (const s of strips) if (s.p.length < 2) throw 'short strip';
 strips.sort((a, b) => RANK.indexOf(a.c) - RANK.indexOf(b.c));
 
-// ---- shoreline: hand placed from memory, not surveyed ----------------------------------------
-const water = [[[39.2990, -6.8203], [39.2975, -6.8204], [39.2966, -6.8189], [39.2950, -6.8183], [39.2935, -6.8181], [39.2918, -6.8185], [39.2905, -6.8192], [39.2899, -6.8203], [39.2903, -6.8232], [39.2925, -6.8262], [39.2951, -6.8300], [39.2958, -6.8340], [39.2962, -6.8420], [39.3080, -6.8420], [39.3080, -6.8290], [39.2960, -6.8285], [39.2945, -6.8262], [39.2965, -6.8243], [39.3020, -6.8245], [39.3090, -6.8240], [39.3090, -6.8050], [39.3003, -6.8050], [39.3001, -6.8120], [39.3012, -6.8150], [39.3012, -6.8185]].map(P)];
-const inPoly = (p, g) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) if ((g[i][1] > p[1]) !== (g[j][1] > p[1]) && p[0] < (g[j][0] - g[i][0]) * (p[1] - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]) c = !c; return c; };
-{ let wet = 0; for (const s of strips) for (const p of resample(s.p, 5)) if (inPoly(p, water[0])) wet++; console.log('road points in water:', wet); }
+// ---- round islands with a monument on them are too small once halved: open them up ----------------
+const MONUMENTS = [['landmark_askari', [39.28956, -6.81663]], ['landmark_clocktower', [39.28325, -6.82148]]].map(([n, p]) => {
+  let q = P(p), c = null; for (const s of strips) if (s.c !== 'busway') for (let i = 0; i < s.p.length; i++) for (let j = i + 3; j < Math.min(s.p.length, i + 40); j++) if (dist(s.p[i], s.p[j]) < 1 && dist(s.p[i], q) < 40) { const l = s.p.slice(i, j), m = [l.reduce((a, v) => a + v[0], 0) / l.length, l.reduce((a, v) => a + v[1], 0) / l.length]; if (!c || dist(m, q) < dist(c, q)) c = m; }
+  if (c) q = c; else console.log('no island at', n); return { n, p: q };
+});
+for (const { p: c } of MONUMENTS) for (const s of strips) if (s.p.some(p => dist(p, c) < 16) || lineDist(c, s.p) < 9) {
+  s.p = s.p.flatMap((p, i) => i && Math.min(dist(p, c), dist(s.p[i - 1], c)) < 24 ? resample([s.p[i - 1], p], 1.5).slice(1) : [p]).map(p => { const d = dist(p, c), r = 9; return d < r && d > 0.01 ? [c[0] + (p[0] - c[0]) / d * r, c[1] + (p[1] - c[1]) / d * r] : p; });
+  s.p = s.p.filter((p, i) => !i || dist(p, s.p[i - 1]) > 0.05);
+}
+for (const s of strips) s.p = rdp(s.p, 0.2);
+for (const r of routes) for (const { p: c } of MONUMENTS) r.p = r.p.map(p => { const d = dist(p, c); return d < 9 && d > 0.01 ? [c[0] + (p[0] - c[0]) / d * 9, c[1] + (p[1] - c[1]) / d * 9] : p; });
 
-// ---- buildings along the streets ---------------------------------------------------------------
 const CELL = 24, segs = new Map(), blds = new Map(), cell = (x, y) => Math.floor(x / CELL) + ',' + Math.floor(y / CELL);
 const put = (m, x, y, v) => { const k = cell(x, y); (m.get(k) || m.set(k, new Set()).get(k)).add(v); };
-for (const s of strips) for (let i = 1; i < s.p.length; i++) { const g = [s.p[i - 1], s.p[i], s.hw]; for (const q of resample([g[0], g[1]], 8)) put(segs, q[0], q[1], g); }
+for (const s of strips) for (let i = 1; i < s.p.length; i++) { const g = [s.p[i - 1], s.p[i], s.hw, s]; for (const q of resample([g[0], g[1]], 8)) put(segs, q[0], q[1], g); }
 const around = (m, x, y) => { const o = new Set(); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const v of m.get(cell(x + i * CELL, y + j * CELL)) || []) o.add(v); return o; };
-const roadGap = p => { let m = 99; for (const g of around(segs, p[0], p[1])) m = Math.min(m, segDist(p, g[0], g[1]) - g[2]); return m; };
-const pts = b => { const o = []; for (const i of [-1, -0.33, 0.33, 1]) for (const j of [-1, 0, 1]) o.push([b.x + b.ux * b.w * i - b.uy * b.d * j, b.y + b.uy * b.w * i + b.ux * b.d * j]); return o; };
-const hit = (a, b, pad = 0.6) => {
+const road1 = p => { let m = 99, r = null; for (const g of around(segs, p[0], p[1])) { const d = segDist(p, g[0], g[1]) - g[2]; if (d < m) m = d, r = g; } return [m, r]; }, roadGap = p => road1(p)[0];
+const inPoly = (p, g) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) if ((g[i][1] > p[1]) !== (g[j][1] > p[1]) && p[0] < (g[j][0] - g[i][0]) * (p[1] - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]) c = !c; return c; };
+
+// ---- the real coastline, kept off the widened roads ----------------------------------------------------
+let shore = resample([...town.sea[0].map(T), T(town.sea[0][0])], 6).slice(0, -1).filter(p => p[0] < 2200 && p[1] < 2600);
+for (let k = 0; k < 6; k++) shore = shore.map(p => { const [g, r] = road1(p); if (g > 3.5 || !r) return p; const [, v] = nearestOn(p, [r[0], r[1]]), s = -(p[0] - v[2][0]) * v[1] + (p[1] - v[2][1]) * v[0]; return [p[0] - v[1] * Math.sign(s || 1) * (3.8 - g), p[1] + v[0] * Math.sign(s || 1) * (3.8 - g)]; });
+const water = [rdp(shore, 1)]; { let wet = 0; for (const s of strips) for (const p of resample(s.p, 5)) if (inPoly(p, water[0])) wet++; console.log('shore points', water[0].length, 'road points in water', wet); }
+
+// ---- the real buildings ------------------------------------------------------------------------------------
+const pts = b => { const o = [], n = Math.max(1, Math.ceil(b.w / 5)), m = Math.max(1, Math.ceil(b.d / 5)); for (let i = -n; i <= n; i++) for (let j = -m; j <= m; j++) if (Math.abs(i) === n || Math.abs(j) === m) o.push([b.x + b.ux * b.w * i / n - b.uy * b.d * j / m, b.y + b.uy * b.w * i / n + b.ux * b.d * j / m]); return o; };
+const hit = (a, b, pad = 0.5) => {
   const dx = b.x - a.x, dy = b.y - a.y;
   for (const [ux, uy] of [[a.ux, a.uy], [-a.uy, a.ux], [b.ux, b.uy], [-b.uy, b.ux]]) {
     const r = o => o.w * Math.abs(o.ux * ux + o.uy * uy) + o.d * Math.abs(-o.uy * ux + o.ux * uy);
@@ -202,48 +249,74 @@ const hit = (a, b, pad = 0.6) => {
   }
   return true;
 };
-const posta = P([39.2895, -6.8165]), kkoo = P([39.276, -6.819]), port = P([39.2885, -6.828]);
-const zone = p => dist(p, posta) < 420 ? 'cbd' : dist(p, port) < 330 ? 'port' : dist(p, kkoo) < 420 ? 'kkoo' : 'low';
-// Landmarks people steer by. Positions come from the streets they stand on; add more here with a sprite of the same name.
-const clock = strips.filter(s => s.n === 'Clock Tower').flatMap(s => s.p), mid = l => [l.reduce((s, p) => s + p[0], 0) / l.length, l.reduce((s, p) => s + p[1], 0) / l.length];
-const landmarks = [['landmark_clocktower', mid(clock)], ['landmark_askari', P([39.28945, -6.81655])]];
-// stand each one on the nearest free corner
-for (const l of landmarks) spot: for (let r = 0; r < 40; r += 1.5) for (let a = 0; a < 6.28; a += 0.3) { const q = [l[1][0] + Math.cos(a) * r, l[1][1] + Math.sin(a) * r]; if (roadGap(q) > 3) { l[1] = q; break spot; } }
+const buildings = [], trees = [], named = [];
+const cellsOf = b => { const o = []; const r = Math.ceil(b.w / CELL), q = Math.ceil(b.d / CELL); for (let i = -2 * r; i <= 2 * r; i++) for (let j = -2 * q; j <= 2 * q; j++) o.push([b.x + b.ux * b.w * i / 2 / r - b.uy * b.d * j / 2 / q, b.y + b.uy * b.w * i / 2 / r + b.ux * b.d * j / 2 / q]); return o; };
+const free = (b, pad, own) => { const near = new Set(cellsOf(b).flatMap(p => [...around(blds, p[0], p[1])])); for (const o of near) if (o.own !== own && hit(b, o, pad)) return false; return true; };
+const stand = b => { buildings.push(b); for (const p of cellsOf(b)) put(blds, p[0], p[1], b); };
+const NONE = 10, HOUSE = 9, STATION = 8, ARCHES = 7, WAREHOUSE = 5, SHOP = 4;
+for (const z of stations) if (z.gap) stand({ x: z.x, y: z.y, ux: z.ux, uy: z.uy, w: z.w, d: z.d, h: 4.2, k: STATION, own: -2 });
+for (const m of MONUMENTS) stand({ x: m.p[0], y: m.p[1], ux: 1, uy: 0, w: 2.2, d: 2.2, h: 5, k: NONE, own: -3 });
+const raw = town.buildings.map((b, i) => { const [ux, uy] = turned(b[2], b[3]), [x, y] = T(b); return { i, x, y, ux, uy, w: b[4] / 10 * SCALE, d: b[5] / 10 * SCALE, f: b[6], kind: b[7], parts: b[8], own: i }; });
+{ let n = 0; for (let i = 0; i < raw.length; i += raw[i].parts) { for (let k = 0; k < raw[i].parts; k++) raw[i + k].own = n; n++; } }
 
-const buildings = [], trees = [];
-const tryAdd = b => {
-  const q = pts(b);
-  if (landmarks.some(l => dist(l[1], [b.x, b.y]) < 5 + Math.max(b.w, b.d)) || q.some(p => roadGap(p) < 1.6 || inPoly(p, water[0]))) return false;
-  for (const o of around(blds, b.x, b.y)) if (hit(b, o)) return false;
-  buildings.push(b); for (const p of q) put(blds, p[0], p[1], b); return true;
-};
-for (const row of [0, 1]) for (const s of [...strips].reverse()) if (s.c !== 'busway') for (const side of [-1, 1]) {
-  const line = resample(s.p, 2); let i = Math.floor(R(1, 4));
-  while (i < line.length - 2) {
-    const p = line[i], q = line[i + 1], l = dist(p, q) || 1, ux = (q[0] - p[0]) / l, uy = (q[1] - p[1]) / l, z = zone(p);
-    let w, d, h, k; // half width, half depth, height, style
-    if (z === 'cbd') { w = R(5, 9); d = R(5, 8); h = rnd() < 0.3 ? R(24, 36) : R(9, 20); k = Math.floor(R(0, 4)); }
-    else if (z === 'kkoo') { w = R(4, 7); d = R(4, 7); h = R(7, 17); k = Math.floor(R(0, 4)); }
-    else if (z === 'port') { if (rnd() < 0.45) { w = R(9, 15); d = R(6, 9); h = R(5, 7); k = 5; } else { w = 6; d = 1.3; h = [2.6, 5.2, 7.8][Math.floor(R(0, 3))]; k = 6; } }
-    else { w = R(3, 7); d = R(3, 5); h = R(2.8, 4.6); k = 4; if (rnd() < 0.12) { h = R(7, 11); k = Math.floor(R(0, 4)); } }
-    const o = side * (s.hw + 3.2 + (z === 'low' ? R(0.5, 4) : 0) + d + row * R(13, 17));
-    if (rnd() < (z === 'low' ? 0.72 : 0.92)) tryAdd({ x: p[0] + ux * w - uy * o, y: p[1] + uy * w + ux * o, ux, uy, w, d, h, k });
-    else if (!row && z !== 'port' && rnd() < 0.5) { const o2 = side * (s.hw + 3.4), t = [p[0] - uy * o2, p[1] + ux * o2]; if (roadGap(t) > 1.6 && !inPoly(t, water[0])) trees.push([...t, R(1.2, 1.6), rnd() < 0.5 ? 2 : 3]); }
-    else if (!row) { const t = [p[0] - uy * o * 0.8, p[1] + ux * o * 0.8]; if (roadGap(t) > 2 && !inPoly(t, water[0])) trees.push([...t, R(2, 3.8), rnd() < 0.35 ? 1 : 0]); }
-    i += Math.max(2, Math.ceil((2 * w + R(0.8, 3.5)) / 2));
+// places people steer by, each with its own model in Models.cs. w and d are half sizes in game metres.
+const landmarks = MONUMENTS.map(m => ({ n: m.n, x: m.p[0], y: m.p[1], tx: 0, ty: -1, w: 2.2, d: 2.2 }));
+const LAND = [['landmark_stjoseph', [39.28792, -6.8192], 15, 7.5, 'long'], ['landmark_azania', [39.29120, -6.81760], 13, 7, 'long'], ['landmark_uhuru', [39.27955, -6.81845], 2.6, 2.6], ['landmark_kariakoo', [39.27490, -6.81966], 13, 11], ['landmark_stadium', [39.27385, -6.85365], 66, 54]];
+for (const [n, at, w, d, long] of LAND) {
+  const c = P(at), old = raw.filter(b => Math.hypot(b.x - c[0], b.y - c[1]) < Math.max(w, d) * 0.9), like = old.filter(b => long).sort((a, b) => b.w * b.d - a.w * a.d)[0];
+  let b = { x: like && dist([like.x, like.y], c) < 12 ? like.x : c[0], y: like && dist([like.x, like.y], c) < 12 ? like.y : c[1], ux: like?.ux ?? 1, uy: like?.uy ?? 0, w, d, h: 12, k: NONE, own: -4 };
+  if (!like) { const r = road1(c)[1]; if (r) { const l = dist(r[0], r[1]) || 1; b.ux = (r[1][0] - r[0][0]) / l; b.uy = (r[1][1] - r[0][1]) / l; } }
+  for (let t = 0; t < 60; t++) { const low = pts(b).map(p => [...road1(p), p]).sort((p, q) => p[0] - q[0])[0]; if (low[0] > 1.6) break; const [, v] = nearestOn(low[2], [low[1][0], low[1][1]]), s = Math.sign(-(b.x - v[2][0]) * v[1] + (b.y - v[2][1]) * v[0]) || 1; b.x -= v[1] * s * 0.8; b.y += v[0] * s * 0.8; }
+  // the front looks at the nearest road
+  let tx = b.ux, ty = b.uy; if (long) { const e = [1, -1].map(k => roadGap([b.x + b.ux * (w + 3) * k, b.y + b.uy * (w + 3) * k])); if (e[1] < e[0]) { tx = -tx; ty = -ty; } }
+  for (const o of old) o.gone = true; for (const o of raw) if (!o.gone && hit(b, o, 0)) o.gone = true; console.log(n, Math.round(b.x), Math.round(b.y), 'gap', Math.min(...pts(b).map(roadGap)).toFixed(1));
+  stand(b); landmarks.push({ n, x: b.x, y: b.y, tx, ty, w, d });
+}
+
+const posta = P([39.2885, -6.8165]), kkoo = P([39.276, -6.819]), busy = p => dist(p, posta) < 560 || dist(p, kkoo) < 430;
+const famous = new Map(town.named.map(n => [n[5], n])), STYLE = [[/Pension Fund|TPA One|RITA|Golden Jubilee|Mkapa Towers|Garden Avenue|Exim Tower|Central Railway Station/i, 3], [/Kilimanjaro|Social Security/i, 3], [/^Old Central Railway/i, ARCHES], [/Karimjee|Museum|Post Office/i, ARCHES]];
+const first = new Map(); for (const b of raw) if (!first.has(b.own)) first.set(b.own, b.i);
+for (const b of raw) b.gap = roadGap([b.x, b.y]);
+const order = raw.filter(b => !b.gone && (b.gap < 26 || b.f >= 8 && fromSpine([b.x, b.y]) < 420)).sort((a, b) => b.f - a.f || a.gap - b.gap); let dropped = 0; const done = new Map();
+for (const b of order) {
+  const name = famous.get(first.get(b.own)), r = road1([b.x, b.y])[1], major = r && !minor(r[3].c), h = seedOf(b.i), town1 = busy([b.x, b.y]), area = 4 * b.w * b.d;
+  const f = b.f || (town1 && b.kind !== 'h' ? 2 + Math.floor(h * 3) : 1); let k;
+  if (f >= 11) k = h < 0.45 ? 3 : Math.floor(h * 40) % 3; else if (f > 1) k = Math.floor(h * 40) % 4; else if (b.kind === 'i' || area > 260) k = WAREHOUSE; else if (b.kind === 'm' || b.kind === 'c') k = ARCHES; else if (b.kind === 'b' || b.gap < 12 && (major || town1)) k = SHOP; else k = HOUSE;
+  if (name) for (const [re, s] of STYLE) if (re.test(name[0])) k = s;
+  b.k = k; b.h = f > 1 ? 3.6 + 3.2 * (f - 1) : k === WAREHOUSE ? 5 + 2 * h : k === ARCHES ? 5 : 2.9 + h * 0.9; if (k === ARCHES && f > 1) b.h = 6.4 * Math.ceil(f / 2);
+  // halved outlines look mean next to a full size bus, so each one grows into the free ground around it
+  let ok = false; const w0 = b.w, d0 = b.d, x0 = b.x, y0 = b.y;
+  for (const grow of b.parts > 1 ? [1, 0.9] : [1.55, 1.35, 1.15, 1, 0.85]) {
+    b.w = Math.max(1.6, w0 * grow); b.d = Math.max(1.6, d0 * grow); b.x = x0; b.y = y0;
+    for (let t = 0; t < 14 && !ok; t++) {
+      let low = 99, v; for (const p of pts(b)) { const [g, q] = road1(p); if (g < low) low = g, v = [q, p]; }
+      if (low >= 1.7) { ok = free(b, 0.35, b.own); break; }
+      const [, u] = nearestOn(v[1], [v[0][0], v[0][1]]), s = Math.sign(-(b.x - u[2][0]) * u[1] + (b.y - u[2][1]) * u[0]) || 1, m = 1.75 - low; b.x -= u[1] * s * m; b.y += u[0] * s * m; if (Math.hypot(b.x - x0, b.y - y0) > 11) break;
+    }
+    if (ok) break;
+  }
+  if (!ok || pts(b).some(p => inPoly(p, water[0]))) { dropped++; continue; }
+  stand(b);
+  if (name && !done.has(b.own) && b.gap < 24 && k !== HOUSE && name[0].length < 34 && !/toilet|residen|school|house$|guest/i.test(name[0])) {
+    done.set(b.own, 1); let best = null; for (const [nx, ny, w, dp] of [[-b.uy, b.ux, b.w, b.d], [b.uy, -b.ux, b.w, b.d], [b.ux, b.uy, b.d, b.w], [-b.ux, -b.uy, b.d, b.w]]) { const g = roadGap([b.x + nx * (dp + 1), b.y + ny * (dp + 1)]); if (!best || g < best.g) best = { g, nx, ny, w, dp }; }
+    if (best.g < 14) named.push({ n: name[0], x: b.x + best.nx * (best.dp + 0.25), y: b.y + best.ny * (best.dp + 0.25), tx: -best.nx, ty: -best.ny, z: b.h > 5 ? 3.75 : Math.min(b.h - 0.35, 3.3), w: best.w });
   }
 }
-// a few boats in the harbour
-for (let i = 0; i < 400; i++) { const q = [posta[0] + R(-50, 900), posta[1] + R(0, 1300)]; if (inPoly(q, water[0]) && i % 9 === 0) trees.push([...q, 3.2, 4]); }
-// palms on the waterfront, scattered shade trees elsewhere
-for (const p of resample(water[0], 11)) if (roadGap(p) > 1 && spine.some(q => dist(p, q) < 200)) { const q = [p[0] + R(-3, 3), p[1] + R(-3, 3)]; if (!inPoly(q, water[0]) && roadGap(q) > 1.5) trees.push([...q, R(2.4, 3.6), 1]); }
-for (const q of spine) for (let i = 0; i < 9; i++) { const t = [q[0] + R(-70, 70), q[1] + R(-70, 70)]; if (roadGap(t) > 2.5 && !inPoly(t, water[0])) trees.push([...t, R(1.8, 4), rnd() < 0.3 ? 1 : 0]); }
+function seedOf(i) { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); }
+{ const c = {}; for (const b of buildings) c[b.k] = (c[b.k] || 0) + 1; console.log('buildings', buildings.length, 'no room for', dropped, c, 'names', named.length); }
+
+// ---- the real trees; which are mangoes and which are palms is a guess. Stalls and boats are made up. ----
+const coast = p => lineDist(p, water[0]), okTree = (t, g) => roadGap(t) > g && !inPoly(t, water[0]);
+for (const v of town.trees) { const t = T(v), g = roadGap(t); if (g > 60) continue; if (g > 1.8 && !inPoly(t, water[0])) trees.push([...t, R(1.9, 3.7), rnd() < (coast(t) < 60 ? 0.8 : 0.28) ? 1 : 0]); }
+for (const s of strips) if (s.c !== 'busway') for (const side of [-1, 1]) { const line = resample(s.p, 2); for (let i = 3; i < line.length - 2; i += Math.floor(R(8, minor(s.c) ? 34 : 18))) { const u = along(line, i), o = side * (s.hw + 3.5), t = [line[i][0] - u[1] * o, line[i][1] + u[0] * o]; if (okTree(t, 1.7) && fromSpine(t) < 60) trees.push([...t, R(1.2, 1.6), rnd() < 0.5 ? 2 : 3]); } }
+for (let i = 0; i < 600; i++) { const q = [posta[0] + R(-250, 1000), posta[1] + R(-100, 1300)]; if (inPoly(q, water[0]) && coast(q) > 6 && i % 6 === 0) trees.push([...q, 3.2, 4]); }
+for (const p of resample(water[0], 11)) { const q = [p[0] + R(-3, 3), p[1] + R(-3, 3)]; if (spine.some(s => dist(p, s) < 140) && okTree(q, 1.8)) trees.push([...q, R(2.4, 3.6), 1]); }
 const clear = trees.filter(t => { for (const b of around(blds, t[0], t[1])) if (hit(b, { x: t[0], y: t[1], ux: 1, uy: 0, w: 1, d: 1 }, 0)) return false; return true; });
 
 // ---- road conditions: pothole stretches and police speed zones, placed by distance along a route -----
 const at = (r, km) => { const f = resample(r.p, 2), i = Math.min(f.length - 3, Math.round(km * 1000 * SCALE / 2)); const a = f[i], b = f[i + 2], L = dist(a, b); return { p: a, t: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] }; };
 const holes = [], police = [];
-for (const [ri, from, to] of [[0, 2.8, 3.1], [0, 5.6, 6.0], [0, 8.4, 9.0], [0, 11.0, 11.5], [1, 1.1, 1.4], [1, 5.0, 5.4], [2, 5.4, 6.2], [3, 1.4, 1.65], [4, 2.0, 2.2], [5, 1.3, 1.5]])
+for (const [ri, from, to] of [[0, 2.8, 3.1], [0, 5.6, 6.0], [0, 8.4, 9.0], [0, 10.6, 11.1], [1, 1.1, 1.4], [1, 5.0, 5.4], [2, 5.4, 6.2], [3, 1.4, 1.65], [4, 2.0, 2.2], [5, 1.3, 1.5]])
   for (let km = from; km < to; km += 0.011) { const { p, t } = at(routes[ri], km), o = R(-4.6, 4.6), h = [p[0] - t[1] * o, p[1] + t[0] * o, R(0.6, 1.25)]; if (holes.every(q => dist(q, h) > 2.6)) holes.push(h); }
 for (const [ri, km] of [[0, 1.7], [0, 7.6], [0, 10.0], [1, 4.0], [2, 7.0], [3, 0.8], [4, 1.5]]) { const { p, t } = at(routes[ri], km); police.push([p[0], p[1], t[0] * 100, t[1] * 100]); }
 
@@ -255,14 +328,10 @@ const left = [];
 {
   const back = races.map(r => {
     // search outwards from the finish, against the direction of travel
-    const inn = new Map([...net.keys()].map(k => [k, []])); for (const [k, v] of net) for (const e of v.e) inn.get(e.to).push([k, e.t]);
-    let t, m = 1e9; for (const [q, v] of net) { const d = dist(P(r.b), v.p); if (d < m) m = d, t = q; } const D = new Map([[t, 0]]), open = new Set([t]);
-    while (open.size) { let u, b = 1e9; for (const k of open) if (D.get(k) < b) b = D.get(k), u = k; open.delete(u); for (const [k, c] of inn.get(u)) if (b + c < (D.get(k) ?? 1e9)) { D.set(k, b + c); open.add(k); } }
-    const tail = r.tail ? resample(r.tail.slice(r.tail.reduce((q, p, i) => dist(p, P(r.b)) < dist(r.tail[q], P(r.b)) ? i : q, 0)), 10) : null, extra = tail ? tail.length * 10 / PACE.trunk : 0;
-    return p => {
-      if (tail) { let k = 0, b = 1e9; tail.forEach((q, i) => { const d = dist(p, q); if (d < b) b = d, k = i; }); if (b < 40) return (tail.length - k) * 10 / PACE.trunk; }
-      let b = 1e9; for (const [k, v] of net) if (D.has(k)) { const d = dist(p, v.p); if (d < 140) b = Math.min(b, D.get(k) + d / 14 * 1.2); } return b > 1e8 ? -1 : b + extra;
-    };
+    const t = spot(r.end || r.b), D = new Map([[t, 0]]), open = new Heap(), done = new Set(); open.push(t, 0);
+    while (open.a.length) { const [d, u] = open.pop(); if (done.has(u)) continue; done.add(u); for (const [k, c] of net.get(u).back) if (d + c < (D.get(k) ?? 1e9)) { D.set(k, d + c); open.push(k, d + c); } }
+    const G = 40, g = new Map(); for (const [k, v] of net) if (D.has(k)) { const q = Math.floor(v.p[0] / G) + ',' + Math.floor(v.p[1] / G); (g.get(q) || g.set(q, []).get(q)).push([v.p, D.get(k)]); }
+    return p => { let b = 1e9; const x = Math.floor(p[0] / G), y = Math.floor(p[1] / G); for (let i = -3; i < 4; i++) for (let j = -3; j < 4; j++) for (const [q, d] of g.get(x + i + ',' + (y + j)) || []) { const e = dist(p, q); if (e < 110) b = Math.min(b, d + e / 14 * 1.2); } return b > 1e8 ? -1 : b; };
   });
   const seen = new Set(); for (const s of strips) for (const p of resample(s.p, 40)) { const k = Math.round(p[0] / 25) + ',' + Math.round(p[1] / 25); if (seen.has(k)) continue; seen.add(k); const v = back.map(f => Math.round(f(p))); if (v.every(x => x >= 0)) left.push(Math.round(p[0]), Math.round(p[1]), ...v); }
 }
@@ -281,14 +350,17 @@ const I = v => Math.round(v * 10), flat = l => l.flatMap(p => [I(p[0]), I(p[1])]
 const names = [...new Set(strips.map(s => s.n))];
 // Plain arrays of integers in decimetres, so Unity's JsonUtility and the server can both read it.
 const map = {
-  attribution: 'Roads © OpenStreetMap contributors (ODbL)', names,
-  roads: strips.map(s => ({ n: names.indexOf(s.n), c: s.c, hw: I(s.hw), one: s.one, p: flat(s.p) })),
+  attribution: 'Map © OpenStreetMap contributors, Overture Maps (ODbL)', names,
+  roads: strips.map(s => ({ n: names.indexOf(s.n), c: s.c, hw: I(s.hw), one: s.one, ln: s.ln, p: flat(s.p) })),
   routes: races.map(r => ({ id: r.id, from: r.from, to: r.to, ways: routes.filter(q => q.race === r).map(q => ({ name: q.name, km: Math.round(len(q.p) / SCALE / 100) / 10, secs: Math.round(q.time), p: flat(rdp(q.p, 0.3)) })) })),
   buildings: buildings.flatMap(b => [I(b.x), I(b.y), Math.round(b.ux * 1000), Math.round(b.uy * 1000), I(b.w), I(b.d), I(b.h), b.k]),
   trees: clear.flatMap(t => [I(t[0]), I(t[1]), I(t[2]), t[3]]), water: flat(water[0]),
   holes: holes.flatMap(h => h.map(I)), police: police.flatMap(h => h.map(I)),
-  landmarks: landmarks.map(([n, p]) => ({ n, x: I(p[0]), y: I(p[1]) })), left, signs: signs.map(z => ({ n: z.n, x: I(z.q[0]), y: I(z.q[1]), tx: Math.round(z.t[0] * 100), ty: Math.round(z.t[1] * 100) })),
+  landmarks: landmarks.map(l => ({ n: l.n, x: I(l.x), y: I(l.y), tx: Math.round(l.tx * 1000), ty: Math.round(l.ty * 1000), w: I(l.w), d: I(l.d) })), left,
+  stops: stations.filter(z => z.gap).map(z => ({ n: z.n, x: I(z.x), y: I(z.y), tx: Math.round(z.ux * 1000), ty: Math.round(z.uy * 1000), w: I(z.w), d: I(z.d) })),
+  named: named.map(z => ({ n: z.n, x: I(z.x), y: I(z.y), tx: Math.round(z.tx * 1000), ty: Math.round(z.ty * 1000), z: I(z.z), w: I(z.w) })), signs: signs.map(z => ({ n: z.n, x: I(z.q[0]), y: I(z.q[1]), tx: Math.round(z.t[0] * 100), ty: Math.round(z.t[1] * 100) })),
   places: places.map(([n, x, y]) => ({ n, x, y })),
 };
 writeFileSync(out, JSON.stringify(map));
 console.log({ strips: strips.length, buildings: buildings.length, trees: clear.length, routes: map.routes.map(r => r.id + ': ' + r.ways.map(w => `${w.name} ${w.km}km ${w.secs}s`).join(', ')) });
+if (process.env.MAP_DEBUG) writeFileSync(process.env.MAP_DEBUG, JSON.stringify({ strips, stations, water: water[0], b: buildings.map(b => [b.x, b.y, b.ux, b.uy, b.w, b.d, b.h, b.k]) }));

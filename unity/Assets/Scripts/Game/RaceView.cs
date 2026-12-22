@@ -33,8 +33,8 @@ namespace Darace
         public void Begin(Race r)
         {
             race = r; foreach (var g in Rivals) Drop(g); Rivals.Clear();
-            if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "shadow", -10); shape = Solid(); body = shape.transform; slogan = TownView.Label(body, "", 0.085f, Config.Sun, -3.1f, 0.9f); }
-            shape.sharedMesh = Art.Model(r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; back = Config.CameraBack[Kind]; jolt = 0; Snap(); prev = now; prevDir = dir; camPos = now; camDir = dir; shake = 0; foreach (var p in puffs) { p.Age = 99; p.R.enabled = false; }
+            if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "shadow", -10); shape = Solid(); body = shape.transform; slogan = TownView.Label(body, "", 0.075f, Config.Sun, -3.13f, 1.21f); }
+            Art.Wear(shape, r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; back = Config.CameraBack[Kind]; jolt = 0; Snap(); prev = now; prevDir = dir; camPos = now; camDir = dir; shake = 0; foreach (var p in puffs) { p.Age = 99; p.R.enabled = false; }
         }
         int Kind => System.Array.IndexOf(VehicleSpec.All, race.V);
         MeshFilter Solid() => Art.Solid(transform, "Vehicle", null, Art.Surface("paint")).GetComponent<MeshFilter>();
@@ -75,7 +75,7 @@ namespace Darace
             {
                 if (n == cars.Count) { cars.Add(Solid()); shades.Add(Art.Stamp(transform, "shadow", -10)); }
                 var k = TrafficKind.All[c.Kind]; var r = cars[n]; var s = shades[n]; if (!r.gameObject.activeSelf) r.gameObject.SetActive(true); s.enabled = true; float late = (c.Stun > 0 ? 0 : (float)c.Speed) * (1 - a) / Race.Hz;
-                var q = new Vector2((float)(c.X - c.Hx * late), (float)-(c.Y - c.Hy * late)); r.sharedMesh = Art.Model(k.Sprite); r.transform.localPosition = q; r.transform.localRotation = Art.Facing(c.Hx, c.Hy) * Quaternion.Euler(0, 0, -(float)c.SideV * 2);
+                var q = new Vector2((float)(c.X - c.Hx * late), (float)-(c.Y - c.Hy * late)); Art.Wear(r, k.Sprite); r.transform.localPosition = q; r.transform.localRotation = Art.Facing(c.Hx, c.Hy) * Quaternion.Euler(0, 0, -(float)c.SideV * 2);
                 Shade(s, q, r.transform.localRotation, (float)k.HalfL, (float)k.HalfW); n++;
             }
             for (int i = n; i < cars.Count; i++) { cars[i].gameObject.SetActive(false); shades[i].enabled = false; }
@@ -85,7 +85,7 @@ namespace Darace
                 bool seen = (g.Pos - p).sqrMagnitude < 150 * 150; if (g.Body) { g.Body.enabled = seen; g.Label.gameObject.SetActive(seen); } if (!seen) continue;
                 if (!g.Body)
                 {
-                    g.Body = Art.Show(transform, "Rival", Art.Model(VehicleSpec.All[Mathf.Clamp(g.Vehicle, 0, 2)].Id), Art.Special("Ghost"), 7); g.Label = Art.Words(transform, g.Name, 0.12f, Color.white, 700, TextAnchor.LowerCenter);
+                    string v = VehicleSpec.All[Mathf.Clamp(g.Vehicle, 0, 2)].Id; g.Body = Art.Show(transform, "Rival", Art.Model(v), Art.Ghost(v), 7); g.Label = Art.Words(transform, g.Name, 0.12f, Color.white, 700, TextAnchor.LowerCenter);
                 }
                 float near = Mathf.Clamp01((Vector2.Distance(g.Pos, p) - 1.5f) / 5), alpha = g.Done || g.Out ? 0 : g.Live ? 0.5f + 0.5f * near : 0.25f + 0.3f * near; // fade when right on top of you
                 tint.SetColor("_Tint", g.Live ? new Color(1, 1, 1, alpha) : new Color(0.75f, 0.9f, 1, alpha)); g.Body.SetPropertyBlock(tint); g.Body.enabled = alpha > 0; g.Label.color = new Color(1, 1, 1, alpha > 0 ? Mathf.Min(1, alpha + 0.35f) : 0);

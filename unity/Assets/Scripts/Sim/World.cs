@@ -8,15 +8,17 @@ using System.Collections.Generic;
 // Game coordinates are metres, x east and y SOUTH. The view flips y.
 namespace Darace.Sim
 {
-    [Serializable] public class RoadData { public int n; public string c; public int hw; public int one; public int[] p; }
+    [Serializable] public class RoadData { public int n; public string c; public int hw; public int one; public int ln; public int[] p; }
     [Serializable] public class WayData { public string name; public double km; public int secs; public int[] p; }
     [Serializable] public class SignData { public string n; public int x, y, tx, ty; }
     [Serializable] public class RouteData { public string id, from, to; public WayData[] ways; }
     [Serializable] public class PlaceData { public string n; public int x, y; }
+    /// <summary>Something standing at x, y that looks along (tx, ty); w and d are its half sizes along and across that direction.</summary>
+    [Serializable] public class SpotData { public string n; public int x, y, tx, ty, w, d, z; }
     [Serializable] public class MapData
     {
         public string attribution; public string[] names; public RoadData[] roads; public RouteData[] routes;
-        public int[] buildings, trees, water, holes, police, left; public PlaceData[] places, landmarks; public SignData[] signs;
+        public int[] buildings, trees, water, holes, police, left; public PlaceData[] places; public SpotData[] landmarks, stops, named; public SignData[] signs;
     }
 
     /// <summary>A polyline that can be sampled by distance along it.</summary>
@@ -45,7 +47,16 @@ namespace Darace.Sim
         }
     }
 
-    public class Strip { public Polyline Line; public double Half; public bool OneWay; public string Class, Name; }
+    public class Strip
+    {
+        public Polyline Line; public double Half; public bool OneWay; public string Class, Name; /// <summary>All lanes, both ways together.</summary>
+        public int Lanes = 2;
+        /// <summary>Lanes in one direction, and how wide each is.</summary>
+        public int Each => OneWay ? Lanes : Math.Max(1, Lanes / 2);
+        public double LaneWidth => (2 * Half - 0.8) / (OneWay ? Each : 2 * Each);
+        /// <summary>How far to the right of the road's middle a lane runs, seen by its own drivers. Lane 0 is at the kerb; Tanzania drives on the left.</summary>
+        public double LaneAt(int lane) => OneWay ? (lane - (Each - 1) / 2.0) * LaneWidth : (lane - Each + 0.5) * LaneWidth;
+    }
     public class Building { public double X, Y, Ux, Uy, W, D, H; public int Style; }
     public class Way { public string Name; public double Km; public int Seconds; public Polyline Line; }
     /// <summary>A race from A to B with three suggested roads, quickest first. The game suggests the middle one. Any street counts: only the finish matters.</summary>
@@ -68,7 +79,7 @@ namespace Darace.Sim
             for (int i = 0; i < Strips.Length; i++)
             {
                 var r = d.roads[i]; var l = new Polyline(r.p);
-                Strips[i] = new Strip { Line = l, Half = r.hw / 10.0, OneWay = r.one == 1, Class = r.c, Name = d.names[r.n] };
+                Strips[i] = new Strip { Line = l, Half = r.hw / 10.0, OneWay = r.one == 1, Class = r.c, Name = d.names[r.n], Lanes = Math.Max(1, r.ln) };
                 x0 = Math.Min(x0, l.MinX); y0 = Math.Min(y0, l.MinY); x1 = Math.Max(x1, l.MaxX); y1 = Math.Max(y1, l.MaxY);
             }
             minX = x0 - 64; minY = y0 - 64; cols = (int)((x1 - minX + 64) / Cell) + 1; rows = (int)((y1 - minY + 64) / Cell) + 1;

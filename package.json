@@ -2,6 +2,16 @@
   "name": "darace-tools",
   "private": true,
   "type": "module",
-  "scripts": { "map": "node tools/build-map.mjs", "sprites": "node tools/sprites/make.mjs" },
-  "devDependencies": { "playwright": "^1.63.0" }
+  "scripts": {
+    "map": "node tools/build-map.mjs",
+    "sprites": "node tools/sprites/make.mjs",
+    "models": "node tools/models/build.mjs work/models"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.6"
+  }
 }

@@ -43,20 +43,25 @@ namespace Darace
         {
             string k = shader + "/" + texture; if (materials.TryGetValue(k, out var m) && m) return m; m = new Material(Resources.Load<Shader>("Shaders/" + shader)); if (texture != "") m.mainTexture = Resources.Load<Texture2D>("Sprites/" + texture); return materials[k] = m;
         }
-        /// <summary>What solid things are made of: a photo surface from Resources/Surfaces, or "paint" for plain coloured things, or "leaves".</summary>
+        /// <summary>What solid things are made of: a photo surface from Resources/Surfaces, or "paint" for plain coloured things, "leaves", or "model daladala" for a picture made for one model.</summary>
         public static Material Surface(string name)
         {
-            string k = "surface " + name; if (materials.TryGetValue(k, out var m) && m) return m; m = new Material(Resources.Load<Shader>("Shaders/" + (name == "paint" ? "Paint" : name == "leaves" ? "Leaves" : "Town")));
-            if (name != "paint") Dress(m, name); return materials[k] = m;
+            string k = "surface " + name; if (materials.TryGetValue(k, out var m) && m) return m; m = new Material(Resources.Load<Shader>("Shaders/" + (name == "paint" || name == "statue" ? "Paint" : name == "leaves" ? "Leaves" : "Town")));
+            if (name.StartsWith("model ")) Dress(m, name.Substring(6), "Models/"); else if (name != "paint" && name != "statue") Dress(m, name); return materials[k] = m;
         }
         /// <summary>A flat layer on the ground. Later ones cover earlier ones.</summary>
         public static Material Layer(int place, string name, Color tint, string shader = "Layer")
         {
             var m = new Material(Resources.Load<Shader>("Shaders/" + shader)) { renderQueue = 1980 + place }; if (shader == "Layer") m.SetColor("_Tint", tint); if (name == "pothole") { m.mainTexture = Resources.Load<Texture2D>("Sprites/pothole"); m.SetFloat("_Mix", 0); } else if (name != "") Dress(m, name); return m;
         }
-        static void Dress(Material m, string name) { m.mainTexture = Resources.Load<Texture2D>("Surfaces/" + name); if (!m.mainTexture) Debug.LogError("Missing surface " + name); var d = Resources.Load<Texture2D>("Surfaces/" + name + "_m"); if (d) m.SetTexture("_Detail", d); }
+        static void Dress(Material m, string name, string folder = "Surfaces/") { m.mainTexture = Resources.Load<Texture2D>(folder + name); if (!m.mainTexture) Debug.LogError("Missing surface " + name); var d = Resources.Load<Texture2D>(folder + name + "_m"); if (d) m.SetTexture("_Detail", d); }
         static readonly Dictionary<string, Mesh> models = new Dictionary<string, Mesh>();
+        static Art() { Models.Load = name => Resources.Load<TextAsset>("Models/" + name).bytes; }
         public static Mesh Model(string name) => models.TryGetValue(name, out var m) && m ? m : models[name] = ToMesh(Models.Vehicle(name));
+        /// <summary>Turns something into one of the vehicles: its shape and its picture.</summary>
+        public static void Wear(MeshFilter f, string name) { var m = Model(name); if (f.sharedMesh == m) return; f.sharedMesh = m; f.GetComponent<MeshRenderer>().sharedMaterial = Surface("model " + name); }
+        /// <summary>The see-through version of a vehicle's picture.</summary>
+        public static Material Ghost(string name) { string k = "ghost " + name; if (materials.TryGetValue(k, out var m) && m) return m; return materials[k] = new Material(Resources.Load<Shader>("Shaders/Ghost")) { mainTexture = Resources.Load<Texture2D>("Models/" + name) }; }
         static bool fontWatched;
         /// <summary>Words standing in the town, e.g. a street name.</summary>
         public static TextMesh Words(Transform parent, string text, float size, Color colour, int order, TextAnchor anchor = TextAnchor.MiddleCenter)

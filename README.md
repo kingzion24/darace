@@ -53,14 +53,16 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | --- | --- |
 | Names, colours, where the camera sits, number of ghosts | `unity/Assets/Scripts/Game/Config.cs` |
 | How vehicles drive | `VehicleSpec` in `unity/Assets/Scripts/Sim/Race.cs` |
-| 3D vehicles, trees, people, landmarks | `unity/Assets/Scripts/Sim/Models.cs`. Built in code from smooth shells and rods |
+| Vehicles | `unity/Assets/Resources/Models`: a shape (`.bytes`) and two pictures each. To swap one, change its line in `tools/models/build.mjs`, then `npm install` and `npm run models` |
+| Landmarks and mwendokasi stations | `unity/Assets/Scripts/Sim/Landmarks.cs` |
+| Trees, stalls, boats, cones | `unity/Assets/Scripts/Sim/Models.cs` |
 | People: clothes, poses, faces | `unity/Assets/Scripts/Sim/People.cs` |
 | Walls, roofs, balconies, wires, awnings | `unity/Assets/Scripts/Sim/TownMesh.cs` |
 | Photo surfaces: road, soil, walls, shop signs, leaves, sky | pictures in `unity/Assets/Resources/Surfaces`. To make them again from the scans: `python3 tools/textures/build.py <folder>` |
 | Sun, haze, shadow distance | `unity/Assets/Scripts/Game/Config.cs`, and the shaders in `unity/Assets/Resources/Shaders` |
 | Buttons, logo, signs | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
-| Races, potholes, police, landmarks, buildings | `tools/build-map.mjs`, then `npm run map` |
-| Roads | `data/dar-roads.geojson`, then `npm run map` |
+| Races, potholes, police, which landmarks stand where | `tools/build-map.mjs`, then `npm run map` |
+| Real roads, lanes, buildings, names, coast | downloaded into `data` by `python3 tools/data/fetch.py <empty folder>` (needs `pip install duckdb shapely`), then `npm run map` |
 
 After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild the web game **and** restart the server. Old times then stop counting, because they were set on a different town.
 
@@ -79,13 +81,17 @@ Checks: `dotnet run -c Release --project sim-tests` drives every race with every
 
 ## What is real and what is not yet
 
-Real: the roads and most street names. They cover the main roads and the streets close to them, not every street in Dar.
+Real, from the open map of Dar: the roads and street names, where the mwendokasi lanes and stations are, the outlines and names of the buildings, the coastline, and the trees. The number of lanes is real where someone has mapped it (250 stretches of road). Elsewhere it follows the kind of road: two each way on divided roads, one each way on streets.
 
-Approximate: the coastline, the exact spots of places and landmarks, and all buildings, which are generated. Distances are drawn at half size so that a race takes about four minutes.
+Not real: how each building looks, and its height where the map does not say (tall buildings mostly have a real floor count). Shop signs, stalls, boats, potholes and police spots are made up. Landmarks stand in the right place and are modelled by hand from memory, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
+
+Distances are drawn at half size so that a race takes about four minutes, but vehicles and lanes are full size. So buildings shrink, and some small ones are left out where there is no room.
 
 ## Credits
 
-Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL, by way of [Dar-BRT-Project-Qgis](https://github.com/Heed725/Dar-BRT-Project-Qgis). Keep this credit wherever the game is shown.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and [Overture Maps Foundation](https://overturemaps.org), under the ODbL. Mwendokasi lanes by way of [Dar-BRT-Project-Qgis](https://github.com/Heed725/Dar-BRT-Project-Qgis). Keep this credit wherever the game is shown.
+
+Vehicles, and the soldier on the Askari Monument, are free models from [mint.gg](https://mint.gg/free-3d-models), CC0, with fewer triangles and some new colours.
 
 Surfaces and sky are made from photo scans by [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), both CC0.
 
