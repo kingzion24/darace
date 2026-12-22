@@ -48,14 +48,14 @@ namespace Darace.Sim
         public static Dictionary<long, List<Action<SurfaceSet>>> Details(World w)
         {
             var o = new Dictionary<long, List<Action<SurfaceSet>>>(); void At(double x, double y, Action<SurfaceSet> make) { long k = Models.Block(x, y, Near); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<Action<SurfaceSet>>(); l.Add(make); }
-            for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; int seed = i + 1; At(b.X, b.Y, s => Dress(s, b, seed)); }
+            for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; int seed = i + 1; At(b.X, b.Y, s => Dress(w, s, b, seed)); }
             for (int i = 0; i < w.Strips.Length; i++) Roadside(w, i, At);
             Models.Street(w, At); return o;
         }
 
         static ModelMaker On(SurfaceSet s, string surface, double x, double y, double hx, double hy, double uv = 0.4) => new ModelMaker(s.On(surface)) { Uv = uv }.Place(x, y, hx, hy);
 
-        static void Dress(SurfaceSet s, Building b, int seed)
+        static void Dress(World w, SurfaceSet s, Building b, int seed)
         {
             if (b.Style == 6) return; var c = Corners(b); var top = On(s, "concrete", b.X, b.Y, b.Ux, b.Uy, 0.25); uint slab = Grey(0.86 + 0.1 * Rnd(seed + 9));
             if (b.Style < 4)
@@ -85,6 +85,12 @@ namespace Darace.Sim
                     double q = Rnd(seed * 5 + k * 13 + i); if (q < 0.42) continue; double at = (i + 0.5) * bay, z = 2.62, deep = 1.1 + q * 0.6; bool tin = q < 0.7; uint col = tin ? Grey(0.85) : new[] { 0x2F6FA8FFu, 0xB23A2EFFu, 0x2F7D4CFFu, 0xD9A02CFFu, 0xE8E2D2FFu }[(seed + i) % 5];
                     var m = On(s, tin ? "iron" : "paint", x0 + dx * at, y0 + dy * at, dx, dy, 0.5); m.Sheet(-bay * 0.46, bay * 0.46, -0.05, z + 0.1, -deep, z - 0.42, 0.04, col); var p = On(s, "paint", x0 + dx * at, y0 + dy * at, dx, dy); foreach (int e in new[] { -1, 1 }) p.Bar(e * bay * 0.43, -deep + 0.08, 0, e * bay * 0.43, -deep + 0.08, z - 0.42, 0.03, 0x54504AC0);
                 }
+            }
+            if (b.Style <= 4) for (int k = 0; k < 4; k++)
+            {   // people outside the shops: alone, or two talking
+                if (Rnd(seed * 3 + k * 19) > 0.07) continue; int n = (k + 1) % 4, who = seed * 4 + k; double x0 = c[2 * k], y0 = c[2 * k + 1], dx = c[2 * n] - x0, dy = c[2 * n + 1] - y0, l = Math.Sqrt(dx * dx + dy * dy); dx /= l; dy /= l; double at = l * (0.2 + 0.6 * Rnd(who + 7)), x = x0 + dx * at + dy * 1.0, y = y0 + dy * at - dx * 1.0; if (w.RoadGap(x, y, out _) < 0.7) continue;
+                ModelMaker Crowd(double px, double py, double hx, double hy) { var m = On(s, "paint", px, py, hx, hy, 0); m.Coarse = true; return m; }
+                if (Rnd(who + 3) < 0.5) People.Standing(Crowd(x, y, dy, -dx), who); else { People.Standing(Crowd(x, y, dx, dy), who); People.Standing(Crowd(x + dx * 0.85, y + dy * 0.85, -dx, -dy), who + 1); }
             }
             if (b.Style == 4 || b.Style == 5 || b.Style == 7)
             {   // sloping iron roof with an overhang

@@ -54,6 +54,7 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | Names, colours, where the camera sits, number of ghosts | `unity/Assets/Scripts/Game/Config.cs` |
 | How vehicles drive | `VehicleSpec` in `unity/Assets/Scripts/Sim/Race.cs` |
 | 3D vehicles, trees, people, landmarks | `unity/Assets/Scripts/Sim/Models.cs`. Built in code from smooth shells and rods |
+| People: clothes, poses, faces | `unity/Assets/Scripts/Sim/People.cs` |
 | Walls, roofs, balconies, wires, awnings | `unity/Assets/Scripts/Sim/TownMesh.cs` |
 | Photo surfaces: road, soil, walls, shop signs, leaves, sky | pictures in `unity/Assets/Resources/Surfaces`. To make them again from the scans: `python3 tools/textures/build.py <folder>` |
 | Sun, haze, shadow distance | `unity/Assets/Scripts/Game/Config.cs`, and the shaders in `unity/Assets/Resources/Shaders` |

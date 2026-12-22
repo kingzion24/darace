@@ -15,9 +15,13 @@ namespace Darace.Sim
         public ModelMaker Place(double x, double y, double hx, double hy, double z = 0) { ox = x; oy = y; oz = z; ux = hx; uy = hy; local = false; return this; }
         /// <summary>For a model that Unity moves about: front along +y.</summary>
         public ModelMaker Local() { local = true; return this; }
+        /// <summary>Builds something turned by an angle where the model stands.</summary>
+        public void Turned(double by, Action build) { double x = ux, y = uy, c = Math.Cos(by), s = Math.Sin(by); ux = x * c - y * s; uy = x * s + y * c; build(); ux = x; uy = y; }
         bool local;
         /// <summary>Pictures per metre, for surfaces with a pattern.</summary>
         public double Uv = 0;
+        /// <summary>Fewer triangles, for people in the street.</summary>
+        public bool Coarse;
 
         public int V(double x, double y, double z, uint col)
         {
@@ -105,7 +109,7 @@ namespace Darace.Sim
         /// <summary>A squashed ball; lit from above.</summary>
         public ModelMaker Ball(double x, double y, double z, double rx, double ry, double rz, uint col, int seg = 8, int rings = 5, double rough = 0, int seed = 0)
         {
-            int o = Mesh.Count;
+            if (Coarse) { seg = Math.Max(5, seg * 2 / 3); rings = Math.Max(3, rings * 2 / 3); } int o = Mesh.Count;
             for (int i = 0; i <= rings; i++) for (int k = 0; k <= seg; k++)
             {
                 double p = Math.PI * i / rings, t = 2 * Math.PI * k / seg, nz = Math.Cos(p), s = Math.Sin(p), nx = Math.Cos(t) * s, ny = Math.Sin(t) * s, b = 1 + rough * Math.Sin((k % seg) * 2.3 + i * 1.9 + seed);
@@ -117,17 +121,15 @@ namespace Darace.Sim
         /// <summary>A stuffed bag: a box with every corner rounded off and a lumpy top.</summary>
         public void Sack(double x, double y, double z, double rx, double ry, double rz, uint col)
         {
-            const int seg = 16, rings = 8; int o = Mesh.Count; double P(double v) => Math.Sign(v) * Math.Pow(Math.Abs(v), 0.45);
+            int seg = Coarse ? 8 : 16, rings = Coarse ? 3 : 8, o = Mesh.Count; double P(double v) => Math.Sign(v) * Math.Pow(Math.Abs(v), 0.45);
             for (int i = 0; i <= rings; i++) for (int k = 0; k <= seg; k++) { double p = Math.PI * i / rings, t = 2 * Math.PI * k / seg, s = P(Math.Sin(p)), b = 1 + 0.04 * Math.Sin((k % seg) * 2.1 + i + x * 9); V(x + P(Math.Cos(t)) * s * rx * b, y + P(Math.Sin(t)) * s * ry * b, z + P(Math.Cos(p)) * rz * (1 + 0.1 * Math.Sin((k % seg) * 1.3 + y * 5)), col); }
             for (int i = 0; i < rings; i++) for (int k = 0; k < seg; k++) { int a = o + i * (seg + 1) + k; Mesh.Quad(a, a + 1, a + seg + 2, a + seg + 1); }
         }
-        public void Person(double x, double y, double z, uint shirt, uint legs, uint skin, bool sitting = false, uint? hat = null)
+        public void Person(double x, double y, double z, uint shirt, uint legs, uint skin, bool sitting = false, uint? hat = null, double[] hands = null, double lean = 0.05) => People.Dressed(this, x, y, z, shirt, legs, skin, sitting, hat, hands, lean);
+        /// <summary>Moves everything added since point number "from" sideways and forward.</summary>
+        public void Shift(int from, double x, double y)
         {
-            if (sitting) { foreach (int s in new[] { -1, 1 }) { Rod(x + s * 0.17, y, z + 0.08, x + s * 0.24, y + 0.42, z + 0.05, 0.1, 0.08, legs); Rod(x + s * 0.24, y + 0.42, z + 0.05, x + s * 0.24, y + 0.3, z - 0.4, 0.08, 0.06, legs); } }
-            else { foreach (int s in new[] { -1, 1 }) Rod(x + s * 0.1, y + s * 0.06, z, x + s * 0.09, y, z + 0.82, 0.07, 0.1, legs); z += 0.78; }
-            double lean = sitting ? 0.08 : 0; Ball(x, y + lean * 0.2, z + 0.1, 0.19, 0.16, 0.18, legs, 8, 4); Ball(x, y + lean * 0.6, z + 0.32, 0.2, 0.145, 0.33, shirt, 9, 6); Ball(x, y + lean, z + 0.5, 0.235, 0.12, 0.13, shirt, 9, 4); Rod(x, y + lean, z + 0.55, x, y + lean * 1.3, z + 0.7, 0.06, 0.055, skin, 8); Ball(x, y + lean * 1.4, z + 0.8, 0.1, 0.12, 0.14, skin, 8, 6);
-            if (!sitting) foreach (int s in new[] { -1, 1 }) { Rod(x + s * 0.23, y, z + 0.52, x + s * 0.29, y + 0.02, z + 0.24, 0.055, 0.045, shirt, 8); Rod(x + s * 0.29, y + 0.02, z + 0.24, x + s * 0.28, y + 0.1, z - 0.02, 0.042, 0.035, skin, 8); }
-            if (hat.HasValue) Ball(x, y + lean * 1.4 - 0.01, z + 0.85, 0.135, 0.15, 0.135, hat.Value, 10, 6);
+            double dx = local ? x : ux * y - uy * x, dy = local ? y : -(uy * y + ux * x); for (int i = from; i < Mesh.Count; i++) { Mesh.Pos[3 * i] += (float)dx; Mesh.Pos[3 * i + 1] += (float)dy; }
         }
     }
 
@@ -213,8 +215,8 @@ namespace Darace.Sim
             {
                 case "daladala": Minibus(m, White, Red); break;
                 case "traffic_daladala": Minibus(m, White, 0x1F689AFF & 0xFFFFFF50); break;
-                case "boda": Boda(m, Red, Sun, 0xF08A3CFF, false); break;
-                case "traffic_boda": Boda(m, 0x2A4C8FFF, White, 0x2A8FD1FF, true); break;
+                case "boda": Boda(m, Red, Sun, 0xC8682AFF, false); break;
+                case "traffic_boda": Boda(m, 0x2A4C8FFF, White, 0x2F5870FF, true); break;
                 case "bajaji": Bajaji(m, Sun, 0x1C5B40FF); break;
                 case "traffic_bajaji": Bajaji(m, 0x22558AFF & 0xFFFFFF50, 0x1C2433FF); break;
                 case "traffic_truck": Truck(m); break;
@@ -279,8 +281,8 @@ namespace Darace.Sim
             m.Box(-0.42, 0.42, 0.13, 0.34, 0.66, Dark); m.Box(-0.02, 0.46, 0.17, 0.66, 0.96, col, 0.02, 0.4, 0.12); m.Box(-0.98, 0.02, 0.16, 0.7, 0.84, 0x2B2B33FF); m.Paintless(-1.12, -0.5, 0.1, 0.62, 0.68, col);
             var r = m.Box(-1.1, -0.96, 0.13, 0.62, 0.78, Dark); r.Paint('B', 0.1, 0.9, 0.3, 0.95, Tail); m.Box(-1.08, -1.05, 0.12, 0.4, 0.56, 0xF2D45CFF); m.Rod(0.2, 0.1, 0.36, 0.22, -1.0, 0.46, 0.05, 0.07, Steel, 6, true);
             foreach (int s in new[] { -1, 1 }) { m.Rod(s * 0.26, 0.42, 1.1, s * 0.34, 0.42, 1.34, 0.015, 0.015, Dark, 4); m.Ball(s * 0.36, 0.42, 1.38, 0.09, 0.03, 0.06, 0x9FB4C0FF, 6, 4); }
-            m.Person(0, -0.12, 0.84, vest, 0x2E3A55FF, Skin, true, helmet); foreach (int s in new[] { -1, 1 }) m.Rod(s * 0.24, -0.06, 1.34, s * 0.32, 0.4, 1.12, 0.07, 0.05, vest);
-            if (passenger) m.Person(0, -0.62, 0.86, 0xE27A9AFF, 0x5A3B7AFF, Skin, true, 0xD8D8DCFF); else { m.Rod(-0.17, -0.345, 1.18, 0.17, -0.345, 1.18, 0.035, 0.035, 0xFFF7B0FF, 5); }
+            m.Person(0, -0.12, 0.84, vest, 0x2E3A55FF, Skin, true, helmet, new[] { 0.33, 0.5, 1.13 }, 0.1);
+            if (passenger) m.Person(0, -0.62, 0.86, 0x8E4F58FF, 0x35304AFF, Skin, true, 0xD8D8DCFF);
         }
 
         static void Bajaji(ModelMaker m, uint col, uint roof)
@@ -296,7 +298,7 @@ namespace Darace.Sim
             var h = new Shell(m, new[] { -1.36, .9, -1.36, 1.2, -1.3, 1.5, -1.16, 1.7, -.8, 1.77, 0, 1.79, .45, 1.76, .68, 1.68, .7, 1.62 }, z => Lerp(z, 1.4, .69, 1.8, .62), .1, 1.64) { Floor = y => y < -.5 ? .93 : 1.62 }; h.Build(roof | 0xE0); h.Skin(h.At(-1.36, 1.14, false), h.At(-1.27, 1.52, false), -.6, .6, Glass);
             foreach (int s in new[] { -1, 1 }) { b.Skin(b.At(-1.43, .72, false), b.At(-1.4, .88, false), s * .74, s * .95, Tail, .02); m.Rod(s * .3, .72, 1.08, s * .1, .8, 1.02, .02, .02, Rubber, 5); } b.Skin(b.At(-1.42, .44, false), b.At(-1.43, .57, false), -.3, .3, Plate, .015); m.Box(-1.5, -1.4, .66, .28, .38, 0x2A2B2EC0);
             // seats, driver, someone in the back
-            m.Box(-1.2, -.7, .56, .46, .68, 0x3A2A22C0); m.Box(-1.22, -1.08, .56, .68, 1.12, 0x3A2A22C0); m.Box(-.2, .1, .3, .46, .66, 0x3A2A22C0); m.Person(0, .0, .72, White | 0xFF, 0x3B3B46FF, Skin, true); foreach (int s in new[] { -1, 1 }) m.Rod(s * .22, .04, 1.2, s * .28, .66, 1.08, .055, .04, White | 0xFF, 8); m.Person(-.25, -.92, .7, 0xB8543AFF, 0x2D3B57FF, Skin, true);
+            m.Box(-1.2, -.7, .56, .46, .68, 0x3A2A22C0); m.Box(-1.22, -1.08, .56, .68, 1.12, 0x3A2A22C0); m.Box(-.2, .1, .3, .46, .66, 0x3A2A22C0); m.Person(0, -.05, .6, White | 0xFF, 0x3B3B46FF, Skin, true, null, new[] { .26, .7, 1.09 }); m.Person(-.25, -.92, .6, 0xB8543AFF, 0x2D3B57FF, Skin, true);
         }
 
         static void Truck(ModelMaker m)
@@ -386,14 +388,18 @@ namespace Darace.Sim
             m.Rod(0, 0, 0, 0, 0, 2.5, 0.04, 0.04, Steel, 5); int n = 8, o = m.Mesh.Count;
             for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, b = (k + 1) * Math.PI * 2 / n; uint c = ModelMaker.Shade(k % 2 == 0 ? col : White, 1 - 0.14 * (Math.Cos(a) + 1) / 2); int t = m.V(0, 0, 2.75, c), p = m.V(Math.Cos(a) * r, Math.Sin(a) * r, 2.15, c), q = m.V(Math.Cos(b) * r, Math.Sin(b) * r, 2.15, c); m.Mesh.Tri.Add(t); m.Mesh.Tri.Add(p); m.Mesh.Tri.Add(q); }
             m.Box(0.15, 0.75, 0.6, 0, 0.75, 0x9A6B3FFF); for (int k = 0; k < 5; k++) m.Ball(-0.42 + k * 0.21, 0.45, 0.84, 0.11, 0.13, 0.11, k % 2 == 0 ? 0xF39A2BFFu : i % 2 == 0 ? 0x5DAF3EFFu : 0xD9382CFFu, 5, 4);
-            m.Person(-0.1, -0.35, 0, Shirts[i % 7], 0x3A3F5CFF, Skin); m.Person(0.6, 1.3, 0, Shirts[(i + 3) % 7], Shirts[(i * 5 + 1) % 7], Skin, false, i % 3 == 0 ? White : (uint?)null);
+            m.Coarse = true; int from = m.Mesh.Count; People.Standing(m, i * 2 + 1); m.Shift(from, -0.1, -0.35); if (i % 3 == 0) return; from = m.Mesh.Count; m.Turned(Math.PI, () => People.Standing(m, i * 2 + 2)); m.Shift(from, 0.5, 1.35);
         }
         static void Boat(ModelMaker m, double r)
         {
             double l = r * 1.2; var b = m.Box(-l * 0.8, l * 0.75, l * 0.22, 0, 0.75, White, -l * 0.9, l, l * 0.3); b.Both(0, 1, 0.6, 0.85, 0x1B86C9FF).Paint('T', 0.12, 0.88, 0.06, 0.9, 0x9A6B3FFF); m.Rod(0, l * 0.15, 0.7, 0, l * 0.15, l * 1.1 + 1, 0.07, 0.05, 0x6E4E36FF);
             int o = m.V(0, l * 0.75, 0.9, 0xF3E7CBFF); m.V(0.05, -l * 0.6, l * 1.15 + 1, 0xFFF8E6FF); m.V(l * 0.12, -l * 0.75, 1.1, 0xE7D9B8FF); m.Mesh.Tri.Add(o); m.Mesh.Tri.Add(o + 1); m.Mesh.Tri.Add(o + 2);
         }
-        static void Officer(ModelMaker m) { m.Person(0, 0, 0, White, White, Skin, false, White); m.Rod(0.22, 0, 1.3, 0.62, 0.3, 1.62, 0.07, 0.05, White); m.Ball(0.64, 0.32, 1.68, 0.08, 0.08, 0.09, Skin, 6, 4); m.Rod(-0.22, 0, 1.3, -0.3, 0.05, 0.85, 0.07, 0.05, White); m.Rod(0, 0, 0.8, 0, 0, 0.88, 0.215, 0.215, Dark, 8); }
+        static void Officer(ModelMaker m)
+        {   // white traffic police uniform, one arm up to stop you
+            uint white = 0xE2DFD6F0; m.Person(0, 0, 0, white, white, Skin, false, null, null, 0.01); m.Rod(0, 0, 0.93, 0, 0, 0.98, 0.17, 0.17, Dark, 12); m.Rod(0.19, 0.02, 1.38, 0.33, 0.12, 1.52, 0.062, 0.05, white, 8); m.Rod(0.33, 0.12, 1.52, 0.36, 0.2, 1.8, 0.05, 0.04, white, 8); m.Ball(0.365, 0.21, 1.86, 0.04, 0.022, 0.07, 0xF0EEE6F0, 8, 5);
+            m.Rod(0, -0.005, 1.76, 0, -0.005, 1.8, 0.088, 0.09, Dark, 12); m.Rod(0, 0, 1.8, 0, 0, 1.85, 0.115, 0.12, white, 14, true); m.Ball(0, 0.085, 1.765, 0.07, 0.05, 0.012, Dark, 10, 4);
+        }
         static void Cone(ModelMaker m) { m.Box(-0.22, 0.22, 0.22, 0, 0.05, Dark); m.Rod(0, 0, 0.05, 0, 0, 0.32, 0.17, 0.115, 0xF0641EFF, 8); m.Rod(0, 0, 0.32, 0, 0, 0.5, 0.115, 0.075, White, 8); m.Rod(0, 0, 0.5, 0, 0, 0.72, 0.075, 0.03, 0xF0641EFF, 8, true); }
         static void ClockTower(ModelMaker m)
         {
