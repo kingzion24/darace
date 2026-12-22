@@ -10,7 +10,7 @@ Powered by Hareha Labs.
 2. Clone this repo. In Unity Hub choose **Add project from disk** and pick the `unity` folder. The project was written for 6000.0; if your Unity 6 is newer, accept the upgrade.
 3. Open `Assets/Scenes/Main` and press **Play**. In the Game view pick a tall shape such as 1080 x 1920.
 
-The scene looks empty until you press Play, because the code builds the town.
+The scene looks empty until you press Play, because the code builds the town. On slower phones the game draws fewer shadows and less detail by itself when it drops frames.
 
 | Keys | |
 | --- | --- |
@@ -53,8 +53,11 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | --- | --- |
 | Names, colours, where the camera sits, number of ghosts | `unity/Assets/Scripts/Game/Config.cs` |
 | How vehicles drive | `VehicleSpec` in `unity/Assets/Scripts/Sim/Race.cs` |
-| 3D vehicles, trees, people, landmarks | `unity/Assets/Scripts/Sim/Models.cs`. They are built from simple shapes in code |
-| Buttons, logo, road and wall pictures | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
+| 3D vehicles, trees, people, landmarks | `unity/Assets/Scripts/Sim/Models.cs`. Built in code from smooth shells and rods |
+| Walls, roofs, balconies, wires, awnings | `unity/Assets/Scripts/Sim/TownMesh.cs` |
+| Photo surfaces: road, soil, walls, shop signs, leaves, sky | pictures in `unity/Assets/Resources/Surfaces`. To make them again from the scans: `python3 tools/textures/build.py <folder>` |
+| Sun, haze, shadow distance | `unity/Assets/Scripts/Game/Config.cs`, and the shaders in `unity/Assets/Resources/Shaders` |
+| Buttons, logo, signs | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
 | Races, potholes, police, landmarks, buildings | `tools/build-map.mjs`, then `npm run map` |
 | Roads | `data/dar-roads.geojson`, then `npm run map` |
 
@@ -82,5 +85,7 @@ Approximate: the coastline, the exact spots of places and landmarks, and all bui
 ## Credits
 
 Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL, by way of [Dar-BRT-Project-Qgis](https://github.com/Heed725/Dar-BRT-Project-Qgis). Keep this credit wherever the game is shown.
+
+Surfaces and sky are made from photo scans by [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), both CC0.
 
 Fonts: Bungee and Barlow Condensed, under the SIL Open Font License (texts are next to the fonts).

@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+
+namespace Darace.Sim
+{
+    /// <summary>Meshes sorted by the surface they are made of (a picture in Resources/Surfaces).</summary>
+    public class SurfaceSet : Dictionary<string, MeshLists> { public MeshLists On(string surface) { if (!TryGetValue(surface, out var m)) this[surface] = m = new MeshLists(); return m; } }
+
+    /// <summary>The solid town: walls and roofs everywhere, and near you the balconies, awnings, tanks, poles, wires, trees and people.</summary>
+    public static class TownMesh
+    {
+        public const double Near = 128; const double Floor = 3.2, Tile = 12.8, Ground = 3.6;
+        static readonly string[] Upper = { "flats_cream", "flats_teal", "flats_clay", "flats_white" };
+        static double Rnd(int seed) { double v = Math.Abs(Math.Floor(seed * 7919.0 % 10007) * 0.0099930); return v - Math.Floor(v); }
+        static uint Grey(double k, double warm = 0) { uint P(double v) => (uint)Math.Max(0, Math.Min(255, v * 255)); return P(k + warm) << 24 | P(k) << 16 | P(k - warm) << 8 | 255; }
+        static double[] Corners(Building b, double grow = 0)
+        { var o = new double[8]; for (int k = 0; k < 4; k++) { double a = k == 0 || k == 3 ? -b.W - grow : b.W + grow, c = k < 2 ? -b.D - grow : b.D + grow; o[2 * k] = b.X + b.Ux * a - b.Uy * c; o[2 * k + 1] = b.Y + b.Uy * a + b.Ux * c; } return o; }
+        static string Main(Building b) => b.Style == 3 && b.H > 17 ? "glass" : Upper[b.Style & 3];
+        static int Floors(Building b) => Math.Max(1, (int)Math.Round((b.H - Ground) / Floor));
+        static int Bays(double length) => Math.Max(1, (int)Math.Round(length / Floor));
+
+        /// <summary>Walls and flat roofs, in big blocks of town. The key says which block.</summary>
+        public static Dictionary<long, SurfaceSet> Buildings(World w)
+        {
+            var o = new Dictionary<long, SurfaceSet>(); int seed = 0;
+            foreach (var b in w.Buildings)
+            {
+                seed++; long key = Models.Block(b.X, b.Y); if (!o.TryGetValue(key, out var set)) o[key] = set = new SurfaceSet(); var c = Corners(b); double t = 0.86 + 0.14 * Rnd(seed); uint col = Grey(t, (Rnd(seed + 5000) - 0.5) * 0.07);
+                for (int k = 0; k < 4; k++)
+                {
+                    int n = (k + 1) % 4; double x0 = c[2 * k], y0 = c[2 * k + 1], x1 = c[2 * n], y1 = c[2 * n + 1], l = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)); int bays = Bays(l), from = (int)(Rnd(seed + k * 31) * 4), row = seed + k & 1;
+                    void Wall(string s, double z0, double z1, double u0, double u1, double v0, double v1)
+                    { var m = set.On(s); m.Quad(m.Vert(x0, y0, z0, u1, v0, col), m.Vert(x0, y0, z1, u1, v1, col), m.Vert(x1, y1, z1, u0, v1, col), m.Vert(x1, y1, z0, u0, v0, col)); } // u runs backwards so that signs read the right way round
+                    double u = from / 4.0, ue = (from + bays) / 4.0;
+                    if (b.Style < 4) { Wall("shops", 0, Ground, u, ue, row * 0.5, row * 0.5 + Ground / Tile); int f = seed % 4; Wall(Main(b), Ground, b.H, 0, bays / 4.0, f / 4.0, (f + Floors(b)) / 4.0); }
+                    else if (b.Style == 4) Wall("shops", 0, b.H, u, ue, row * 0.5, row * 0.5 + Math.Min(6.35, b.H) / Tile);
+                    else if (b.Style == 5) Wall("warehouse", 0, b.H, 0, l / 5, 0, b.H / 5);
+                    else if (b.Style == 6) Wall("container", 0, b.H, 0, l / 6, from / 4.0, from / 4.0 + Math.Round(b.H / 2.6) / 4);
+                    else Wall("arches", 0, b.H, 0, bays / 4.0, 0, Math.Max(1, Math.Round(b.H / 6.4)) / 2);
+                }
+                string roof = b.Style == 4 ? (seed % 3 == 0 ? "rust" : "iron") : b.Style == 5 || b.Style == 7 ? "iron" : b.Style == 6 ? "container" : "concrete"; var r = set.On(roof); int q = r.Count; double s4 = b.Style == 6 ? 0.02 : 0.25;
+                for (int k = 0; k < 4; k++) r.Vert(c[2 * k], c[2 * k + 1], b.H, (k == 0 || k == 3 ? 0 : 2 * b.W) * s4, (k < 2 ? 0 : 2 * b.D) * s4 + (b.Style == 6 ? 0.05 : 0), col); r.Quad(q, q + 1, q + 2, q + 3);
+            }
+            return o;
+        }
+
+        /// <summary>What to build close to the player, by small block of town.</summary>
+        public static Dictionary<long, List<Action<SurfaceSet>>> Details(World w)
+        {
+            var o = new Dictionary<long, List<Action<SurfaceSet>>>(); void At(double x, double y, Action<SurfaceSet> make) { long k = Models.Block(x, y, Near); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<Action<SurfaceSet>>(); l.Add(make); }
+            for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; int seed = i + 1; At(b.X, b.Y, s => Dress(s, b, seed)); }
+            for (int i = 0; i < w.Strips.Length; i++) Roadside(w, i, At);
+            Models.Street(w, At); return o;
+        }
+
+        static ModelMaker On(SurfaceSet s, string surface, double x, double y, double hx, double hy, double uv = 0.4) => new ModelMaker(s.On(surface)) { Uv = uv }.Place(x, y, hx, hy);
+
+        static void Dress(SurfaceSet s, Building b, int seed)
+        {
+            if (b.Style == 6) return; var c = Corners(b); var top = On(s, "concrete", b.X, b.Y, b.Ux, b.Uy, 0.25); uint slab = Grey(0.86 + 0.1 * Rnd(seed + 9));
+            if (b.Style < 4)
+            {   // raised edge round the roof, water tanks, and slabs that stick out
+                foreach (int e in new[] { -1, 1 }) { top.Box(-b.W - 0.22, b.W + 0.22, 0.14, b.H - 0.3, b.H + 0.75, slab, x: e * (b.D + 0.08)); top.Slab(e * (b.W + 0.08), 0, 0.14, b.D + 0.06, b.H - 0.3, b.H + 0.75, slab); }
+                top.Box(-b.W - 0.35, b.W + 0.35, b.D + 0.35, Ground - 0.16, Ground + 0.12, slab);
+                if (b.H < 26) for (int t = 0; t < 1 + seed % 3; t++)
+                {
+                    double tx = (Rnd(seed + t * 17) - 0.5) * b.W, ty = (Rnd(seed + t * 29) - 0.5) * b.D; top.Slab(tx, ty, 0.8, 0.8, b.H + 1.1, b.H + 1.25, slab); foreach (int e in new[] { -1, 1 }) foreach (int f in new[] { -1, 1 }) top.Slab(tx + e * 0.65, ty + f * 0.65, 0.09, 0.09, b.H, b.H + 1.1, slab);
+                    var p = On(s, "paint", b.X, b.Y, b.Ux, b.Uy); p.Rod(ty, tx, b.H + 1.25, ty, tx, b.H + 2.6, 0.72, 0.72, seed % 4 == 0 ? 0x2E6DA8FFu : 0x202124FFu, 10); p.Rod(ty, tx, b.H + 2.6, ty, tx, b.H + 2.85, 0.72, 0.3, seed % 4 == 0 ? 0x2E6DA8FFu : 0x202124FFu, 10, true);
+                }
+            }
+            for (int k = 0; k < 4; k++)
+            {
+                int n = (k + 1) % 4; double x0 = c[2 * k], y0 = c[2 * k + 1], dx = c[2 * n] - x0, dy = c[2 * n + 1] - y0, l = Math.Sqrt(dx * dx + dy * dy); dx /= l; dy /= l; int bays = Bays(l); double bay = l / bays; // (dy, -dx) points out of the wall
+                if ((b.Style == 0 || b.Style == 2) && l > 5)
+                {
+                    int floors = Floors(b); double high = (b.H - Ground) / floors; for (int f = 0; f < floors && f < 6; f++) for (int i = 0; i < bays; i++)
+                    {
+                        if (i % 2 != 0) continue; double at = (i + 0.5) * bay, z = Ground + f * high + 0.12; var m = On(s, "concrete", x0 + dx * at + dy * 0.45, y0 + dy * at - dx * 0.45, dx, dy, 0.3);
+                        m.Box(-bay * 0.44, bay * 0.44, 0.5, z, z + 0.14, slab); if ((seed + f) % 3 == 0) { m.Box(-bay * 0.44, bay * 0.44, 0.05, z + 0.14, z + 1.05, slab, x: -0.45); continue; }
+                        var p = On(s, "paint", x0 + dx * at + dy * 0.45, y0 + dy * at - dx * 0.45, dx, dy); uint rail = seed % 2 == 0 ? 0x2C2E30C0u : 0x7D3A2AC0u; p.Bar(-bay * 0.44, -0.45, z + 1.05, bay * 0.44, -0.45, z + 1.05, 0.03, rail); p.Bar(-bay * 0.44, -0.45, z + 0.3, bay * 0.44, -0.45, z + 0.3, 0.02, rail); if (f < 3) for (int g = 0; g <= 9; g++) { double gy = -bay * 0.44 + g * bay * 0.88 / 9; p.Mesh.Quad(p.V(-0.45, gy - 0.014, z + 0.14, rail), p.V(-0.45, gy - 0.014, z + 1.05, rail), p.V(-0.45, gy + 0.014, z + 1.05, rail), p.V(-0.45, gy + 0.014, z + 0.14, rail)); }
+                    }
+                }
+                if (b.Style <= 4) for (int i = 0; i < bays; i++)
+                {   // tin or canvas shade over the shop door
+                    double q = Rnd(seed * 5 + k * 13 + i); if (q < 0.42) continue; double at = (i + 0.5) * bay, z = 2.62, deep = 1.1 + q * 0.6; bool tin = q < 0.7; uint col = tin ? Grey(0.85) : new[] { 0x2F6FA8FFu, 0xB23A2EFFu, 0x2F7D4CFFu, 0xD9A02CFFu, 0xE8E2D2FFu }[(seed + i) % 5];
+                    var m = On(s, tin ? "iron" : "paint", x0 + dx * at, y0 + dy * at, dx, dy, 0.5); m.Sheet(-bay * 0.46, bay * 0.46, -0.05, z + 0.1, -deep, z - 0.42, 0.04, col); var p = On(s, "paint", x0 + dx * at, y0 + dy * at, dx, dy); foreach (int e in new[] { -1, 1 }) p.Bar(e * bay * 0.43, -deep + 0.08, 0, e * bay * 0.43, -deep + 0.08, z - 0.42, 0.03, 0x54504AC0);
+                }
+            }
+            if (b.Style == 4 || b.Style == 5 || b.Style == 7)
+            {   // sloping iron roof with an overhang
+                double rise = b.Style == 5 ? 1.8 : 1.1, over = 0.55; uint col = seed % 3 == 0 && b.Style == 4 ? 0xFFFFFFFF : Grey(0.8 + 0.2 * Rnd(seed + 3)); var m = On(s, b.Style == 4 && seed % 3 == 0 ? "rust" : "iron", b.X, b.Y, b.Ux, b.Uy, 0.33); foreach (int e in new[] { -1, 1 }) m.Sheet(-b.W - over, b.W + over, e * (b.D + over), b.H - 0.12, 0, b.H + rise, 0.05, col);
+                var g = On(s, "concrete", b.X, b.Y, b.Ux, b.Uy, 0.3); foreach (int e in new[] { -1, 1 }) g.Gable(e * b.W, b.D, b.H, b.H + rise - 0.1, slab);
+            }
+        }
+
+        static void Roadside(World w, int index, Action<double, double, Action<SurfaceSet>> at)
+        {
+            var r = w.Strips[index]; if (r.Class == "busway") return; double x, y, tx, ty; bool big = r.Half > 4;
+            // kerb stones, painted in black and white near junctions
+            if (r.Class != "service") for (int side = -1; side <= 1; side += 2) for (double d = 1; d + 2 < r.Line.Length; d += 2)
+            {
+                r.Line.Sample(d + 1, out x, out y, out tx, out ty); double kx = x - ty * side * (r.Half + 0.12), ky = y + tx * side * (r.Half + 0.12); if (!OffRoad(w, index, d, kx, ky, 2.2)) continue;
+                bool paint = big && ((int)(d / 40) % 3 == 0); double hx = tx, hy = ty; uint col = paint ? ((int)(d / 2) % 2 == 0 ? 0xF2EFE6FFu : 0x2A2A2CFFu) : 0xC9C3B6FFu; at(kx, ky, s => On(s, "concrete", kx, ky, hx, hy, 0.5).Box(-1, 0.97, 0.13, 0, 0.17, col, -0.99, 0.96, 0.1));
+            }
+            // power poles with wires, and lamps on the big roads
+            if (r.Class == "service" || r.Line.Length < 40) return; double gap = 34; int sd = index % 2 == 0 ? 1 : -1; double[] last = null;
+            for (double d = 12; d < r.Line.Length - 8; d += gap)
+            {
+                r.Line.Sample(d, out x, out y, out tx, out ty); double px = x - ty * sd * (r.Half + 2.1), py = y + tx * sd * (r.Half + 2.1); if (!OffRoad(w, index, d, px, py, 2.0) || w.InWater(px, py) || Built(w, px, py)) { last = null; continue; }
+                double hx = tx, hy = ty; int seed = (int)d + index; var from = last; last = new[] { px, py }; at(px, py, s =>
+                {
+                    var m = On(s, big ? "concrete" : "bark", px, py, hx, hy, 0.5); m.Rod(0, 0, 0, 0, 0, 8.6, 0.17, 0.11, big ? 0xD8D4CAFFu : 0xFFFFFFFFu, 8); m.Box(-0.06, 0.06, 1.0, 7.9, 8.05, 0xA08A70FF);
+                    var p = On(s, "paint", px, py, hx, hy); if (big) { p.Bar(0, 0, 7.2, 0, -sd * 2.2, 8.0, 0.05, 0x8C9296C0u); p.Box(-0.14, 0.14, 0.42, 7.93, 8.05, 0xC9CDD0B0, x: -sd * 2.5); } else if (seed % 5 == 0) p.Rod(0.35, 0, 6.2, 0.35, 0, 7.3, 0.3, 0.3, 0x7F888CC0, 10, true);
+                    if (from == null) return; double ex = from[0] - px, ey = from[1] - py; for (int k = -1; k <= 1; k++) { double sx = -hy * k * 0.9, sy = hx * k * 0.9; Wire(s, px + sx, py + sy, 8.1, px + ex + sx, py + ey + sy, 8.1, 0.7); } Wire(s, px, py, 6.7, px + ex, py + ey, 6.7, 1.0);
+                });
+            }
+        }
+        /// <summary>True when a spot beside a road is not on another road, nor on another stretch of the same road coming back.</summary>
+        static bool OffRoad(World w, int index, double along, double x, double y, double room)
+        {
+            if (w.RoadGapExcept(x, y, index) < room) return false; var r = w.Strips[index]; var l = r.Line; double far = r.Half + room; for (int k = 1; k < l.X.Length; k++)
+            {
+                if (l.S[k] > along - 30 && l.S[k - 1] < along + 30) continue; double dx = l.X[k] - l.X[k - 1], dy = l.Y[k] - l.Y[k - 1], q = dx * dx + dy * dy, t = q > 0 ? Math.Max(0, Math.Min(1, ((x - l.X[k - 1]) * dx + (y - l.Y[k - 1]) * dy) / q)) : 0, ex = x - l.X[k - 1] - t * dx, ey = y - l.Y[k - 1] - t * dy; if (ex * ex + ey * ey < far * far) return false;
+            }
+            return true;
+        }
+        static bool Built(World w, double x, double y) { var near = w.BuildingsNear(x, y); if (near != null) foreach (int i in near) { var b = w.Buildings[i]; double dx = x - b.X, dy = y - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + 0.5 && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + 0.5) return true; } return false; }
+        static void Wire(SurfaceSet s, double x0, double y0, double z0, double x1, double y1, double z1, double sag)
+        {
+            var m = s.On("paint"); int n = 6, prev = -1; for (int i = 0; i <= n; i++) { double t = i / (double)n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t - sag * 4 * t * (1 - t); int a = m.Vert(x, y, z, 0.5, 0.5, 0x1A1A1CE0); m.Vert(x, y, z + 0.035, 0.5, 0.5, 0x1A1A1CE0); if (prev >= 0) m.Quad(prev, prev + 1, a + 1, a); prev = a; }
+        }
+    }
+}

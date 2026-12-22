@@ -43,6 +43,18 @@ namespace Darace
         {
             string k = shader + "/" + texture; if (materials.TryGetValue(k, out var m) && m) return m; m = new Material(Resources.Load<Shader>("Shaders/" + shader)); if (texture != "") m.mainTexture = Resources.Load<Texture2D>("Sprites/" + texture); return materials[k] = m;
         }
+        /// <summary>What solid things are made of: a photo surface from Resources/Surfaces, or "paint" for plain coloured things, or "leaves".</summary>
+        public static Material Surface(string name)
+        {
+            string k = "surface " + name; if (materials.TryGetValue(k, out var m) && m) return m; m = new Material(Resources.Load<Shader>("Shaders/" + (name == "paint" ? "Paint" : name == "leaves" ? "Leaves" : "Town")));
+            if (name != "paint") Dress(m, name); return materials[k] = m;
+        }
+        /// <summary>A flat layer on the ground. Later ones cover earlier ones.</summary>
+        public static Material Layer(int place, string name, Color tint, string shader = "Layer")
+        {
+            var m = new Material(Resources.Load<Shader>("Shaders/" + shader)) { renderQueue = 1980 + place }; if (shader == "Layer") m.SetColor("_Tint", tint); if (name == "pothole") { m.mainTexture = Resources.Load<Texture2D>("Sprites/pothole"); m.SetFloat("_Mix", 0); } else if (name != "") Dress(m, name); return m;
+        }
+        static void Dress(Material m, string name) { m.mainTexture = Resources.Load<Texture2D>("Surfaces/" + name); if (!m.mainTexture) Debug.LogError("Missing surface " + name); var d = Resources.Load<Texture2D>("Surfaces/" + name + "_m"); if (d) m.SetTexture("_Detail", d); }
         static readonly Dictionary<string, Mesh> models = new Dictionary<string, Mesh>();
         public static Mesh Model(string name) => models.TryGetValue(name, out var m) && m ? m : models[name] = ToMesh(Models.Vehicle(name));
         static bool fontWatched;
@@ -58,13 +70,18 @@ namespace Darace
             int n = l.Count; var p = new Vector3[n]; var u = new Vector2[n]; var c = new Color32[n];
             for (int i = 0; i < n; i++) { p[i] = new Vector3(l.Pos[3 * i], l.Pos[3 * i + 1], l.Pos[3 * i + 2]); u[i] = new Vector2(l.Uv[2 * i], l.Uv[2 * i + 1]); c[i] = new Color32(l.Col[4 * i], l.Col[4 * i + 1], l.Col[4 * i + 2], l.Col[4 * i + 3]); }
             var m = new Mesh { indexFormat = n > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16, vertices = p, uv = u, colors32 = c };
-            m.SetTriangles(l.Tri, 0); m.RecalculateBounds(); m.UploadMeshData(true); return m;
+            m.SetTriangles(l.Tri, 0);
+            if (l.Nrm.Count == 3 * n) { var q = new Vector3[n]; for (int i = 0; i < n; i++) q[i] = new Vector3(l.Nrm[3 * i], l.Nrm[3 * i + 1], l.Nrm[3 * i + 2]); m.normals = q; } else m.RecalculateNormals();
+            m.RecalculateBounds(); m.UploadMeshData(true); return m;
         }
         public static MeshRenderer Show(Transform parent, string name, Mesh mesh, Material mat, int order, int layer = 0)
         {
             var g = new GameObject(name) { layer = layer }; g.transform.SetParent(parent, false); g.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.sortingOrder = order; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; return r;
         }
+        /// <summary>A solid thing that throws a shadow and has shadows fall on it.</summary>
+        public static MeshRenderer Solid(Transform parent, string name, Mesh mesh, Material mat)
+        { var r = Show(parent, name, mesh, mat, 0); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = true; return r; }
         public static SpriteRenderer Stamp(Transform parent, string sprite, int order, Color? colour = null)
         {
             var g = new GameObject(sprite); g.transform.SetParent(parent, false); var r = g.AddComponent<SpriteRenderer>(); r.sprite = Get(sprite); r.sortingOrder = order; if (colour.HasValue) r.color = colour.Value; return r;

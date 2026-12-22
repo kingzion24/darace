@@ -33,11 +33,11 @@ namespace Darace
         public void Begin(Race r)
         {
             race = r; foreach (var g in Rivals) Drop(g); Rivals.Clear();
-if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "shadow", -10); shape = Solid(); body = shape.transform; slogan = TownView.Label(body, "", 0.085f, Config.Sun, -3.02f, 2.16f); }
+            if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "shadow", -10); shape = Solid(); body = shape.transform; slogan = TownView.Label(body, "", 0.085f, Config.Sun, -3.1f, 0.9f); }
             shape.sharedMesh = Art.Model(r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; back = Config.CameraBack[Kind]; jolt = 0; Snap(); prev = now; prevDir = dir; camPos = now; camDir = dir; shake = 0; foreach (var p in puffs) { p.Age = 99; p.R.enabled = false; }
         }
         int Kind => System.Array.IndexOf(VehicleSpec.All, race.V);
-        MeshFilter Solid() => Art.Show(transform, "Vehicle", null, Art.Special("Building"), 0).GetComponent<MeshFilter>();
+        MeshFilter Solid() => Art.Solid(transform, "Vehicle", null, Art.Surface("paint")).GetComponent<MeshFilter>();
         static Quaternion Facing(Vector2 d) => Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90);
         void Snap() { now = new Vector2((float)race.X, (float)-race.Y); dir = new Vector2((float)race.Hx, (float)-race.Hy); }
         public void AfterStep()
@@ -57,7 +57,7 @@ if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "
         {
             if (puffs.Count < 220) puffs.Add(new Puff { R = Art.Stamp(transform, sprite, order) });
             var q = puffs[nextPuff++ % puffs.Count]; q.R.enabled = true; q.R.sprite = Art.Get(sprite); q.R.sortingOrder = order; q.R.color = tint ?? Color.white; q.Age = 0; q.Life = life; q.V = v; q.Grow = grow; q.Alpha = alpha;
-q.Flat = sprite == "skid"; q.Spin = Mathf.Atan2(face.y, face.x) * Mathf.Rad2Deg - 90; q.R.transform.localPosition = new Vector3(p.x, p.y, q.Flat ? 0 : -0.5f); if (!q.Flat) q.V.z = -v.magnitude * 0.35f; q.R.transform.localScale = Vector3.one; q.R.transform.localRotation = q.Flat ? Quaternion.Euler(0, 0, q.Spin) : cam.transform.rotation;
+            q.Flat = sprite == "skid"; q.Spin = Mathf.Atan2(face.y, face.x) * Mathf.Rad2Deg - 90; q.R.transform.localPosition = new Vector3(p.x, p.y, q.Flat ? 0 : -0.5f); if (!q.Flat) q.V.z = -v.magnitude * 0.35f; q.R.transform.localScale = Vector3.one; q.R.transform.localRotation = q.Flat ? Quaternion.Euler(0, 0, q.Spin) : cam.transform.rotation;
         }
 
         /// <summary>a is how far we are between the last two physics ticks (0..1).</summary>
@@ -85,7 +85,7 @@ q.Flat = sprite == "skid"; q.Spin = Mathf.Atan2(face.y, face.x) * Mathf.Rad2Deg 
                 bool seen = (g.Pos - p).sqrMagnitude < 150 * 150; if (g.Body) { g.Body.enabled = seen; g.Label.gameObject.SetActive(seen); } if (!seen) continue;
                 if (!g.Body)
                 {
-g.Body = Art.Show(transform, "Rival", Art.Model(VehicleSpec.All[Mathf.Clamp(g.Vehicle, 0, 2)].Id), Art.Special("Ghost"), 7); g.Label = Art.Words(transform, g.Name, 0.12f, Color.white, 700, TextAnchor.LowerCenter);
+                    g.Body = Art.Show(transform, "Rival", Art.Model(VehicleSpec.All[Mathf.Clamp(g.Vehicle, 0, 2)].Id), Art.Special("Ghost"), 7); g.Label = Art.Words(transform, g.Name, 0.12f, Color.white, 700, TextAnchor.LowerCenter);
                 }
                 float near = Mathf.Clamp01((Vector2.Distance(g.Pos, p) - 1.5f) / 5), alpha = g.Done || g.Out ? 0 : g.Live ? 0.5f + 0.5f * near : 0.25f + 0.3f * near; // fade when right on top of you
                 tint.SetColor("_Tint", g.Live ? new Color(1, 1, 1, alpha) : new Color(0.75f, 0.9f, 1, alpha)); g.Body.SetPropertyBlock(tint); g.Body.enabled = alpha > 0; g.Label.color = new Color(1, 1, 1, alpha > 0 ? Mathf.Min(1, alpha + 0.35f) : 0);
@@ -101,9 +101,9 @@ g.Body = Art.Show(transform, "Rival", Art.Model(VehicleSpec.All[Mathf.Clamp(g.Ve
             }
             MoveCamera(p, d, speed, dt, cinematic);
         }
-        static void Shade(SpriteRenderer s, Vector2 p, Quaternion r, float hl, float hw) { s.transform.localPosition = p + new Vector2(0.2f, -0.2f); s.transform.localRotation = r; s.transform.localScale = new Vector3(hw * 1.5f, hl * 1.45f, 1); }
+        static void Shade(SpriteRenderer s, Vector2 p, Quaternion r, float hl, float hw) { s.transform.localPosition = p; s.transform.localRotation = r; s.transform.localScale = new Vector3(hw * 1.35f, hl * 1.3f, 1); s.color = new Color(1, 1, 1, 0.8f); }
 
-/// <summary>The camera rides low behind the vehicle and swings round after it.</summary>
+        /// <summary>The camera rides low behind the vehicle and swings round after it.</summary>
         void MoveCamera(Vector2 p, Vector2 d, float speed, float dt, bool cinematic)
         {
             camPos = Vector2.Lerp(camPos, p, 1 - Mathf.Exp(-dt * 18)); camDir = Vector2.Lerp(camDir, d, 1 - Mathf.Exp(-dt * (cinematic ? 1.5f : 5f))); camDir = camDir.sqrMagnitude < 0.01f ? d : camDir.normalized;

@@ -7,6 +7,8 @@ namespace Darace.Sim
     public class MeshLists
     {
         public readonly List<float> Pos = new List<float>(), Uv = new List<float>(); public readonly List<byte> Col = new List<byte>(); public readonly List<int> Tri = new List<int>();
+        /// <summary>Which way the surface faces, x y z per point. Empty means: work it out from the shape.</summary>
+        public readonly List<float> Nrm = new List<float>();
         public int Count => Pos.Count / 3;
         public int Vert(double x, double y, double z, double u, double v, uint rgba)
         {
@@ -25,7 +27,7 @@ namespace Darace.Sim
     /// <summary>Builds the town's geometry from the map: road surfaces, markings, buildings, trees.</summary>
     public static class MapMesh
     {
-        public const double Chunk = 256; const double Tile = 5;
+        public const double Chunk = 256; const double Tile = 8;
 
         public static MeshLists Roads(World w, double pad, Func<Strip, uint> colour)
         {
@@ -60,44 +62,6 @@ namespace Darace.Sim
         }
         static bool Crossed(World w, int self, double x, double y) => w.RoadGapExcept(x, y, self) < 0.6;
 
-        public static Dictionary<long, MeshLists> Buildings(World w)
-        {
-            var o = new Dictionary<long, MeshLists>();
-            foreach (var b in w.Buildings)
-            {
-                long key = (long)Math.Floor(b.X / Chunk) * 100000 + (long)Math.Floor(b.Y / Chunk); if (!o.TryGetValue(key, out var m)) o[key] = m = new MeshLists();
-                double[] px = new double[4], py = new double[4]; for (int k = 0; k < 4; k++) { double a = k == 0 || k == 3 ? -b.W : b.W, c = k < 2 ? -b.D : b.D; px[k] = b.X + b.Ux * a - b.Uy * c; py[k] = b.Y + b.Uy * a + b.Ux * c; }
-                double u0 = b.Style / 8.0 + 0.003, u1 = (b.Style + 1) / 8.0 - 0.003;
-                for (int k = 0; k < 4; k++)
-                {
-                    int n = (k + 1) % 4; double ex = px[n] - px[k], ey = py[n] - py[k], l = Math.Sqrt(ex * ex + ey * ey), light = 0.80 + 0.20 * (ey * -0.6 + -ex * -0.8) / l; byte g = (byte)(255 * light), bl = (byte)Math.Min(255, 255 * light * 1.03); uint col = (uint)g << 24 | (uint)g << 16 | (uint)bl << 8 | 255, low = (uint)(g * 0.72) << 24 | (uint)(g * 0.7) << 16 | (uint)(bl * 0.74) << 8 | 255;
-                    // tall or wide walls keep their window size by showing only part of the picture
-                    double uw = u0 + (u1 - u0) * Math.Min(1, b.Style < 4 ? Math.Max(0.4, Math.Round(l / 3.2) / 5) : 1), vh = b.Style < 4 ? Math.Min(1, Math.Max(0.4, Math.Round(b.H / 3.2) / 5)) : b.Style == 6 ? b.H / 7.8 : 1;
-                    int a = m.Vert(px[k], py[k], 0, u0, 0.504, low), c = m.Vert(px[k], py[k], b.H, u0, 0.504 + 0.492 * vh, col), d = m.Vert(px[n], py[n], b.H, uw, 0.504 + 0.492 * vh, col), e = m.Vert(px[n], py[n], 0, uw, 0.504, low); m.Quad(a, c, d, e);
-                }
-                int r = m.Count; for (int k = 0; k < 4; k++) m.Vert(px[k], py[k], b.H, k == 0 || k == 3 ? u0 : u1, k < 2 ? 0.496 : 0.006, 0xFFFFFFFF); m.Quad(r, r + 1, r + 2, r + 3);
-            }
-            return o;
-        }
-
-        public static MeshLists BuildingShadows(World w)
-        {
-            var m = new MeshLists();
-            foreach (var b in w.Buildings) { double s = Math.Min(b.H, 12) * 0.42; m.Rect(b.X + s, b.Y + s * 0.8, b.Ux, b.Uy, b.W + 0.4, b.D + 0.4, 0, 0x2A1C3050); }
-            return m;
-        }
-
-        /// <summary>Soft shadows under trees and umbrellas.</summary>
-        public static MeshLists TreeShadows(World w)
-        {
-            var m = new MeshLists(); var t = w.Data.trees;
-            for (int i = 0; i + 3 < t.Length; i += 4)
-            {
-                int kind = t[i + 3]; if (kind == 4) continue; double x = t[i] / 10.0, y = t[i + 1] / 10.0, r = t[i + 2] / 10.0 * 1.25, a = (i * 37 % 628) / 100.0, h = kind < 2 ? 3 : 1.5; m.Rect(x + h * 0.42, y + h * 0.34, Math.Cos(a), Math.Sin(a), r, r, 0, 0x2A1C3060);
-            }
-            return m;
-        }
-
         public static MeshLists Holes(World w)
         {
             var m = new MeshLists(); int i = 0; foreach (var h in w.Holes) { double a = i++ * 2.4; m.Rect(h.X, h.Y, Math.Cos(a), Math.Sin(a), h.R * 1.1, h.R * 1.1, 0, 0xFFFFFFFF); }
@@ -121,6 +85,6 @@ namespace Darace.Sim
 
         // colours shared by the game and the map picture
         public static uint Kerb(Strip s) => s.Class == "busway" ? 0xB9B2A6FFu : s.Class == "service" ? 0xC9A878FFu : 0xCDBFA8FFu;
-        public static uint Tarmac(Strip s) => s.Class == "busway" ? 0xFFF3E6FFu : s.Class == "service" ? 0xE8DCC8FFu : s.Class == "residential" || s.Class == "unclassified" ? 0xD8D2CCFFu : 0xB8B8C4FFu;
+        public static uint Tarmac(Strip s) => s.Class == "busway" ? 0xC8B4A0FFu : s.Class == "service" ? 0xFFF0D8FFu : s.Class == "residential" || s.Class == "unclassified" ? 0xEAE6E2FFu : 0xE6E6E8FFu;
     }
 }

@@ -10,7 +10,7 @@ PlayerSettings:
   defaultScreenHeight: 1920
   defaultWebScreenWidth: 540
   defaultWebScreenHeight: 960
-  m_ActiveColorSpace: 0
+  m_ActiveColorSpace: 1
   runInBackground: 1
   bundleVersion: 0.1.0
   webGLExceptionSupport: 1

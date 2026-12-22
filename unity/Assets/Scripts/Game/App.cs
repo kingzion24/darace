@@ -23,7 +23,7 @@ namespace Darace
             self = this; name = "Darace"; Application.targetFrameRate = -1; Screen.sleepTimeout = SleepTimeout.NeverSleep; QualitySettings.vSyncCount = 1;
             World = new World(JsonUtility.FromJson<MapData>(Resources.Load<TextAsset>("map").text)); RouteIndex = Mathf.Clamp(PlayerPrefs.GetInt("route", 0), 0, World.Routes.Length - 1); VehicleIndex = Mathf.Clamp(PlayerPrefs.GetInt("vehicle", 0), 0, 2);
             cam = Camera.main; if (!cam) { cam = new GameObject("Main Camera").AddComponent<Camera>(); cam.tag = "MainCamera"; } if (!cam.GetComponent<AudioListener>()) cam.gameObject.AddComponent<AudioListener>();
-            cam.orthographic = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Config.Haze; cam.nearClipPlane = 0.3f; cam.farClipPlane = 420; Shader.SetGlobalColor("_DaraceHaze", Config.Haze); Shader.SetGlobalVector("_DaraceHazeRange", new Vector4(Config.SeeFrom, 1 / (Config.SeeTo - Config.SeeFrom), 0, 0)); cam.allowHDR = false; cam.cullingMask = ~(1 << TownView.MapLayer | 1 << 9);
+            cam.orthographic = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.grey; cam.nearClipPlane = 0.5f; cam.farClipPlane = 460; cam.allowHDR = false; cam.cullingMask = ~(1 << TownView.MapLayer | 1 << 9);
             new GameObject("Town").AddComponent<TownView>().Build(World); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam); Sound = gameObject.AddComponent<Sound>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); OpenMenu(); Web.Ready();
         }
 
