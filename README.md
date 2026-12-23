@@ -151,13 +151,13 @@ Checks: `dotnet run -c Release --project sim-tests` drives every race with every
 
 ## What is real and what is not yet
 
-Real, from the open map of Dar: the roads and street names, where the mwendokasi lanes and stations are, the outlines and names of the buildings, the coastline, and the trees. The number of lanes is real where someone has mapped it (250 stretches of road). Elsewhere it follows the kind of road: two each way on divided roads, one each way on streets.
+Real, from the open map of Dar: the roads and street names, where the mwendokasi lanes and stations are, the outlines and names of the buildings, the coastline, and the trees. The number of lanes is real where someone has mapped it (898 stretches of road, among them Morogoro Road with three each way from Ubungo to Baruti and on to Mbezi). Elsewhere it follows the kind of road: two each way on divided roads, one each way on streets.
 
 Building heights: the real floor count where the map has one, otherwise measured from satellites by Google's Open Buildings, so roughly right.
 
 Ground heights: real, measured by satellite (Copernicus), every 32 metres in the game and smoothed. Heights are full size but distances are half, so hills are about twice as steep as in life, up to about 9%. How high flyovers stand is our own number; which roads cross over which is from the map.
 
-Mwendokasi: the lanes run without gaps on the roads where they are open or nearly finished: Morogoro, Kawawa, Msimbazi, Kilwa, Chang'ombe, Nyerere, Uhuru and in town. Bagamoyo Road and Ali Hassan Mwinyi Road are still being built, and Mandela Road is only planned, so they have none. Stations stand in the middle; some are added where the map has none, named after the nearest bus stop.
+Mwendokasi: the lanes run without gaps on the roads where they are open or nearly finished: Morogoro, Kawawa, Msimbazi, Kilwa, Chang'ombe, Nyerere, Uhuru and in town. At Jangwani the old Morogoro Road is closed for building work, so the races take the new road round it, which has no bus lanes; to change that, see `OPEN_CLOSED_ROADS` in `tools/data/fetch.py`. Bagamoyo Road and Ali Hassan Mwinyi Road are still being built, and Mandela Road is only planned, so they have none. Stations stand in the middle; some are added where the map has none, named after the nearest bus stop.
 
 Not real: how each building looks. In the back rows, about half of the houses are made up to fill free ground, and so are many street trees. Most shop signs, stalls, boats, potholes, speed bumps and police spots are made up. The sun is where it really is at that minute; clouds and moon are not. The names on petrol stations, shops, mosques and churches are real where the open map has them; the other shop signs are painted. Landmarks stand in the right place and are modelled by hand from memory, written descriptions and a look at them from above, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
 

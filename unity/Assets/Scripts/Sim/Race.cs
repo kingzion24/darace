@@ -76,7 +76,7 @@ namespace Darace.Sim
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 15;
+        public const int Version = 16;
         public const int Hz = 60, MaxTicks = Hz * 60 * 15;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
         public const double BackSpeed = 5, SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
@@ -352,8 +352,9 @@ namespace Darace.Sim
         /// <summary>Walls, trunks, poles and columns. Beside the road a wall is felt before it is touched: the last metre slows you and turns you along it.</summary>
         void HitBuildings()
         {
-            const double Room = 1.2; bool beside = gap > 0 && Level < Low; for (int e = -1; e <= 1; e += 2)
-            {
+            const double Room = 1.2; for (int e = -1; e <= 1; e++)
+            {   // the back, the middle and the front: with the ends alone, the corner of a kiosk could reach in between them
+                bool beside = e != 0 && gap > 0 && Level < Low;
                 double px = X + Hx * V.Reach * e, py = Y + Hy * V.Reach * e, nx, ny, pen;
                 foreach (int i in World.BuildingsNear(px, py))
                 {

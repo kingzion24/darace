@@ -194,7 +194,7 @@ class Program
                     if (r.Level < 0.3) foreach (int i in w.BuildingsNear(r.X, r.Y)) { var b = w.Buildings[i]; double dx = r.X - b.X, dy = r.Y - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D) { inside++; break; } }
                     double now = Math.Sqrt(r.Vx * r.Vx + r.Vy * r.Vy); if (speed - now > 8) hard++; if (r.Events.Exists(e => e.Kind == EventKind.Rescue)) put++; speed = now;
                 }
-                if (most > 2) left++; far = Math.Max(far, most); double ox = r.X, oy = r.Y; for (int t = 0; t < 420; t++) r.Step(Input.Gas); if (Math.Abs(r.X - ox) + Math.Abs(r.Y - oy) < 3) stuck++;
+                if (most > 2) left++; far = Math.Max(far, most); double ox = r.X, oy = r.Y; double went = 0; for (int t = 0; t < 420; t++) { r.Step(Input.Gas); went = Math.Max(went, Math.Abs(r.X - ox) + Math.Abs(r.Y - oy)); } if (went < 3) stuck++;   // the farthest it got: being put back may bring it to where it was
             }
         }
         Say($"      off the road in {left} of {tries} tries, at most {far:0.0} m from it; {hard} hard knocks, {put} put back on the road, {stuck} stuck, {inside} ticks in a wall, {wet} in the sea, {hops} jumps in height, {fell} off a bridge");

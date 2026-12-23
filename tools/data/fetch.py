@@ -42,8 +42,14 @@ def layer(path, columns):
     return out
 
 # ---- roads: all of them first, then the ways of each race, then only the roads near those ways ----------------
+# The road's own number in OpenStreetMap. A numbered road such as Morogoro Road (T1) names its route first, so take the source that stands for the road itself.
+OSM = "[x.record_id for x in sources if coalesce(x.property, '') = ''][1] as rid"
 KEEP = {'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified'}; BIG = {'trunk', 'primary', 'secondary', 'tertiary'}
-roads = [r for r in layer('theme=transportation/type=segment', 'id, names.primary as name, class, subclass, subtype, access_restrictions, road_flags, level_rules, sources[1].record_id as rid') if r['subtype'] == 'road' and r['class'] in KEEP]
+roads = [r for r in layer('theme=transportation/type=segment', 'id, names.primary as name, class, subclass, subtype, access_restrictions, road_flags, level_rules, ' + OSM) if r['subtype'] == 'road' and r['class'] in KEEP]
+# Roads closed for building work are left out, so the races take the way round, as people do. In December 2026 that is the old Morogoro Road
+# across Jangwani, which the open map expects back in March 2027. To drive the old road again, set this to True and run fetch.py and `npm run map`.
+OPEN_CLOSED_ROADS = False
+if not OPEN_CLOSED_ROADS: roads = [r for r in roads if not any('is_under_construction' in f['values'] for f in r['road_flags'] or [])]
 def bridges(r):
     """[floor, from, to] for every part of a road on a bridge, as shares of its length. Floor 2 is a bridge over a bridge."""
     out = []
@@ -183,7 +189,7 @@ rows, named = [], []; around = {(x + i, y + j) for x, y in town for i in (-2, 0,
 with Pool() as pool:
     for made in pool.imap(build, (b for b in layer('theme=buildings/type=building', 'id, names.primary as name, height, num_floors, class') if within(around, first(b))), 500):
         for name, x, y, floors, kind, area, parts in made:
-            if name: named.append([name.strip(), x, y, floors, kind, len(rows), len(parts), area])
+            if name: named.append([name.strip().replace('SalaamCity', 'Salaam City'), x, y, floors, kind, len(rows), len(parts), area])
             for p in parts: rows.append([*p, floors, kind, len(parts)])
 print(len(rows), 'boxes,', len(named), 'names')
 
@@ -205,7 +211,7 @@ stations = []
 for s in layer('theme=base/type=infrastructure', 'names.primary as name, subtype, class'):
     if s['class'] not in ('platform', 'bus_stop', 'bus_station') or s['g']['type'] != 'Polygon': continue
     p = Polygon([metres(c) for c in s['g']['coordinates'][0]]); q = boxes(p)
-    if q and 20 < q[0][4] * 2 < 160 and q[0][5] * 2 < 14: stations.append([s['name'] or '', *degrees(q[0][0], q[0][1]), round(q[0][2] * 1000), round(q[0][3] * 1000), round(q[0][4] * 10), round(q[0][5] * 10)])
+    if q and 15 < q[0][4] * 2 < 190 and q[0][5] * 2 < 14: stations.append([s['name'] or '', *degrees(q[0][0], q[0][1]), round(q[0][2] * 1000), round(q[0][3] * 1000), round(q[0][4] * 10), round(q[0][5] * 10)])
 print(len(trees), 'trees', len(stations), 'long platforms', [s[0] for s in stations])
 with open(os.path.join(data, 'dar-town.json'), 'w') as f:
     f.write('{"source":"Overture Maps, OpenStreetMap contributors and others, ODbL; places: Overture Maps, CDLA Permissive 2.0; heights: Google Open Buildings 2.5D Temporal, CC BY 4.0",\n' + ',\n'.join(f'"{k}":[\n' + ',\n'.join(json.dumps(r, ensure_ascii=False, separators=(',', ':')) for r in v) + ']' for k, v in (('buildings', rows), ('named', named), ('sea', sea), ('trees', trees), ('stations', stations), ('stops', stops), ('places', known))) + '}\n')

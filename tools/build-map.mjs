@@ -123,6 +123,8 @@ const nearestOn = (p, l) => { let m = 1e9, o; for (let i = 1; i < l.length; i++)
 const along = (l, i) => { const a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)], L = dist(a, b) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
 
 // The source has the bus lanes of only a part of the roads with mwendokasi. On the others they run down the middle, so draw them half way between the two sides, all the way.
+// The new Morogoro Road round Jangwani has none: there they stay on the old road beside it. The valley is open land, so no houses are made up in it either.
+const [WX, NY] = P([39.2650, -6.8060]), [EX, SY] = P([39.2718, -6.8160]), jangwani = p => p[0] > WX && p[0] < EX && p[1] > NY && p[1] < SY;
 const MWENDOKASI = /^(Kilwa Road|Gerezani Street|Morogoro Road|Nyerere Road|Mfugale flyover|Bibi Titi Mohamed Road|Nkurumah Street|Uhuru Road|Uhuru Street|Chang'ombe Road|Kawawa Road|Msimbazi Street|Sokoine Drive)$/;
 {
   const KIMARA = P([39.1652, 0])[0];   // the Morogoro Road lanes end at Kimara Mwisho
@@ -135,7 +137,7 @@ const MWENDOKASI = /^(Kilwa Road|Gerezani Street|Morogoro Road|Nyerere Road|Mfug
     // where the other side is out of sight for a moment, at a crossing or a bridge, the lane goes on
     for (let i = 0; i < half.length; i++) if (half[i] === null) { let a = i - 1, b = i; while (b < half.length && half[b] === null) b++; if (a >= 0 && b < half.length && b - a < 18) for (let k = i; k < b; k++) half[k] = half[a] + (half[b] - half[a]) * (k - a) / (b - a); i = b; }
     let run = []; const flush = () => { if (run.length > 3) made.push({ n: '', c: 'busway', one: 1, ln: 1, hw: HALF.busway, p: run }); run = []; };
-    f.forEach((p, i) => { const t = along(f, i), q = half[i] === null ? null : [p[0] - t[1] * half[i], p[1] + t[0] * half[i]]; if (q && p[0] > (s.n === 'Morogoro Road' ? KIMARA : -1e9) && old.every(l => lineDist(p, l) > 12)) run.push(q); else flush(); }); flush();   // the middle is on the right: people drive on the left
+    f.forEach((p, i) => { const t = along(f, i), q = half[i] === null ? null : [p[0] - t[1] * half[i], p[1] + t[0] * half[i]]; if (q && !jangwani(p) && p[0] > (s.n === 'Morogoro Road' ? KIMARA : -1e9) && old.every(l => lineDist(p, l) > 12)) run.push(q); else flush(); }); flush();   // the middle is on the right: people drive on the left
   }
   // a lane that stops just short of the next one runs on into it
   const lanes = [...buses, ...made]; for (const m of made) for (const [end, i] of [[1, m.p.length - 1], [0, 0]]) {
@@ -434,7 +436,7 @@ for (const b of raw.filter(b => !b.gone && b.k === undefined && b.gap >= 26 && b
 for (const s of strips) if (s.c !== 'busway' && s.c !== 'service') for (const side of [-1, 1]) {
   const line = resample(s.p, 3); for (let i = 2, n = 0; i < line.length - 2; i++) for (const back of [21, 33, 46]) {
     const u = along(line, i), h = seedOf(i * 31 + back + side * 7 + Math.round(line[i][0])), g = seedOf(h * 977 + n++), o = side * (s.hw + back + h * 5), q = [line[i][0] - u[1] * o, line[i][1] + u[0] * o];
-    if (roadGap(q) < 11 || fromSpine(q) > 260 || [...around(blds, q[0], q[1])].some(e => hyp(e.x - q[0], e.y - q[1]) < 5)) continue;
+    if (jangwani(q) || roadGap(q) < 11 || fromSpine(q) > 260 || [...around(blds, q[0], q[1])].some(e => hyp(e.x - q[0], e.y - q[1]) < 5)) continue;
     if (placeBack({ x: q[0], y: q[1], ux: u[0], uy: u[1], w: 3.6 + g * 3, d: 3 + h * 1.6 }, busy(q) ? 2 + Math.floor(g * 3) : g > 0.86 ? 2 : 1, h)) madeUp++;
   }
 }
