@@ -131,7 +131,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 ## How it works
 
 - `unity/Assets/Scripts/Sim` is the race itself: plain C# with no Unity in it. The game and the server run the same files.
-- A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
+- A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused. It does a few at a time (`Referee` in `server/Program.cs`): empty races are refused without driving them, one address never gets every place, and an address that keeps sending races that fail queues behind everybody else.
 - A race can last 20 minutes (`MaxTicks` in `Race.cs`). The game warns two minutes before and then ends it, because the server drives every race again and takes nothing longer.
 - `tools/data/ways.mjs` searches the road network for three ways between the two places and times them. The game suggests the middle one.
 - Each race has its own town, 700 metres round its three roads, so a phone loads one and not all eight. The score server loads them all.

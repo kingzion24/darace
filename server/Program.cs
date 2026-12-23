@@ -50,12 +50,16 @@ List<object> Board(SqliteConnection c, int route, int vehicle, string day, strin
 }
 
 // Slows down abuse without punishing the many people who share one mobile network address.
-var hits = new ConcurrentDictionary<string, (long minute, int n)>(); var verifying = new SemaphoreSlim(Math.Max(2, Environment.ProcessorCount - 1)); // races driven again at the same time; one core stays free for everything else
-bool TooMany(HttpContext x)
+var hits = new ConcurrentDictionary<string, (long minute, int n)>(); var referee = new Referee(Math.Max(2, Environment.ProcessorCount - 1)); // races driven again at the same time; one core stays free for everything else
+string Address(HttpContext x)
 {
     string ip = proxied && x.Request.Headers.TryGetValue("X-Forwarded-For", out var f) && f.Count > 0 ? f.ToString().Split(',')[^1].Trim() : x.Connection.RemoteIpAddress?.ToString() ?? "";
+    return System.Net.IPAddress.TryParse(ip, out var a) && a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 && !a.IsIPv4MappedToIPv6 ? Convert.ToHexString(a.GetAddressBytes(), 0, 8) : ip; // one home or phone has a whole block of the long addresses
+}
+bool TooMany(HttpContext x)
+{
     long m = Environment.TickCount64 / 60000; if (hits.Count > 20000) hits.Clear();
-    return hits.AddOrUpdate(ip, (m, 1), (_, o) => o.minute == m ? (m, o.n + 1) : (m, 1)).n > 60;
+    return hits.AddOrUpdate(Address(x), (m, 1), (_, o) => o.minute == m ? (m, o.n + 1) : (m, 1)).n > 60;
 }
 string CleanName(string s)
 {
@@ -99,9 +103,8 @@ app.MapPost("/api/run", async (HttpContext x, RunIn b) =>
     if (b == null || b.version != Race.Version) return Results.Json(new { error = "Reload the page to get the new version." }, statusCode: 409);
     if (!RouteOk(b.route) || b.vehicle < 0 || b.vehicle >= VehicleSpec.All.Length || b.player == null || b.player.Length < 16 || b.player.Length > 64 || b.replay == null) return Results.BadRequest();
     byte[] inputs; try { inputs = Convert.FromBase64String(b.replay); } catch (FormatException) { return Results.BadRequest(); }
-    await verifying.WaitAsync(); (int ticks, byte[] track) v;
-    try { v = await Task.Run(() => Track.Verify(worlds[b.route], 0, b.vehicle, inputs)); } finally { verifying.Release(); }
-    if (v.ticks < 0) return Results.Json(new { error = "That race could not be checked." }, statusCode: 422);
+    (int ticks, byte[] track) v; try { v = await referee.Check(Address(x), worlds[b.route], b.route, b.vehicle, inputs, x.RequestAborted); } catch (OperationCanceledException) { return Results.StatusCode(499); } // the phone hung up while it waited
+    if (v.ticks == Referee.Busy) return Results.StatusCode(503); if (v.ticks < 0) return Results.Json(new { error = "That race could not be checked." }, statusCode: 422);
     int ms = (int)(v.ticks * 1000L / Race.Hz); string name = CleanName(b.name); using var c = Open();
     int before; using (var q = Cmd(c, "SELECT COALESCE(MIN(ms),0) FROM runs WHERE version=$v AND route=$r AND player=$p", ("$v", Race.Version), ("$r", b.route), ("$p", b.player))) before = Convert.ToInt32(q.ExecuteScalar());
     Cmd(c, @"INSERT INTO runs(version,route,vehicle,player,name,ms,day,at,track) VALUES($v,$r,$k,$p,$n,$ms,$d,$at,$t)
@@ -173,9 +176,47 @@ class Room
     }
 }
 
+/// <summary>Drives uploaded races again, a few at a time, so that nobody can keep the server busy with races that were never driven. The game never sends a race that fails, so an address that keeps sending them is up to something.</summary>
+class Referee
+{
+    /// <summary>Failed races an address may send in an hour before it has to queue with the others who do that, and how many of one address may wait at once.</summary>
+    const int Strikes = 3, Waiting = 40, Hour = 3600 * 1000; public const int Busy = -2;
+    readonly SemaphoreSlim all, doubtful = new(1); readonly int each; readonly Dictionary<string, Sender> senders = new(); readonly Dictionary<string, Task<(int, byte[])>> known = new();
+    class Sender { public SemaphoreSlim Turn; public int Here, Failed; public long Last; }
+    public Referee(int places) { all = new(places); each = places - 1; }
+
+    public async Task<(int ticks, byte[] track)> Check(string from, World w, int route, int vehicle, byte[] inputs, CancellationToken gone)
+    {
+        if (!Track.CanArrive(w, vehicle, inputs)) return (-1, null);
+        string race = route + "/" + vehicle + "/" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(inputs)); Sender s; Task<(int, byte[])> before; bool bad; long now = Environment.TickCount64;
+        lock (senders)
+        {
+            if (senders.Count > 5000) foreach (var k in senders.Where(q => q.Value.Here == 0 && now - q.Value.Last > Hour).Select(q => q.Key).ToList()) senders.Remove(k);
+            if (!senders.TryGetValue(from, out s)) senders[from] = s = new Sender { Turn = new(each) }; if (now - s.Last > Hour) s.Failed = 0; bad = s.Failed >= Strikes;
+            if (!known.TryGetValue(race, out before)) { if (s.Here >= Waiting) return (Busy, null); s.Here++; }
+        }
+        if (before != null) return await before.WaitAsync(gone); // the same race again, such as "Send again": no need to drive it twice
+        var turn = bad ? doubtful : s.Turn; bool mine = false, place = false;
+        try
+        {
+            await turn.WaitAsync(gone); mine = true; if (!bad) lock (senders) bad = s.Failed >= Strikes; if (bad && turn != doubtful) { turn.Release(); mine = false; turn = doubtful; await turn.WaitAsync(gone); mine = true; } // it failed too often while this one waited
+            await all.WaitAsync(gone); place = true; Task<(int, byte[])> drive;
+            lock (senders) if (!known.TryGetValue(race, out drive)) { if (known.Count >= 1000) known.Clear(); known[race] = drive = Task.Run(() => Track.Verify(w, 0, vehicle, inputs)); }
+            var v = await drive; if (v.Item1 < 0) lock (senders) { s.Failed++; s.Last = Environment.TickCount64; } return v;
+        }
+        finally { if (place) all.Release(); if (mine) turn.Release(); lock (senders) s.Here--; }
+    }
+}
+
 static class Track
 {
     public const int Hz = 5;
+    /// <summary>Whether somebody could reach the finish at all with these buttons: they must hold a pedal for at least a quarter of the time that the straight line takes at top speed. An empty race costs nothing this way.</summary>
+    public static bool CanArrive(World w, int vehicle, byte[] inputs)
+    {
+        var runs = Replay.Decode(inputs); if (runs == null) return false; long pedal = 0; foreach (var k in runs) if ((k.Key & (Input.Gas | Input.Brake)) != 0) pedal += k.Value;
+        var r = w.Routes[0]; var l = r.Ways[0].Line; double dx = r.FinishX - l.X[0], dy = r.FinishY - l.Y[0]; return pedal * 4.0 / Race.Hz >= Math.Sqrt(dx * dx + dy * dy) / VehicleSpec.All[vehicle].Top;
+    }
     /// <summary>Which suggested road a drive followed: at least 85% of it within 30 m. -1 when they found their own way.</summary>
     public static int Road(World w, byte[] t)
     {
