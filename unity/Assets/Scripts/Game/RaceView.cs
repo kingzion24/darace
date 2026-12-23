@@ -32,7 +32,7 @@ namespace Darace
         public readonly List<Rival> Rivals = new List<Rival>(); public Vector2 Position => now; public Vector2 Heading => dir; public bool Braking;
 
         // the bodaboda rider after a hard crash: he flies on at the speed they had, slides, gets up and walks back
-        MeshFilter rider; bool thrown; Vector2 carried, flyV, landed, face; Vector3 fly; float rise, airborne; static readonly Vector3 Hip = new Vector3(0, -0.15f, -1.1f);
+        MeshFilter rider; bool thrown; Vector2 carried, flyV, landed, face; Vector3 fly; float rise, airborne, scrape; bool walking; static readonly Vector3 Hip = new Vector3(0, -0.15f, -1.1f);
 
         public void Init(Camera c) { cam = c; }
         public void Begin(Race r)
@@ -60,7 +60,7 @@ namespace Darace
         public void AfterStep()
         {
             var was = carried; carried = new Vector2((float)race.Vx, (float)-race.Vy); prev = now; prevDir = dir; swayBefore = sway; Snap(); if ((now - prev).sqrMagnitude > 25) { prev = now; camPos = now; }
-            if (race.Sliding) for (int s = -1; s <= 1; s += 2) { var side = new Vector2(-dir.y, dir.x) * (float)race.V.Radius * 0.75f * s - dir * (float)race.V.Reach; { Fx("skid", now + side, Vector2.zero, 6f, 0, 0.7f, -50, dir); if (race.Tick % 5 == 0) Fx("dust", now + side, Random.insideUnitCircle * 0.8f - dir * 1.5f, 1.1f, 2.4f, 0.28f, 4, Vector2.up, new Color(0.86f, 0.86f, 0.88f)); } }
+            if (race.Sliding) for (int s = -1; s <= 1; s += 2) { var side = new Vector2(-dir.y, dir.x) * (float)race.V.Radius * 0.75f * s - dir * (float)race.V.Reach; { Fx("skid", now + side, Vector2.zero, 6f, 0, 0.7f, -50, flow); if (race.Tick % 5 == 0) Fx("dust", now + side, Random.insideUnitCircle * 0.8f - dir * 1.5f, 1.1f, 2.4f, 0.28f, 4, Vector2.up, new Color(0.86f, 0.86f, 0.88f)); } }
             foreach (var e in race.Events)
             {
                 var p = new Vector2((float)e.X, (float)-e.Y); float w = (float)e.Power;
@@ -132,7 +132,10 @@ namespace Darace
         {
             if (!rider) rider = Art.Solid(transform, "Rider", LampMesh("boda rider", () => Models.Thrown(true)), Art.Surface("model boda")).GetComponent<MeshFilter>();
             shape.sharedMesh = LampMesh("boda bike", () => Models.Thrown(false)); rider.gameObject.SetActive(true); thrown = true; face = v.sqrMagnitude > 4 ? v.normalized : dir;
-            flyV = Vector2.ClampMagnitude(v * 0.55f, 7); fly = new Vector3(now.x, now.y, 1.1f) - (Vector3)(dir * 0.15f); rise = Mathf.Min(3, 1.2f + v.magnitude * 0.1f); airborne = 0; landed = fly;
+            flyV = Vector2.ClampMagnitude(v * 0.55f, 7); scrape = 11;
+            // where he and the bike will end up: if a bus throws the bike far back, it takes him along, or he would have to run 30 metres
+            if ((flyV * 0.6f + flyV * flyV.magnitude / 22 - carried * carried.magnitude / 13).magnitude > 5) { flyV = carried * 0.93f; scrape = 6.5f; }
+            fly = new Vector3(now.x, now.y, 1.1f) - (Vector3)(dir * 0.15f); rise = Mathf.Min(3, 1.2f + v.magnitude * 0.1f); airborne = 0; walking = false; landed = fly;
         }
         void Mount() { if (rider) rider.gameObject.SetActive(false); if (thrown) shape.sharedMesh = Art.Model("boda"); thrown = false; }
         void Fly(Vector2 bike, Vector2 d, float dt)
@@ -142,17 +145,26 @@ namespace Darace
             {
                 airborne += dt; rise -= 9.8f * dt; fly.z += rise * dt;
                 if (fly.z < Lying) { if (rise < -2) for (int i = 0; i < 4; i++) Fx("dust", fly, flyV * 0.3f + Random.insideUnitCircle * 2, 0.8f, 2, 0.5f, 5, Vector2.up, new Color(0.72f, 0.62f, 0.48f)); fly.z = Lying; rise = rise < -2 ? -rise * 0.2f : 0; }
-                if (fly.z < Lying + 0.05f) flyV = Vector2.MoveTowards(flyV, Vector2.zero, 11 * dt);
+                if (fly.z < Lying + 0.05f) flyV = Vector2.MoveTowards(flyV, Vector2.zero, scrape * dt);
+                if (airborne > 0.35f && (bike - (Vector2)fly).sqrMagnitude > 16) flyV = Vector2.MoveTowards(flyV, carried, 60 * dt); // never far from the bike, also when it is hit again or stops at a kerb
                 var next = (Vector2)fly + flyV * dt; if (Stops(next, fly.z)) flyV *= -0.15f; else { fly.x = next.x; fly.y = next.y; }
                 landed = fly; turn = 270 * Mathf.SmoothStep(0, 1, airborne / 0.7f); // head over heels, onto his back
             }
             else
             {
-                float k = 1 - (float)race.Down / Back, up = Mathf.SmoothStep(0, 1, k / 0.35f), go = Mathf.SmoothStep(0, 1, (k - 0.3f) / 0.6f), step = go > 0 && go < 1 ? Mathf.Abs(Mathf.Sin(k * 22)) * 0.07f : 0; var seat = bike - d * 0.15f; var to = seat - landed;
+                float k = 1 - (float)race.Down / Back, up = Mathf.SmoothStep(0, 1, k / 0.35f), go = Mathf.SmoothStep(0, 1, (k - 0.3f) / 0.6f), step = go > 0 && go < 1 ? Mathf.Abs(Mathf.Sin(k * 22)) * 0.07f : 0; var seat = bike - d * 0.15f; if (!walking) { walking = true; Shortcut(seat); } var to = seat - landed;
                 var at = Vector2.Lerp(landed, seat, go); fly = new Vector3(at.x, at.y, Mathf.Lerp(Lying, 1.1f, up) + step); turn = 270 + 90 * up + step * 60;
                 facing = Vector2.Lerp(face, to.sqrMagnitude > 1 ? to.normalized : d, up); if (go > 0.7f) facing = Vector2.Lerp(facing, d, (go - 0.7f) / 0.3f); if (facing.sqrMagnitude < 0.01f) facing = d;
             }
             var rot = Facing(facing.normalized) * Quaternion.AngleAxis(turn, Vector3.right); rider.transform.localPosition = new Vector3(fly.x, fly.y, -fly.z) - rot * Hip; rider.transform.localRotation = rot;
+        }
+        /// <summary>If he lies far away, or a wall or a car stands between him and the bike, he starts his walk close to it instead. By then the camera is with the bike.</summary>
+        void Shortcut(Vector2 seat)
+        {
+            bool Free(Vector2 from) { for (int i = 0; i <= 10; i++) if (Stops(Vector2.Lerp(from, seat, i * 0.09f), 0.5f)) return false; return true; }
+            float far = Vector2.Distance(landed, seat); if (far < 3 || far < 8 && Free(landed)) return; var side = far > 0.1f ? (landed - seat) / far : dir;
+            for (int i = 0; i < 12; i++) { float a = (i + 1) / 2 * (i % 2 == 0 ? 30 : -30) * Mathf.Deg2Rad, c = Mathf.Cos(a), n = Mathf.Sin(a); var q = seat + new Vector2(side.x * c - side.y * n, side.x * n + side.y * c) * 2.6f; if (Free(q)) { landed = q; return; } }
+            landed = seat + side * 0.5f;
         }
         /// <summary>A wall or a car in the thrown rider's way. In the first moment he goes over the car he hit.</summary>
         bool Stops(Vector2 q, float height)
