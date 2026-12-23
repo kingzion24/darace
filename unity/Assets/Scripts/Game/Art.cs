@@ -47,7 +47,7 @@ namespace Darace
         public static Material Surface(string name)
         {
             string k = "surface " + name; if (materials.TryGetValue(k, out var m) && m) return m; if (name == "glow" || name == "pool") { m = new Material(Resources.Load<Shader>("Shaders/Glow")); m.SetFloat("_From", name == "pool" ? 2 : 1); return materials[k] = m; } m = new Material(Resources.Load<Shader>("Shaders/" + (name == "paint" || name == "statue" ? "Paint" : name == "leaves" ? "Leaves" : "Town")));
-            if (name.StartsWith("model ")) Dress(m, name.Substring(6), "Models/"); else if (name != "paint" && name != "statue") Dress(m, name); if (name.StartsWith("flats_") || name == "glass") m.SetFloat("_Lit", 1); else if (name == "shops") m.SetFloat("_Lit", 2); return materials[k] = m;
+            if (name.StartsWith("model ")) Dress(m, name.Substring(6), "Models/"); else if (name != "paint" && name != "statue") Dress(m, name); if (name.StartsWith("flats_") || name == "glass") m.SetFloat("_Lit", 1); else if (name == "shops") m.SetFloat("_Lit", 2); else if (name == "ads") m.SetFloat("_Lit", 3); return materials[k] = m;
         }
         /// <summary>A flat layer on the ground. Later ones cover earlier ones.</summary>
         public static Material Layer(int place, string name, Color tint, string shader = "Layer")

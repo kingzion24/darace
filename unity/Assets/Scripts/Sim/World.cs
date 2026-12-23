@@ -26,7 +26,7 @@ namespace Darace.Sim
     [Serializable] public class MapData
     {
         public string attribution; public string[] names; public GroundData ground; public RoadData[] roads; public RouteData[] routes;
-        public int[] buildings, trees, water, holes, police, left, blocks, lights; public BandData[] rivers, works; public PlaceData[] places; public SpotData[] landmarks, stops, named; public SignData[] signs;
+        public int[] buildings, trees, water, holes, police, left, blocks, lights; public BandData[] rivers, works; public PlaceData[] places; public SpotData[] landmarks, stops, named, boards; public SignData[] signs;
     }
 
     /// <summary>A polyline that can be sampled by distance along it.</summary>
@@ -183,12 +183,14 @@ namespace Darace.Sim
             // what stands beside the road and stops a vehicle: trunks, poles, stalls, the columns of flyovers
             var posts = new List<Post>(); postCells = new List<int>[cols * rows]; void Stands(double x, double y, double r, bool onRoad = false) { double g = RoadGap(x, y, out _); if (!onRoad && g - r < 0.3 || g > Verge + 1) return; Fill(postCells, posts.Count, x - 4, y - 4, x + 4, y + 4); posts.Add(new Post { X = x, Y = y, R = r }); }
             var t = d.trees; for (int i = 0; i + 3 < t.Length; i += 4) if (t[i + 3] < 4) Stands(t[i] / 10.0, t[i + 1] / 10.0, t[i + 3] == 0 ? 0.4 : t[i + 3] == 1 ? 0.27 : 0.8);
-            foreach (var q in TownMesh.Poles(this)) Stands(q.X, q.Y, 0.17); foreach (var q in MapMesh.Columns(this)) Stands(q.X, q.Y, 0.65); foreach (var q in d.signs) Stands(q.x / 10.0, q.y / 10.0, 0.08); foreach (var q in Lights) if (q.HasPole) Stands(q.Px, q.Py, 0.13);
+            foreach (var q in TownMesh.Poles(this)) Stands(q.X, q.Y, 0.17); foreach (var q in MapMesh.Columns(this)) Stands(q.X, q.Y, 0.65); foreach (var q in d.signs) Stands(q.x / 10.0, q.y / 10.0, 0.08); foreach (var q in Lights) if (q.HasPole) Stands(q.Px, q.Py, 0.13); foreach (var q in Boards) Stands(q.x / 10.0, q.y / 10.0, q.n == "billboard" ? 0.4 : 0.2);
             foreach (var z in Police) { Stands(z.Px, z.Py, 0.35); Kerb(z, 7, 1.7, out double px, out double py); Stands(px, py, 1.1); }
             var blocks = d.blocks ?? new int[0]; for (int i = 0; i + 3 < blocks.Length; i += 4) foreach (int e in new[] { -1, 1 }) Stands(blocks[i] / 10.0 + e * 0.5 * blocks[i + 2] / 1000.0, blocks[i + 1] / 10.0 + e * 0.5 * blocks[i + 3] / 1000.0, 0.25, true); // the concrete between cars and buses at Jangwani
             Posts = posts.ToArray();
         }
 
+        /// <summary>Tall signs with the name of a place, and billboards. Never null.</summary>
+        public SpotData[] Boards => Data.boards ?? NoBoards; static readonly SpotData[] NoBoards = new SpotData[0];
         public readonly TrafficLight[] Lights; /// <summary>The lights along each road, in order of S, for both directions. Never null.</summary>
         public readonly TrafficLight[][] LightsOn; static readonly TrafficLight[] NoLights = new TrafficLight[0];
         // One round of a junction in ticks: the main road drives, amber, everybody waits, the road across drives, amber, everybody waits. People crossing get a shorter turn.
@@ -338,6 +340,8 @@ namespace Darace.Sim
         public double RoadGap(double x, double y, out double nx, out double ny) => Gap(x, y, -1, out _, out nx, out ny);
         /// <summary>The same, counting only roads on the floor you are on.</summary>
         public double RoadGapAt(double x, double y, double level, out double nx, out double ny) => Gap(x, y, -1, out _, out nx, out ny, level);
+        /// <summary>The same, and which road that is.</summary>
+        public double RoadGapExcept(double x, double y, int skip, out int strip) => Gap(x, y, skip, out strip, out _, out _);
         public double RoadGapExcept(double x, double y, int skip, double level = -1) => Gap(x, y, skip, out _, out _, out _, level);
         /// <summary>Which way a road runs at the place on it nearest to a point.</summary>
         public void Along(int strip, double x, double y, out double tx, out double ty)

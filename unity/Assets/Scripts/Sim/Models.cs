@@ -197,6 +197,7 @@ namespace Darace.Sim
             foreach (var s in w.Data.signs) At(s.x / 10.0, s.y / 10.0, 0, 1, m => m.Rod(0, 0, 0, 0, 0, 3.2, 0.06, 0.05, Steel));
             foreach (var q in w.Data.named) { Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out _, out var wide, out var high); uint c = q.c != 0 ? (uint)q.c << 8 | 0xFF : q.n.Length % 3 == 0 ? 0x16305AFFu : q.n.Length % 3 == 1 ? 0x23262BFFu : 0x7A1F1CFFu; put(x, y, s => { s.Foot.Hold(w.FloorAt(x + tx, y + ty)); new ModelMaker(s.On("paint")).Place(x, y, tx, ty).Box(0.03, 0.12, wide, z - high, z + high, c); s.Foot.Follow(); }); }
             foreach (var q in w.Data.stops) put(q.x / 10.0, q.y / 10.0, s => Landmarks.Station(s, q));
+            foreach (var q in w.Boards) put(q.x / 10.0, q.y / 10.0, s => TownMesh.Board(s, q));
             foreach (var q in w.Lights) if (q.HasPole) put(q.Px, q.Py, s => Signal(s, w, q));
         }
         /// <summary>One lamp box of a traffic light: its middle, and the way it looks. X and Y are on the map, Z is metres above the ground at the foot of the pole.</summary>

@@ -1,6 +1,6 @@
 """Paints the game's surface textures. Everything is made up here by code, brush stroke by brush stroke; no photos are needed.
 
-python3 tools/textures/build.py [folder with the sky photo] ; needs numpy and Pillow.
+python3 tools/textures/build.py [folder with the sky photo] ; needs numpy and Pillow. With the word ads in place of the folder it paints only the billboards.
 Each surface gets two pictures: name.jpg (colour, shade already in it) and name_m.png
 (red, green: surface direction; blue: roughness). The sky is only made again if you give the folder with
 kloofendal_48d_partly_cloudy_puresky.hdr from Poly Haven.
@@ -244,9 +244,61 @@ def sky():
             out.append(np.column_stack([q, np.ones(len(q))]).astype(np.float16).tobytes())
     open(f'{OUT}/sky.bytes', 'wb').write(b''.join(out)); 
     for nm, v in (('up', (0, 0, -1)), ('side', (1, 0, 0)), ('down', (0, 0, 1))): W = np.maximum(D @ np.array(v), 0) * A; print('ambient', nm, ((W @ C) / W.sum()).round(3))
+def ads():
+    """What hangs on billboards (six wide pictures) and on light poles (six tall ones in the bottom row). All made up: our own game, and goods that no real company sells. To show a
+    real one, draw it into its square here, or paint over ads.jpg: every wide square is 512 x 256, every tall one 170 x 256."""
+    S = 2; im = Image.new('RGB', (N * S, N * S)); big = lambda s: ImageFont.truetype(FONT + 'Bungee.ttf', int(s * S)); text = lambda s: ImageFont.truetype(FONT + 'BarlowCondensed-Bold.ttf', int(s * S))
+    def sky(w, h, top, low):
+        t = np.linspace(0, 1, h * S, dtype=np.float32)[:, None, None]; a = (np.array(hexa(top)) * (1 - t) + np.array(hexa(low)) * t) * 255; return Image.fromarray(np.broadcast_to(a, (h * S, w * S, 3)).astype(np.uint8).copy())
+    def card(w, h, top, low, draw):
+        p = sky(w, h, top, low); d = ImageDraw.Draw(p); s = lambda *v: [q * S for q in v]
+        class Pen:
+            dot = lambda _, x, y, r, c: d.ellipse(s(x - r, y - r, x + r, y + r), fill=c)
+            oval = lambda _, x, y, a, b, c: d.ellipse(s(x - a, y - b, x + a, y + b), fill=c)
+            box = lambda _, x0, y0, x1, y1, c, r=0: d.rounded_rectangle(s(x0, y0, x1, y1), r * S, fill=c)
+            poly = lambda _, c, *v: d.polygon(s(*v), fill=c)
+            line = lambda _, c, wide, *v: d.line(s(*v), fill=c, width=int(wide * S), joint='curve')
+            def say(_, x, y, words, font, c, most=9999, at='lm'):
+                while d.textlength(words, font) > most * S: font = font.font_variant(size=font.size - 2)
+                d.text((x * S, y * S), words, font=font, fill=c, anchor=at)
+        draw(Pen(), w, h); return p
+    def waves(p, w, h, y, colours):
+        for i, c in enumerate(colours):
+            l = []; [l.extend((x, y + i * 13 + 4 * np.sin(x / 17 + i * 1.9))) for x in range(0, w + 9, 8)]; p.poly(c, *l, w, h, 0, h)
+    def dhow(p, x, y, k): p.poly('#5b3320', x - 46 * k, y, x + 50 * k, y - 4 * k, x + 34 * k, y + 15 * k, x - 32 * k, y + 15 * k); p.line('#3f2416', 3 * k, x - 4 * k, y, x - 4 * k, y - 74 * k); p.poly('#fbf3df', x - 40 * k, y - 10 * k, x + 34 * k, y - 84 * k, x + 38 * k, y - 8 * k)
+    def palm(p, x, y, k):
+        p.line('#4c3423', 6 * k, x, y, x + 6 * k, y - 40 * k, x + 3 * k, y - 78 * k)
+        for a in range(0, 360, 45): c, s = np.cos(np.radians(a)), np.sin(np.radians(a)); p.line('#2f7a3a', 6 * k, x + 3 * k, y - 78 * k, x + 3 * k + 20 * k * c, y - 86 * k + 14 * k * s, x + 3 * k + 36 * k * c, y - 72 * k + 18 * k * s)
+    def cup(p, x, y, k):
+        p.oval(x, y + 40 * k, 58 * k, 12 * k, '#e9dcc3'); p.box(x - 36 * k, y - 26 * k, x + 36 * k, y + 36 * k, '#fff8ea', 16 * k); p.oval(x, y - 24 * k, 36 * k, 10 * k, '#4a2613'); p.line('#fff8ea', 9 * k, x + 34 * k, y - 10 * k, x + 54 * k, y - 4 * k, x + 50 * k, y + 16 * k, x + 32 * k, y + 20 * k)
+        for i in (-14, 6): p.line('#f0d9b5', 4 * k, x + i * k, y - 42 * k, x + (i + 9) * k, y - 54 * k, x + i * k, y - 66 * k, x + (i + 9) * k, y - 80 * k)
+    def mango(p, x, y, r): p.oval(x, y, r, r * 1.15, '#f39a1e'); p.oval(x - r * .3, y - r * .3, r * .5, r * .62, '#fbc04a'); p.oval(x + r * .5, y - r * 1.15, r * .55, r * .22, '#3f8f3a')
+    def glass(p, x, y, k): p.poly('#ffffff', x - 30 * k, y - 56 * k, x + 30 * k, y - 56 * k, x + 23 * k, y + 52 * k, x - 23 * k, y + 52 * k); p.poly('#f79b1f', x - 26 * k, y - 38 * k, x + 26 * k, y - 38 * k, x + 20 * k, y + 48 * k, x - 20 * k, y + 48 * k); p.line('#d6322c', 6 * k, x + 4 * k, y - 20 * k, x + 24 * k, y - 84 * k)
+    def phone(p, x, y, k, c): p.box(x - 32 * k, y - 60 * k, x + 32 * k, y + 60 * k, '#16181d', 10 * k); p.box(x - 27 * k, y - 52 * k, x + 27 * k, y + 52 * k, c, 5 * k); [p.box(x - 20 * k + i * 14 * k, y + 24 * k - i * 14 * k, x - 10 * k + i * 14 * k, y + 34 * k, '#ffffff', 2 * k) for i in range(3)]
+    def bajaji(p, x, y, k):
+        p.poly('#1d63b5', x - 56 * k, y + 20 * k, x - 50 * k, y - 34 * k, x + 22 * k, y - 38 * k, x + 50 * k, y - 4 * k, x + 58 * k, y + 20 * k); p.poly('#f3c22b', x - 56 * k, y - 28 * k, x - 48 * k, y - 48 * k, x + 24 * k, y - 48 * k, x + 34 * k, y - 28 * k); p.poly('#cfe8f2', x + 6 * k, y - 26 * k, x + 24 * k, y - 26 * k, x + 40 * k, y - 4 * k, x + 6 * k, y - 4 * k); p.box(x - 40 * k, y - 26 * k, x - 4 * k, y + 6 * k, '#17202b', 3 * k)
+        for q in (-34, 40): p.dot(x + q * k, y + 22 * k, 13 * k, '#191919'); p.dot(x + q * k, y + 22 * k, 6 * k, '#b9bcc0')
+    def karibu(p, w, h): p.dot(380, 92, 46, '#ffe9a8'); waves(p, w, h, 178, ['#1d8a94', '#16747f', '#0f5c68']); dhow(p, 392, 186, 1.1); palm(p, 474, 214, 1.15); p.say(26, 74, 'KARIBU', big(56), '#ffffff', 300); p.say(28, 126, 'DAR ES SALAAM', big(34), '#ffe08a', 300); p.say(30, 226, 'Bandari ya salama', text(27), '#dff4f2')
+    def game(p, w, h): p.poly('#2b2f36', 0, 256, 512, 256, 512, 196, 0, 214); [p.poly('#f5e7bd', x, 234 - x * .03, x + 44, 233 - x * .03, x + 42, 239 - x * .03, x - 3, 240 - x * .03) for x in range(20, 500, 88)]; bajaji(p, 416, 172, 1.35); p.say(24, 62, 'DO YOU', big(46), '#ffffff', 280); p.say(24, 112, 'KNOW DAR?', big(46), '#ffd23c', 310); p.say(26, 162, 'Powered by Hareha Labs', text(29), '#ffffff', 290)
+    def juice(p, w, h): mango(p, 330, 170, 44); mango(p, 398, 186, 38); glass(p, 456, 150, 1.25); p.say(26, 76, 'JUISI YA', big(44), '#ffffff', 280); p.say(26, 128, 'EMBE', big(66), '#fff1a6', 290); p.say(28, 214, 'Baridi. Tamu. Ya nyumbani.', text(30), '#ffffff', 270)
+    def coffee(p, w, h): cup(p, 404, 146, 1.5); p.say(26, 78, 'KAHAWA', big(58), '#ffe3b0', 290); p.say(28, 136, 'ya asubuhi', text(48), '#ffffff', 280); p.say(28, 212, 'Kikombe kimoja, siku nzima', text(28), '#e9cfa6', 290)
+    def simu(p, w, h): phone(p, 424, 128, 1.75, '#f2b92e'); p.say(26, 78, 'SIMU POA', big(52), '#ffffff', 310); p.say(28, 142, 'Ongea sana. Lipa kidogo.', text(38), '#c9f2d8', 310); p.box(28, 188, 236, 228, '#f2b92e', 8); p.say(132, 208, 'INTANETI KILA MAHALI', text(24), '#0d3b2a', 196, 'mm')
+    def safe(p, w, h): p.box(0, 0, 512, 22, '#1b1b1d'); [p.poly('#f4c430', x, 0, x + 26, 0, x + 6, 22, x - 20, 22) for x in range(0, 540, 52)]; p.dot(424, 146, 74, '#ffffff'); p.dot(424, 146, 64, '#d42a22'); p.dot(424, 146, 50, '#ffffff'); p.say(424, 150, '50', big(50), '#17181b', 99, 'mm'); p.say(26, 82, 'ENDESHA', big(50), '#17181b', 310); p.say(26, 136, 'KWA USALAMA', big(38), '#17181b', 310); p.say(28, 206, 'Nyumbani wanakusubiri', text(34), '#17181b', 310)
+    wide = [('#f08a3c', '#f9c56a', karibu), ('#c8332b', '#7d1c2a', game), ('#f6a821', '#e2571f', juice), ('#5a2f1a', '#341a10', coffee), ('#0f6b48', '#0a4231', simu), ('#ffd84d', '#f7b52a', safe)]
+    for i, (a, b, f) in enumerate(wide): im.paste(card(512, 256, a, b, f), (i % 2 * 512 * S, i // 2 * 256 * S))
+    def t1(p, w, h): bajaji(p, 85, 190, 1.05); p.say(85, 40, 'DO YOU', big(28), '#ffffff', 150, 'mm'); p.say(85, 74, 'KNOW', big(34), '#ffd23c', 150, 'mm'); p.say(85, 112, 'DAR?', big(42), '#ffd23c', 150, 'mm')
+    def t2(p, w, h): glass(p, 104, 180, .95); mango(p, 54, 206, 27); p.say(85, 40, 'JUISI YA', text(34), '#ffffff', 150, 'mm'); p.say(85, 80, 'EMBE', big(44), '#fff1a6', 150, 'mm')
+    def t3(p, w, h): waves(p, w, h, 196, ['#1d8a94', '#16747f', '#0f5c68']); dhow(p, 86, 200, 1.05); p.say(85, 44, 'KARIBU', big(34), '#ffffff', 152, 'mm'); p.say(85, 82, 'DAR', big(48), '#fff3c9', 150, 'mm')
+    def t4(p, w, h): phone(p, 85, 168, 1.12, '#f2b92e'); p.say(85, 36, 'SIMU', big(36), '#ffffff', 150, 'mm'); p.say(85, 74, 'POA', big(40), '#f2b92e', 150, 'mm')
+    def t5(p, w, h): cup(p, 80, 188, .95); p.say(85, 40, 'KAHAWA', big(32), '#ffe3b0', 150, 'mm'); p.say(85, 78, 'ya asubuhi', text(32), '#ffffff', 150, 'mm')
+    def t6(p, w, h): p.box(38, 128, 132, 224, '#ffffff', 10); p.box(38, 128, 132, 152, '#0a2f63', 8); p.say(85, 188, 'TSh', big(36), '#1a59a8', 84, 'mm'); p.say(85, 38, 'BENKI', big(34), '#ffffff', 150, 'mm'); p.say(85, 78, 'MKONONI', big(28), '#bfe0ff', 152, 'mm')
+    tall = [('#c8332b', '#7d1c2a', t1), ('#f6a821', '#e2571f', t2), ('#f08a3c', '#f9c56a', t3), ('#0f6b48', '#0a4231', t4), ('#5a2f1a', '#341a10', t5), ('#1a59a8', '#0f3a78', t6)]
+    for i, (a, b, f) in enumerate(tall): x0, x1 = round(i * N / 6), round((i + 1) * N / 6); im.paste(card(171, 256, a, b, f).resize(((x1 - x0) * S, 256 * S), Image.LANCZOS), (x0 * S, 768 * S))
+    im.resize((N, N), Image.LANCZOS).save(f'{OUT}/ads.jpg', quality=90); Image.new('RGB', (64, 64), (128, 128, 190)).save(f'{OUT}/ads_m.png')
 if __name__ == '__main__':
+    if SRC == 'ads': ads(); sys.exit()   # only the billboards
     road(); soil(); grass(); slabs(); tiles(); bark(); leaves(); iron, wall = scan('iron'), scan('plaster')
     if SRC: sky()
     simple('concrete', wall, '#d3c6ae'); simple('iron', iron, '#c9cbc9'); simple('warehouse', iron, '#bccad0'); k = np.clip(noise(12, 71, stretch=3) * .4 + .35, 0, 1)[..., None]; simple('rust', (tint(iron[0], hexa('#a8582f')) * k + tint(iron[0], hexa('#c08a5c')) * (1 - k), iron[1], iron[2]))
     flats('flats_cream', '#f0dcae', wall, balcony=True); flats('flats_teal', '#6fb3ab', wall, fins=True, band='#efe6d0'); flats('flats_clay', '#d98a5e', wall, balcony=True, bars=.8); flats('flats_white', '#ece6d8', wall, bars=.2)
-    glass(); shops(); arches(); container(); print(sorted(f for f in os.listdir(OUT) if not f.endswith('.meta')))
+    glass(); shops(); arches(); container(); ads(); print(sorted(f for f in os.listdir(OUT) if not f.endswith('.meta')))

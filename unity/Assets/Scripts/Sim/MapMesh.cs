@@ -167,15 +167,17 @@ namespace Darace.Sim
         /// <summary>Painted lines: dashes between lanes going the same way, a line down the middle of two-way roads, and edges on the wide ones.</summary>
         public static MeshLists Markings(World w)
         {
-            const uint white = 0xF4F0E4E0, soft = 0xF4F0E4C0, yellow = 0xE8B83AE0, joint = 0x4A4A4C90; var m = new MeshLists(new Footing(w));
+            const uint white = 0xF4F0E4E0, soft = 0xF4F0E4C0, yellow = 0xE8B83AE0, joint = 0x3E4044D0; var m = new MeshLists(new Footing(w));
             for (int i = 0; i < w.Strips.Length; i++)
             {
                 var s = w.Strips[i]; if (s.Class == "residential" || s.Class == "unclassified" || s.Class.EndsWith("_link")) continue; int self = i;
                 void Line(double across, double step, double half, double thick, uint col)
                 { for (double d = step / 2; d < s.Line.Length - half; d += step) { s.Line.Sample(d, out var x, out var y, out var tx, out var ty); x -= ty * across; y += tx * across; double z = s.LiftAt(d); if (!Crossed(w, self, x, y, z)) m.Rect(x, y, tx, ty, half, thick, z, col, s.LiftAt(d + half) - s.LiftAt(d - half)); } }
-                if (s.Class == "busway")
+                if (Slabs(s))
                 {   // yellow edges, and the joints between the concrete slabs: one across every 5 metres
-                    for (int e = -1; e <= 1; e += 2) Line(e * (s.Half - 0.15), 4, 2.02, 0.07, yellow); Line(0, 5, 0.035, s.Half - 0.25, joint); continue;
+                    for (int e = -1; e <= 1; e += 2) Line(e * (s.Half - 0.15), 4, 2.02, 0.07, yellow); Line(0, 5, 0.06, s.Half - 0.25, joint);
+                    for (double d = 2.5; d + 5 < s.Line.Length; d += 5) { int k = (int)(d / 5) * 7 + i * 3; if (k % 5 > 2) continue; s.Line.Sample(d + 2.5, out var x, out var y, out var tx, out var ty); double z = s.LiftAt(d + 2.5); if (!Crossed(w, self, x, y, z)) m.Rect(x, y, tx, ty, 2.44, s.Half - 0.25, z, k % 5 == 0 ? 0x70747A30u : k % 5 == 1 ? 0xFFFFFF2Cu : 0x8E929818u, s.LiftAt(d + 5) - s.LiftAt(d)); } // no two slabs are quite the same grey
+                    continue;
                 }
                 for (int k = 1; k < s.Each; k++) { double at = (s.LaneAt(k - 1) + s.LaneAt(k)) / 2; Line(at, 7, 1.6, 0.09, white); if (!s.OneWay) Line(-at, 7, 1.6, 0.09, white); }
                 if (!s.OneWay) { if (s.Each > 1) { Line(-0.14, 4, 2.02, 0.07, white); Line(0.14, 4, 2.02, 0.07, white); } else Line(0, 6, 1.5, 0.09, white); }
@@ -284,8 +286,10 @@ namespace Darace.Sim
         public static bool HasVerge(Strip s) => s.Half > 4 && s.Class != "busway" && s.Class != "service";
         // colours shared by the game and the map picture
         /// <summary>The mwendokasi lanes are light grey concrete, not tarmac. The tint takes the sand colour out of the picture.</summary>
-        public static uint Concrete(Strip s) => s.Class == "busway" ? 0xC0CCDEFFu : 0u;
+        public static uint Concrete(Strip s) => Slabs(s) ? 0xC0CCDEFFu : 0u;
+        /// <summary>Roads of concrete: the bus lanes, also where the cars to town use one because their own lanes are dug up.</summary>
+        static bool Slabs(Strip s) => s.Class == "busway" || s.Class == "trunk" && s.OneWay && s.Lanes == 1 && s.Name == "Morogoro Road";
         public static uint Kerb(Strip s) => s.Class == "busway" ? 0xB9B2A6FFu : s.Class == "service" ? 0xC9A878FFu : 0xCDBFA8FFu;
-        public static uint Tarmac(Strip s) => s.Class == "busway" ? 0u : s.Class == "service" ? 0xFFE6C0FFu : s.Class == "residential" || s.Class == "unclassified" ? 0xFFF8F0FFu : 0xF6F0F4FFu;
+        public static uint Tarmac(Strip s) => Slabs(s) ? 0u : s.Class == "service" ? 0xFFE6C0FFu : s.Class == "residential" || s.Class == "unclassified" ? 0xFFF8F0FFu : 0xF6F0F4FFu;
     }
 }

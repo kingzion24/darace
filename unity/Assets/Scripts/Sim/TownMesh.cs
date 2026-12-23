@@ -223,34 +223,71 @@ namespace Darace.Sim
                 if (!MapMesh.HasVerge(r) || d % 4 > 2) continue; int tuft = (int)d * 3 + index * 7 + side; if (Rnd(tuft) < 0.3) continue; double gx = kx - ty * side * 0.4, gy = ky + tx * side * 0.4; at(gx, gy, s => Models.Tuft(s, gx, gy, 0.55 + 0.35 * Rnd(tuft + 5), tuft));
             }
             // power poles with wires, and lamps on the big roads
-            int sd = Side(index); foreach (var q in Poles(w, index))
+            foreach (var q in Poles(w, index))
             {
-                double px = q.X, py = q.Y, hx = q.Tx, hy = q.Ty; int seed = (int)q.On + index; var from = q.From; at(px, py, s =>
+                double px = q.X, py = q.Y, hx = q.Tx, hy = q.Ty; int seed = (int)q.On + index, sd = q.Side; var from = q.From; at(px, py, s =>
                 {
-                    var m = On(s, big ? "concrete" : "bark", px, py, hx, hy, 0.5); m.Rod(0, 0, 0, 0, 0, 8.6, 0.17, 0.11, big ? 0xD8D4CAFFu : 0xFFFFFFFFu, 8); m.Box(-0.06, 0.06, 1.0, 7.9, 8.05, 0xA08A70FF);
-                    var p = On(s, "paint", px, py, hx, hy); if (big) { p.Bar(0, 0, 7.2, 0, -sd * 2.2, 8.0, 0.05, 0x8C9296C0u); p.Box(-0.14, 0.14, 0.42, 7.93, 8.05, 0xC9CDD0B0, x: -sd * 2.5); } else if (seed % 5 == 0) p.Rod(0.35, 0, 6.2, 0.35, 0, 7.3, 0.3, 0.3, 0x7F888CC0, 10, true);
-                    if (big)
-                    {   // the lamp and the light under it, after dark
-                        double lx = px + hy * sd * 2.5, ly = py - hx * sd * 2.5; foreach (double wide in new[] { 1, 0.7 }) s.On("pool").Rect(px + hy * sd * 4.5, py - hx * sd * 4.5, hx, hy, 15 * wide, 9.5 * wide, 0.05, 0xB88A50FF); var g = s.On("glow"); g.Rect(lx, ly, hx, hy, 0.7, 0.7, 7.9, 0xFFC880FF);
-                        for (int e = 0; e < 2; e++) { double ax = (e == 0 ? hx : -hy) * 0.9, ay = (e == 0 ? hy : hx) * 0.9; int v = g.Vert(lx - ax, ly - ay, 7.05, 0, 0, 0xE09040FF); g.Vert(lx + ax, ly + ay, 7.05, 1, 0, 0xE09040FF); g.Vert(lx + ax, ly + ay, 8.85, 1, 1, 0xE09040FF); g.Vert(lx - ax, ly - ay, 8.85, 0, 1, 0xE09040FF); g.Quad(v, v + 1, v + 2, v + 3); }
+                    var p = On(s, "paint", px, py, hx, hy); if (q.Kind == 0)
+                    {   // a wooden pole with wires, some with a transformer
+                        On(s, "bark", px, py, hx, hy, 0.5).Rod(0, 0, 0, 0, 0, 8.6, 0.17, 0.11, 0xFFFFFFFF, 8); if (seed % 5 == 0) p.Rod(0.35, 0, 6.2, 0.35, 0, 7.3, 0.3, 0.3, 0x7F888CC0, 10, true);
                     }
-                    if (from == null) return; double ex = from[0] - px, ey = from[1] - py; for (int k = -1; k <= 1; k++) { double sx = -hy * k * 0.9, sy = hx * k * 0.9; Wire(s, px + sx, py + sy, 8.1, px + ex + sx, py + ey + sy, 8.1, 0.7); } Wire(s, px, py, 6.7, px + ex, py + ey, 6.7, 1.0);
+                    else
+                    {   // a steel lamp post: one arm at the kerb, two in the middle of the road
+                        const uint steel = 0xB9BEC2C0; p.Rod(0, 0, 0, 0, 0, 0.5, 0.2, 0.17, 0x7D8386C0, 8); p.Rod(0, 0, 0.4, 0, 0, 8.6, 0.12, 0.07, steel, 8); for (int e = -1; e <= 1; e += 2) { if (q.Kind == 1 && e != -sd) continue; p.Bar(0, 0, 7.6, 0, e * 2.2, 8.35, 0.05, steel); p.Box(-0.14, 0.14, 0.42, 8.28, 8.4, 0xC9CDD0B0, x: e * 2.5); Light(s, px - hy * e * 2.5, py + hx * e * 2.5, px - hy * e * 4.5, py + hx * e * 4.5, hx, hy); }
+                        if (q.Ad >= 0) { p.Box(-0.07, 0.07, 0.62, 2.95, 4.75, 0x2A2C30C0); foreach (int e in new[] { -1, 1 }) Advert(s, px + hx * 0.085 * e, py + hy * 0.085 * e, hx * e, hy * e, 0.56, 3.01, 4.69, q.Ad / 6.0, (q.Ad + 1) / 6.0, 0, 0.25); }
+                    }
+                    if (from == null) return; p.Box(-0.06, 0.06, 1.0, 7.9, 8.05, 0xA08A70FF); double ex = from[0] - px, ey = from[1] - py; for (int k = -1; k <= 1; k++) { double sx = -hy * k * 0.9, sy = hx * k * 0.9; Wire(s, px + sx, py + sy, 8.1, px + ex + sx, py + ey + sy, 8.1, 0.7); } Wire(s, px, py, 6.7, px + ex, py + ey, 6.7, 1.0);
                 });
             }
         }
+        /// <summary>A lamp that burns after dark, and the light under it.</summary>
+        static void Light(SurfaceSet s, double x, double y, double gx, double gy, double hx, double hy)
+        {
+            foreach (double wide in new[] { 1, 0.7 }) s.On("pool").Rect(gx, gy, hx, hy, 15 * wide, 9.5 * wide, 0.05, 0xB88A50FF); var g = s.On("glow"); g.Rect(x, y, hx, hy, 0.7, 0.7, 8.25, 0xFFC880FF);
+            for (int e = 0; e < 2; e++) { double ax = (e == 0 ? hx : -hy) * 0.9, ay = (e == 0 ? hy : hx) * 0.9; int v = g.Vert(x - ax, y - ay, 7.4, 0, 0, 0xE09040FF); g.Vert(x + ax, y + ay, 7.4, 1, 0, 0xE09040FF); g.Vert(x + ax, y + ay, 9.2, 1, 1, 0xE09040FF); g.Vert(x - ax, y - ay, 9.2, 0, 1, 0xE09040FF); g.Quad(v, v + 1, v + 2, v + 3); }
+        }
+        /// <summary>A picture from ads.jpg on an upright board that looks along (tx, ty). u and v say which part of the picture.</summary>
+        public static void Advert(SurfaceSet s, double x, double y, double tx, double ty, double half, double z0, double z1, double u0, double u1, double v0, double v1)
+        {
+            const double edge = 0.003; var m = s.On("ads"); double rx = ty * half, ry = -tx * half; u0 += edge; u1 -= edge; v0 += edge; v1 -= edge; int a = m.Vert(x - rx, y - ry, z0, u0, v0, 0xFFFFFFFF); m.Vert(x + rx, y + ry, z0, u1, v0, 0xFFFFFFFF); m.Vert(x + rx, y + ry, z1, u1, v1, 0xFFFFFFFF); m.Vert(x - rx, y - ry, z1, u0, v1, 0xFFFFFFFF); m.Quad(a, a + 1, a + 2, a + 3);
+        }
+        /// <summary>A billboard on one thick leg, with a picture on both sides and lamps below, or a tall sign with a place's name.</summary>
+        public static void Board(SurfaceSet s, SpotData q)
+        {
+            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0, w = q.w / 10.0, h = q.d / 10.0, z = q.z / 10.0; var p = On(s, "paint", x, y, tx, ty); const uint steel = 0x8A9095C0, dark = 0x3A3D42C0;
+            if (q.n == "billboard")
+            {
+                On(s, "concrete", x, y, tx, ty, 0.5).Box(-0.8, 0.8, 0.8, 0, 0.35, 0xC9C5BCFF); p.Rod(0, 0, 0.3, 0, 0, z + 0.2, 0.36, 0.32, steel, 12); p.Box(-0.3, 0.3, w * 0.96, z - 0.12, z + 0.12, dark); p.Box(-0.26, 0.26, w + 0.1, z + 0.1, z + 2 * h + 0.2, dark); int row = q.c / 2, col = q.c % 2;
+                foreach (int e in new[] { -1, 1 }) { int c = e > 0 ? q.c % 6 : (q.c + 2) % 6; Advert(s, x + tx * 0.28 * e, y + ty * 0.28 * e, tx * e, ty * e, w, z + 0.15, z + 0.15 + 2 * h, c % 2 / 2.0, (c % 2 + 1) / 2.0, 0.75 - c / 2 * 0.25, 1 - c / 2 * 0.25); for (int k = -1; k <= 1; k++) { p.Bar(e * 0.25, k * w * 0.6, z - 0.05, e * 1.3, k * w * 0.6, z - 0.3, 0.04, steel); p.Slab(e * 1.35, k * w * 0.6, 0.12, 0.3, z - 0.38, z - 0.24, dark); } }
+                return;
+            }
+            // the name itself is written by the view; its board is in Models.Details
+            uint own = (uint)q.c << 8 | 0xE0; foreach (int e in new[] { -1, 1 }) p.Slab(0, e * w * 0.55, 0.12, 0.12, 0, z, steel); p.Box(-0.16, 0.16, w, z, z + 2 * h, own); p.Box(-0.18, 0.18, w + 0.05, z + 2 * h, z + 2 * h + 0.14, 0xF4F2EAE0); p.Box(-0.18, 0.18, w + 0.05, z - 0.14, z, 0xF4F2EAE0);
+        }
         static int Side(int index) => index % 2 == 0 ? 1 : -1;
-        public class Pole { public double X, Y, Tx, Ty, On; public double[] From; }
+        /// <summary>A pole beside or between roads. Kind: 0 wood with wires, 1 a lamp post at the kerb, 2 a lamp post in the middle, between the two directions. Side: 1 on the right of its road. Ad: which tall picture hangs on it, -1 for none.</summary>
+        public class Pole { public double X, Y, Tx, Ty, On; public double[] From; public int Kind, Side, Ad = -1; }
         public static IEnumerable<Pole> Poles(World w) { for (int i = 0; i < w.Strips.Length; i++) foreach (var q in Poles(w, i)) yield return q; }
         /// <summary>Where the poles of one road stand. From is the pole before it, when a wire hangs between them.</summary>
         static IEnumerable<Pole> Poles(World w, int index)
         {
-            var r = w.Strips[index]; if (r.Class == "busway" || r.Class == "service" || r.Line.Length < 40) yield break; int sd = Side(index); double[] last = null;
-            for (double d = 12; d < r.Line.Length - 8; d += 34)
+            var r = w.Strips[index]; if (r.Class == "busway" || r.Class == "service" || r.Line.Length < 40) yield break; bool big = r.Half > 4, split = big && r.OneWay && !r.Class.EndsWith("_link"); int sd = split ? -1 : Side(index); double[] last = null; int n = 0;
+            for (double d = 12; d < r.Line.Length - 8; d += 34, n++)
             {
-                r.Line.Sample(d, out double x, out double y, out double tx, out double ty); double px = x - ty * sd * (r.Half + 2.1), py = y + tx * sd * (r.Half + 2.1); if (r.LiftAt(d) > 0.05 || !OffRoad(w, index, d, px, py, 2.0) || w.InWater(px, py) || Built(w, px, py)) { last = null; continue; }
-                var from = last; last = new[] { px, py }; yield return new Pole { X = px, Y = py, Tx = tx, Ty = ty, On = d, From = from };
+                r.Line.Sample(d, out double x, out double y, out double tx, out double ty); bool ground = r.LiftAt(d) <= 0.05, middle = false; int ad = n % 3 == 1 ? -1 : (index * 5 + (int)(d / 420)) % 6; // the same advert on a whole stretch of poles, as it is done in town
+                if (split && ground)
+                {   // the strip between the two directions, where there are no bus lanes in it
+                    double ex = x - ty * r.Half, ey = y + tx * r.Half, gap = w.RoadGapExcept(ex, ey, index, out int other); if (other >= 0 && gap > 1 && gap < 7 && w.Strips[other].OneWay && w.Strips[other].Class != "busway" && !w.Strips[other].Class.EndsWith("_link"))
+                    {
+                        double mx = ex - ty * gap / 2, my = ey + tx * gap / 2; w.Along(other, mx, my, out double ox, out double oy); middle = ox * tx + oy * ty < -0.9; if (middle && index < other && w.RoadGap(mx, my, out _) > 0.42 && !w.InWater(mx, my) && !Built(w, mx, my)) yield return new Pole { X = mx, Y = my, Tx = tx, Ty = ty, On = d, Kind = 2, Side = 1, Ad = ad };
+                    }
+                }
+                double px = x - ty * sd * (r.Half + 2.1), py = y + tx * sd * (r.Half + 2.1); if (!ground || !OffRoad(w, index, d, px, py, 2.0) || w.InWater(px, py) || Built(w, px, py) || Boarded(w, px, py)) { last = null; continue; }
+                var from = last; last = new[] { px, py }; yield return new Pole { X = px, Y = py, Tx = tx, Ty = ty, On = d, From = from, Kind = big && !middle ? 1 : 0, Side = sd, Ad = big && !middle ? ad : -1 };
             }
         }
+        /// <summary>True under a billboard: no pole there, and no wires in front of the picture.</summary>
+        static bool Boarded(World w, double x, double y) { foreach (var q in w.Boards) { double dx = x - q.x / 10.0, dy = y - q.y / 10.0, r = q.n == "billboard" ? 10 : 4; if (dx * dx + dy * dy < r * r) return true; } return false; }
         /// <summary>True when a spot beside a road is not on another road, nor on another stretch of the same road coming back.</summary>
         static bool OffRoad(World w, int index, double along, double x, double y, double room)
         {

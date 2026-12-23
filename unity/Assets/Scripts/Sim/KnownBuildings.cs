@@ -13,6 +13,7 @@ namespace Darace.Sim
         {
             ModelMaker On(string surface, double uv = 0.35) => on(surface, uv);
             if (n.StartsWith("fuel_")) { Fuel(On, n.Substring(5), w, d); return; }
+            if (n.StartsWith("campus_")) { Campus(On, n.Substring(7), w, d); return; }
             if (n.StartsWith("food_")) { Grill(On, n.Substring(5), w, d); return; }
             if (n.StartsWith("works_")) { Site(On, n.Substring(6), w, d); return; }
             switch (n)
@@ -179,6 +180,20 @@ namespace Darace.Sim
             p.Box(f + 1.5, f + 1.56, d - 1, 3.95, 4.9, 0xB4B0A8E0); foreach (int e in new[] { -1, 1 }) Facet(r, new[] { -d + 1, w - 2.5, 4.6 }, new[] { d - 1, w - 2.5, 4.6 }, new[] { d - 1, w - 2.5 + e * 2.4, 5.4 }, new[] { -d + 1, w - 2.5 + e * 2.4, 5.4 }, 0x9DB6C8FF); for (double x = -d + 3; x < d - 2; x += 5.5) p.Rod(x, w - 2.5, 0.18, x, w - 2.5, 4.7, 0.14, 0.14, White, 8); p.Box(w - 0.3, w + 0.2, 9, 6.4, 8.2, 0x1D5FA8E0); foreach (int e in new[] { -1, 1 }) p.Rod(e * 8.4, w - 0.05, 0, e * 8.4, w - 0.05, 6.4, 0.18, 0.18, White, 8);
         }
         /// <summary>A fast food restaurant beside the road, in the colours of the chain. The name hangs over the front (see KNOWN in build-map.mjs).</summary>
+        /// <summary>The gate of a university or college: two pillars with the name between them on a beam, a guard's hut, walls with railings, flags and flowers.</summary>
+        static void Campus(Func<string, double, ModelMaker> on, string kind, double w, double d)
+        {
+            uint own = 0x16305AE0, line = 0xE8B92CE0; switch (kind) { case "udsm": case "coict": case "duce": own = 0x1B3F8BE0; break; case "dit": own = 0x7A1F1CE0; break; case "cbe": own = 0x14532DE0; break; case "veta": own = 0x0F4C81E0; break; case "police": own = 0x14213DE0; line = 0xF4F2EAE0; break; case "muhas": own = 0x0B6E4FE0; line = 0xF4F2EAE0; break; }
+            var p = on("paint", 0); var m = on("concrete", 0.3); double post = d * 0.62; m.Box(-w, w, post, 0, 0.06, 0xC9C5BCFF);
+            foreach (int e in new[] { -1, 1 })
+            {
+                double x = e * post; m.Slab(0, x, 0.55, 0.55, 0, 6.3, White); p.Slab(0, x, 0.6, 0.6, 0, 0.5, own); p.Slab(0, x, 0.6, 0.6, 3.5, 3.75, line); m.Slab(0, x, 0.68, 0.68, 6.3, 6.5, Stone); double from = post + 0.55, to = d, mid = e * (from + to) / 2, half = (to - from) / 2; m.Slab(0, mid, 0.14, half, 0, 1.0, 0xE9DFC8FF); p.Slab(0, mid, 0.17, half, 1.0, 1.1, own); for (double a = from + 0.15; a < to; a += 0.32) p.Slab(0, e * a, 0.025, 0.025, 1.1, 2.1, Dark); p.Slab(0, mid, 0.03, half, 2.0, 2.08, Dark);
+                p.Rod(e * (d - 0.4), w - 0.4, 0, e * (d - 0.4), w - 0.4, 7.6, 0.05, 0.035, 0xD8DCE0B0, 6); p.Slab(w - 0.4 - 0.62, e * (d - 0.4), 0.6, 0.015, 6.6, 7.5, e > 0 ? 0x1EB53AE0 : own); if (e > 0) p.Slab(w - 0.4 - 0.62, e * (d - 0.4), 0.6, 0.02, 6.95, 7.15, 0x1B1B1EE0);
+            }
+            m.Box(-0.38, 0.38, post, 4.05, 6.0, White); p.Box(-0.42, 0.42, post - 0.2, 4.12, 5.94, own); p.Box(-0.46, 0.46, post + 0.1, 6.0, 6.14, line); p.Box(-0.5, 0.5, post - 0.4, 3.95, 4.05, line);
+            // the hut in the middle, with a barrier on each side
+            m.Box(-1.1, 0.5, 0.75, 0, 2.5, 0xEFE6D2FF); p.Box(0.5, 0.53, 0.5, 1.0, 2.1, Pane); foreach (int e in new[] { -1, 1 }) { p.Box(-0.7, 0.2, 0.02, 1.0, 2.1, Pane, x: e * 0.77); for (int i = 0; i < 6; i++) p.Slab(0.75, e * (0.95 + (i + 0.5) * (post - 1.5) / 6), 0.05, (post - 1.5) / 12, 0.95, 1.08, i % 2 == 0 ? 0xC8261CE0u : White); } p.Box(-1.3, 0.75, 0.95, 2.5, 2.64, own);
+        }
         static void Grill(Func<string, double, ModelMaker> on, string kind, double w, double d)
         {
             uint band = 0xC8102EE0, line = 0xF4F2EAE0; switch (kind) { case "subway": band = 0x00793AE0; line = 0xF2C230E0; break; case "marrybrown": line = 0xF2C230E0; break; case "pizzahut": band = 0xB5121BE0; line = 0x23262BE0; break; case "steers": band = 0x8C1D18E0; line = 0xE8A81EE0; break; case "samakisamaki": case "azamicecream": band = 0x15508CE0; break; case "realburger": band = 0xB8461BE0; line = 0xF2C230E0; break; }
