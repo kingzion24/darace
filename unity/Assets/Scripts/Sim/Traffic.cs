@@ -9,7 +9,7 @@ namespace Darace.Sim
         public int Id, Kind, Dir, Strip, Row; public double Speed, Now = 10, Lane, Side, SideV, Push, Stun, Far, Spin; public bool Passed; public uint Luck;
         /// <summary>Where it is this tick, and how high the road there runs above the ground. S is how far along the street its front wheels are.</summary>
         public double S, X, Y, Hx, Hy, Level;
-        public int ActiveTick = -9, Next; public double Waited, Follow = -1; public bool Behind;
+        public int ActiveTick = -9, Next; public double Waited, Follow = -1;
         /// <summary>The middle between the back wheels, and how far a crash has put the car off its way. That shrinks as it drives on.</summary>
         public double BackX, BackY, OffX, OffY; public bool Loose;
         /// <summary>The next street it will take, and where it leaves this one. Edge: the street stops here at the edge of the map, or it stands in the queue there.</summary>
@@ -17,7 +17,8 @@ namespace Darace.Sim
         /// <summary>The curve from this street into the next: four points, where it starts and ends, how long it is, how far along it the car is (0 to 1), and how fast it can be taken.</summary>
         public double X0, Y0, X1, Y1, X2, Y2, X3, Y3, Start, End, Long, U, TurnSpeed, Swing, TurnLane, LiftA, LiftB;
         /// <summary>Letting the player through, and standing at a red light or behind someone who does. Lean and Dip are only for the picture: out of the corner, and down at the front when braking.</summary>
-        public bool Yields, Queues; public double Lean, Dip;
+        public bool Yields; public double Lean, Dip; /// <summary>When the red light that holds it, or the queue it stands in, was last seen red. Handed back from car to car. Two cars that only wait for each other cannot keep it fresh, so after a while they stop being a queue.</summary>
+        public int Red = -999; public const int Fresh = 3 * Race.Hz;
     }
 
     /// <summary>How the town's traffic drives.</summary>
@@ -192,9 +193,9 @@ namespace Darace.Sim
                 int shows = World.Shows(q, Tick); if (shows == 0 || shows == 1 && c.Now * c.Now > 9 * Math.Max(0, to)) continue; // too close to stop for amber
                 go = Math.Min(go, Math.Sqrt(6.4 * Math.Max(0, to))); red = true; if (to < 2) queue = true; break;
             }
-            if ((Tick + c.Id) % 3 == 0 || c.Follow < 0) Watch(c, kind); if (c.Follow < go) { go = c.Follow; wait |= go < 0.5; } queue |= c.Behind;
+            if ((Tick + c.Id) % 3 == 0 || c.Follow < 0) Watch(c, kind); if (c.Follow < go) { go = c.Follow; wait |= go < 0.5; } 
             if (!Apart(c.Level, Level)) Mind(c, kind, red, ref go, ref home, ref brake, ref gain, ref wait);
-            c.Queues = queue; c.Waited = queue ? 0 : c.Waited >= 5 ? (c.Waited > 7 ? 0 : c.Waited + Dt) : wait && c.Now < 0.5 && !c.Yields ? c.Waited + Dt : Math.Max(0, c.Waited - Dt); // nobody waits for ever: after five seconds they squeeze through
+            if (queue) c.Red = Tick; else queue = Tick - c.Red < TrafficCar.Fresh; c.Waited = queue ? 0 : c.Waited >= 5 ? (c.Waited > 7 ? 0 : c.Waited + Dt) : wait && c.Now < 0.5 && !c.Yields ? c.Waited + Dt : Math.Max(0, c.Waited - Dt); // nobody waits for ever: after five seconds they squeeze through
             double was = c.Now; if (c.Stun > 0) c.Now = 0; else { c.Now += Math.Max(-brake * Dt, Math.Min(gain * Dt, go - c.Now)); double shift = Math.Min(3, 0.4 + c.Now * 0.16) * Dt; c.Side += Math.Max(-shift, Math.Min(shift, home - c.Side)); c.Side += c.SideV * Dt; }
             c.Dip += ((c.Now - was) / Dt - c.Dip) * 0.08; double step = (c.Now + (c.Stun > 0 ? 0 : c.Push)) * Dt; if (c.Curving) { Curve(c, c.U, out _, out _, out _, out _, out var pace); c.U = Math.Max(0, c.U + step / Math.Max(pace, 0.6 * c.Long)); } else c.S += c.Dir * step;
             c.Push *= 1 - 2.5 * Dt; c.SideV *= 1 - 4 * Dt; c.Stun = Math.Max(0, c.Stun - Dt);
@@ -203,7 +204,7 @@ namespace Darace.Sim
         /// <summary>How fast a car may go because of the others and of bends in the street. A driver looks twenty times a second, which is often enough and saves the server work.</summary>
         void Watch(TrafficCar c, TrafficKind kind)
         {
-            c.Follow = 99; c.Behind = false;
+            c.Follow = 99;
             if (!c.Curving)
             {   // a bend in the street itself
                 World.Net.Lane(c.Strip, c.Dir, c.S + c.Dir * 7, 0, out _, out _, out var bx, out var by); double off = 2 - 2 * (bx * c.Hx + by * c.Hy); if (off > 0.03) c.Follow = Math.Min(c.Follow, Math.Max(3, Math.Sqrt(24 / Math.Sqrt(off))));
@@ -212,7 +213,7 @@ namespace Darace.Sim
             {   // keep a gap to whoever is in front, also where streets come together
                 double ex = o.X - c.X, ey = o.Y - c.Y; if (ex > 24 || ex < -24 || ey > 24 || ey < -24 || o == c || Apart(o.Level, c.Level)) continue; if (joins && Merges(c, o, join, out double lead, out bool goes))
                 {   // two cars into one lane: the nearer one goes first, and who drives on the street already goes before who turns into it
-                    double most1 = lead >= 0 ? Math.Max(0, (lead - kind.HalfL - TrafficKind.All[o.Kind].HalfL - 1.8) * 1.4 + o.Now) : goes ? Math.Sqrt(6 * Math.Max(0, join - c.Long - 0.5)) : 99; if (most1 < c.Follow) { c.Follow = most1; if (o.Queues && o.Now < 1) c.Behind = true; }
+                    double most1 = lead >= 0 ? Math.Max(0, (lead - kind.HalfL - TrafficKind.All[o.Kind].HalfL - 1.8) * 1.4 + o.Now) : goes ? Math.Sqrt(6 * Math.Max(0, join - c.Long - 0.5)) : 99; if (most1 < c.Follow) { c.Follow = most1; if (o.Now < 1 && o.Strip == c.To.Strip && !o.Curving) c.Red = Math.Max(c.Red, o.Red); } // not from one who waits in the other road: each would keep the other waiting
                 }
                 double f = ex * c.Hx + ey * c.Hy; if (f < -0.5 || f < 0.5 && c.Id < o.Id) continue;
                 double side = Math.Abs(-ex * c.Hy + ey * c.Hx), same = o.Hx * c.Hx + o.Hy * c.Hy, across = Math.Abs(o.Hx * c.Hy - o.Hy * c.Hx); var k = TrafficKind.All[o.Kind]; double wide = kind.HalfW + k.HalfW * Math.Abs(same) + k.HalfL * across, gap = f - kind.HalfL - k.HalfL * Math.Abs(same) - k.HalfW * across;
@@ -221,7 +222,7 @@ namespace Darace.Sim
                     if (same < -0.7 || gap > 5 || side > wide + 0.6) continue; double back = -(ex * o.Hx + ey * o.Hy); if (back > 0.5 && Math.Abs(ex * o.Hy - ey * o.Hx) < k.HalfW + kind.HalfW * Math.Abs(same) + kind.HalfL * across + 0.6 && c.Id < o.Id) continue;
                 }
                 else if (side > wide - 0.15) continue;
-                double most = Math.Max(0, (gap - 1.8) * 1.4 + Math.Max(0, same) * o.Now); if (most < c.Follow) { c.Follow = most; if (o.Queues && same > 0.3 && o.Now < 1) c.Behind = true; if (o.Edge && o.Strip == c.Strip && o.Now < 1) c.Edge = true; }
+                double most = Math.Max(0, (gap - 1.8) * 1.4 + Math.Max(0, same) * o.Now); if (most < c.Follow) { c.Follow = most; if (same > 0.3 && o.Now < 1) c.Red = Math.Max(c.Red, o.Red); if (o.Edge && o.Strip == c.Strip && o.Now < 1) c.Edge = true; }
             }
         }
 

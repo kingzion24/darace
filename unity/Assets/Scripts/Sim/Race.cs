@@ -489,7 +489,7 @@ namespace Darace.Sim
             l.Sample(t.S, out var wayX, out var wayY, out _, out _); double off = Math.Max(Math.Abs(wayX - r.X), Math.Abs(wayY - r.Y)); if (off > 14 || r.StripUnder < 0) strayed = true; else if (off < 8) strayed = false; // no road here on this floor: it is below the bridge it should be on
             if (strayed)
             {   // ended up in another street: follow the arrows back, like a player
-                if (home == null) home = new Guide(r.World, Array.IndexOf(r.World.Routes, r.Route), way); if (r.Tick % 15 == 0 || hx1 == 0) { home.Update(r.X, r.Y, r.Hx, r.Hy, 60, r.Level); int k = 0; while (k < home.X.Count - 1 && (home.X[k] - r.X) * (home.X[k] - r.X) + (home.Y[k] - r.Y) * (home.Y[k] - r.Y) < 81) k++; if (home.X.Count > 0) { hx1 = home.X[k]; hy1 = home.Y[k]; } }
+                if (home == null) home = new Guide(r.World, Array.IndexOf(r.World.Routes, r.Route), way); if (r.Tick % 15 == 0 || hx1 == 0) { home.Update(r.X, r.Y, r.Hx, r.Hy, 60, r.Level); int k = 0; while (k < home.X.Count - 1 && (home.X[k] - r.X) * (home.X[k] - r.X) + (home.Y[k] - r.Y) * (home.Y[k] - r.Y) < 196) k++; if (home.X.Count > 0) { hx1 = home.X[k]; hy1 = home.Y[k]; } }
                 if (hx1 != 0) { x = hx1; y = hy1; }
             }
             double ax = x - r.X, ay = y - r.Y, d = Math.Sqrt(ax * ax + ay * ay) + 1e-9, cross = (r.Hx * ay - r.Hy * ax) / d, dot = (r.Hx * ax + r.Hy * ay) / d; if (dot < 0) cross = cross < 0 ? -1 : 1;

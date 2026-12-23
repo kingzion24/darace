@@ -44,7 +44,7 @@ class Program
             var sw = Stopwatch.StartNew(); int again = Replay.Verify(server, route, v, best.b); Check(again == best.t, $"{id} replays to the same tick on the score server ({sw.ElapsedMilliseconds} ms)");
             Check(Replay.Verify(w, route, (v + 1) % 3, best.b) != best.t, id + " replay does not count for another vehicle");
         }
-        Swerving(w, server); Police(w); Crashes(w); Pedals(w); Cars(w); Steering(w); Guides(w); Hills(w); Flyovers(w); Beside(w); Mwendokasi(w);
+        Swerving(w, server); Police(w); Crashes(w); Pedals(w); Cars(w); Jams(w); Steering(w); Guides(w); Hills(w); Flyovers(w); Beside(w); Mwendokasi(w);
         Check(Replay.Verify(w, 0, 0, new byte[] { 255, 255, 255, 255, 255, 255 }) == -1, "garbage replay is refused");
         Check(Replay.Verify(w, 0, 0, new byte[] { 80 }) == -1, "unfinished replay is refused");
     }
@@ -157,6 +157,17 @@ class Program
             }
         }
         Say($"      {seen} cars came into view, none closer than {near:0} m; {links} drove on into another street; biggest step {jump:0.00} m; at most {most} around"); Check(near > 200 && jump < 1.2 && links > 20, "cars come and go far away and never jump");
+    }
+    /// <summary>Somebody stands beside the road for three minutes and watches: queues at red lights drive on, and no two cars wait for each other for ever.</summary>
+    static void Jams(World w)
+    {
+        int stuck = 0, all = 0; string where = ""; for (int way = 0; way < 3; way++) for (int k = 1; k < 5; k++)
+        {
+            var l = w.Routes[0].Ways[way].Line; l.Sample(l.Length * k / 5, out var x, out var y, out _, out _); double bx = x, by = y; for (int a = 0; a < 900 && w.RoadGap(bx, by, out _) < 5; a++) { bx = x + (a % 30 - 15) * 3; by = y + (a / 30 - 15) * 3; }
+            var r = new Race(w, 0, 2); var since = new Dictionary<TrafficCar, int>(); for (int t = 0; t < 180 * Race.Hz; t++) { r.X = bx; r.Y = by; r.Vx = r.Vy = 0; r.Step(Input.None); foreach (var c in r.Active) if (c.Now > 0.4 || !since.ContainsKey(c)) since[c] = t; }
+            foreach (var c in r.Active) { all++; if (c.Edge || r.Tick - since[c] < 60 * Race.Hz || Math.Abs(c.X - bx) + Math.Abs(c.Y - by) < 14) continue; stuck++; where = $" at {c.X:0}, {c.Y:0}"; } // at the edge of the map they wait until nobody looks
+        }
+        Check(stuck <= all / 200, $"traffic does not lock up ({stuck} of {all} cars stood still for a minute{where})");
     }
     /// <summary>The guide leads along each road to the finish, and from anywhere in town.</summary>
     static void Guides(World w)
