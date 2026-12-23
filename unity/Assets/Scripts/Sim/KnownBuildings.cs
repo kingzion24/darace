@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Darace.Sim
 {
@@ -12,6 +13,7 @@ namespace Darace.Sim
         {
             ModelMaker On(string surface, double uv = 0.35) => on(surface, uv);
             if (n.StartsWith("fuel_")) { Fuel(On, n.Substring(5), w, d); return; }
+            if (n.StartsWith("food_")) { Grill(On, n.Substring(5), w, d); return; }
             switch (n)
             {
                 case "landmark_askaricentre": AskariCentre(On, w, d); break;
@@ -24,6 +26,9 @@ namespace Darace.Sim
                 case "landmark_tazara": Tazara(On, w, d); break;
                 case "landmark_airport": Airport(On, w, d); break;
                 case "landmark_magufuli": Terminal(On, w, d); break;
+                case "landmark_eaclc": Eaclc(On, w, d); break;
+                case "landmark_mlimani": Mlimani(On, w, d); break;
+                case "landmark_mwenge": Mwenge(On, w, d); break;
                 case "landmark_stpeter": StPeter(On, w, d); break;
                 case "landmark_nyerere": Bridge(On, w, d - 7.2, gap); break;
                 case "landmark_toll": Toll(On, d, gap); break;
@@ -146,6 +151,38 @@ namespace Darace.Sim
             { var g = on("paint", 0); int o = g.V(0, w - 1.2, 0, 0x5E7F9428); for (int i = 0; i <= 20; i++) { double a = Math.PI * i / 20; g.V(Math.Cos(a) * (big - 0.2), w - 1.2, Math.Sin(a) * (big * 1.12 - 0.2), 0x5E7F9428); if (i > 0) { g.Mesh.Tri.Add(o); g.Mesh.Tri.Add(o + i); g.Mesh.Tri.Add(o + i + 1); } } }
             for (int i = 1; i < 8; i++) { double x = -big + 2 * big * i / 8, z = Math.Sqrt(Math.Max(0, 1 - x * x / big / big)) * big * 1.12; p.Box(w - 1.2, w - 0.95, 0.1, 0, z, White, x: x); } for (int i = 1; i < 5; i++) { double z = i * big * 0.23, x = Math.Sqrt(Math.Max(0, 1 - z * z / big / big / 1.2544)) * big; p.Box(w - 1.2, w - 1.0, x, z, z + 0.16, White); }
             p.Box(w - 1, w + 0.45, big * 0.62, 5.5, 7.3, 0xE07B28D0); foreach (int e in new[] { -1, 1 }) p.Rod(e * big * 0.55, w + 0.1, 0, e * big * 0.55, w + 0.1, 5.5, 0.2, 0.2, White, 8);
+        }
+        /// <summary>The East Africa Commercial and Logistics Centre at Ubungo: four long floors with round corners, and a round glass hall in front. Outline from the open map, the rest is a likeness.</summary>
+        static void Eaclc(Func<string, double, ModelMaker> on, double w, double d)
+        {
+            const double top = 17; double f = w - 6, r = 6; var m = on("concrete", 0.3); var p = on("paint", 0); var at = new List<double> { d, -w }; for (int i = 0; i <= 6; i++) { double a = i * Math.PI / 12; at.Add(d - r + Math.Cos(a) * r); at.Add(f - r + Math.Sin(a) * r); }
+            for (int i = 6; i >= 0; i--) { double a = i * Math.PI / 12; at.Add(-d + r - Math.Cos(a) * r); at.Add(f - r + Math.Sin(a) * r); } at.Add(-d); at.Add(-w); at.Add(d); at.Add(-w); var ring = at.ToArray(); double[] Out(double by) { var o = (double[])ring.Clone(); for (int i = 0; i < o.Length; i += 2) { o[i] *= 1 + by / d; o[i + 1] *= 1 + by / w; } return o; }
+            Skin(on("glass", 0.1), ring, 0, top, 0xBCD8E6FF, 3.2, 4.2); Lid(m, ring, top, Grey); for (int i = 0; i <= 4; i++) { var b = Out(0.25); double z = i == 0 ? 3.7 : i * 4.2; Skin(p, b, z - 0.55, z + 0.75, i == 4 ? 0xC4161CE0 : 0xF1EEE6E0); }
+            for (double x = -d + r; x <= d - r + 0.1; x += (2 * d - 2 * r) / 12) p.Box(f, f + 0.5, 0.35, 0, top + 0.6, 0xF1EEE6E0, x: x); m.Box(-w - 0.5, w, d + 0.5, 0, 0.2, Stone);
+            // the round hall, with the name over the doors
+            double hall = Math.Min(17, d * 0.36); Skin(on("glass", 0.1), Bow(hall, f, 5.4, 12), 0.2, 13.6, 0xA9D6EAFF, 3.2, 4.2); Skin(p, Bow(hall + 0.4, f, 5.9, 12), 13.4, 18.6, 0xF1EEE6E0); Lid(m, Bow(hall + 0.4, f, 5.9, 12), 18.6, Grey); Skin(p, Bow(hall + 0.6, f, 6.1, 12), 4.2, 4.9, 0xC4161CE0); p.Box(w - 0.7, w + 0.95, 7.8, 13.6, 18.8, 0x1B3F7AE0);
+        }
+        /// <summary>The shopping mall at Mlimani: long and low in sand and brick colours, a covered walk along the shops, and a high gate in the middle.</summary>
+        static void Mlimani(Func<string, double, ModelMaker> on, double w, double d)
+        {
+            var m = on("concrete", 0.3); var p = on("paint", 0); var r = on("iron", 0.33); double f = w - 3; m.Box(-w, f, d, 0, 8, 0xE9D3AAFF); m.Box(-w - 0.2, f + 0.25, d + 0.2, 7.4, 8.3, Clay); m.Box(-w, w, d, 0, 0.18, Stone); p.Box(f, f + 0.05, d - 0.6, 0.3, 3.7, Pane); p.Box(f, w + 0.02, d - 0.4, 3.95, 4.3, Clay); int n = (int)(d / 3); double s = 2 * d / n;
+            for (int i = 0; i <= n; i++) { double x = -d + i * s; if (Math.Abs(x) < 8) continue; m.Rod(x * 0.995, w - 0.4, 0.18, x * 0.995, w - 0.4, 3.95, 0.24, 0.24, 0xE9D3AAFF, 8); if (i % 4 == 2) { m.Box(f - 0.2, f + 0.5, s * 0.55, 0, 9.4, 0xD9A873FF, x: x); m.Box(f - 0.3, f + 0.6, s * 0.6, 9.4, 9.8, Clay, x: x); } else p.Box(f + 0.02, f + 0.06, s * 0.3, 5.2, 6.7, Pane, x: x); }
+            foreach (int e in new[] { -1, 1 }) for (int k = 0; k < 2; k++) { double x = e * d * (0.32 + k * 0.4); for (int i = 0; i < 6; i++) { double a = Math.PI * i / 6, b = Math.PI * (i + 1) / 6, h = d * 0.13; Facet(r, new[] { x + Math.Cos(a) * h, -w + 2, 8 + Math.Sin(a) * 2.6 }, new[] { x + Math.Cos(a) * h, f - 1.5, 8 + Math.Sin(a) * 2.6 }, new[] { x + Math.Cos(b) * h, f - 1.5, 8 + Math.Sin(b) * 2.6 }, new[] { x + Math.Cos(b) * h, -w + 2, 8 + Math.Sin(b) * 2.6 }, 0xC2CACFFF); } }
+            m.Box(f - 5, w, 1.3, 0, 12.8, 0xD9A873FF, x: 8); m.Box(f - 5, w, 1.3, 0, 12.8, 0xD9A873FF, x: -8); m.Box(f - 5, w + 0.9, 10, 9.4, 13, 0xE9D3AAFF); m.Box(f - 5.2, w + 1.05, 10.3, 13, 13.5, Clay); p.Box(f + 0.4, f + 0.5, 6.8, 0.2, 9.4, 0x9CC6D828); for (int i = -2; i <= 2; i++) p.Box(f + 0.5, f + 0.6, 0.07, 0.2, 9.4, White, x: i * 2.6);
+        }
+        /// <summary>Mwenge bus terminal: two floors of shops behind long iron roofs where the daladalas stop.</summary>
+        static void Mwenge(Func<string, double, ModelMaker> on, double w, double d)
+        {
+            var m = on("concrete", 0.3); var p = on("paint", 0); var r = on("iron", 0.33); double f = w - 7; m.Box(-w, f, d - 1, 0, 7.8, 0xEFE6D0FF); m.Box(-w - 0.3, f + 0.4, d - 0.7, 7.8, 8.3, Blue | 0xE0); m.Box(-w, w, d, 0, 0.18, Stone); m.Box(f, f + 1.6, d - 1, 3.7, 3.95, White); int n = (int)(d / 2); double s = (2 * d - 2) / n; for (int i = 0; i < n; i++) { double x = -d + 1 + (i + 0.5) * s; p.Box(f, f + 0.05, s * 0.4, 0.2, 2.9, i % 3 == 0 ? 0x1D5FA8C0 : i % 3 == 1 ? Pane : 0x7C8A90C0, x: x); p.Box(f, f + 0.05, s * 0.32, 4.7, 6.3, Pane, x: x); m.Rod(x - s / 2, f + 1.4, 0, x - s / 2, f + 1.4, 3.7, 0.13, 0.13, White, 6); }
+            p.Box(f + 1.5, f + 1.56, d - 1, 3.95, 4.9, 0xB4B0A8E0); foreach (int e in new[] { -1, 1 }) Facet(r, new[] { -d + 1, w - 2.5, 4.6 }, new[] { d - 1, w - 2.5, 4.6 }, new[] { d - 1, w - 2.5 + e * 2.4, 5.4 }, new[] { -d + 1, w - 2.5 + e * 2.4, 5.4 }, 0x9DB6C8FF); for (double x = -d + 3; x < d - 2; x += 5.5) p.Rod(x, w - 2.5, 0.18, x, w - 2.5, 4.7, 0.14, 0.14, White, 8); p.Box(w - 0.3, w + 0.2, 9, 6.4, 8.2, 0x1D5FA8E0); foreach (int e in new[] { -1, 1 }) p.Rod(e * 8.4, w - 0.05, 0, e * 8.4, w - 0.05, 6.4, 0.18, 0.18, White, 8);
+        }
+        /// <summary>A fast food restaurant beside the road, in the colours of the chain. The name hangs over the front (see KNOWN in build-map.mjs).</summary>
+        static void Grill(Func<string, double, ModelMaker> on, string kind, double w, double d)
+        {
+            uint band = 0xC8102EE0, line = 0xF4F2EAE0; switch (kind) { case "subway": band = 0x00793AE0; line = 0xF2C230E0; break; case "marrybrown": line = 0xF2C230E0; break; case "pizzahut": band = 0xB5121BE0; line = 0x23262BE0; break; case "steers": band = 0x8C1D18E0; line = 0xE8A81EE0; break; case "samakisamaki": case "azamicecream": band = 0x15508CE0; break; case "realburger": band = 0xB8461BE0; line = 0xF2C230E0; break; }
+            var m = on("concrete", 0.3); var p = on("paint", 0); double f = w - 1.2, s = d - 0.5; m.Box(-w, w, d, 0, 0.14, Stone); m.Box(-w + 0.2, f, s, 0.14, 4.9, White); p.Box(f, f + 0.04, s - 0.5, 0.5, 3.0, Pane); foreach (int e in new[] { -1, 1 }) p.Box(-w + 1.6, f - 0.6, 0.03, 0.8, 3.0, Pane, x: e * (s + 0.02)); for (int i = 0; i <= 5; i++) p.Box(f + 0.03, f + 0.1, 0.05, 0.14, 3.0, line, x: -s + 0.5 + i * (2 * s - 1) / 5);
+            p.Box(-w + 0.05, f + 0.2, s + 0.15, 3.45, 5.3, band); p.Box(-w, f + 0.24, s + 0.19, 3.3, 3.45, line); { int o = p.V(-s + 0.3, f + 0.2, 3.35, band); p.V(s - 0.3, f + 0.2, 3.35, band); p.V(s - 0.3, w - 0.05, 2.75, band); p.V(-s + 0.3, w - 0.05, 2.75, band); p.Mesh.Quad(o, o + 1, o + 2, o + 3); }
+            p.Slab(w - 0.3, d - 0.4, 0.13, 0.13, 0, 6.2, 0x55595DE0); p.Slab(w - 0.3, d - 0.4, 0.2, 0.85, 6.2, 8.2, band); p.Slab(w - 0.3, d - 0.4, 0.22, 0.6, 6.6, 7.8, line);
         }
         static void StPeter(Func<string, double, ModelMaker> on, double w, double d)
         {

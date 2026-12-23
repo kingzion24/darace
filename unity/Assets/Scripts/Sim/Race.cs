@@ -76,7 +76,7 @@ namespace Darace.Sim
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 16;
+        public const int Version = 17;
         public const int Hz = 60, MaxTicks = Hz * 60 * 15;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
         public const double BackSpeed = 5, SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
@@ -352,7 +352,16 @@ namespace Darace.Sim
         /// <summary>Walls, trunks, poles and columns. Beside the road a wall is felt before it is touched: the last metre slows you and turns you along it.</summary>
         void HitBuildings()
         {
-            const double Room = 1.2; for (int e = -1; e <= 1; e++)
+            const double Room = 1.2;
+            // first trees, poles and stalls, then the walls: between a stall and a house, the house has the last word
+            if (Level < Low) for (int e = -1; e <= 1; e++)
+            {
+                double px = X + Hx * V.Reach * e, py = Y + Hy * V.Reach * e; foreach (int i in World.PostsNear(px, py))
+                {
+                    var q = World.Posts[i]; double dx = px - q.X, dy = py - q.Y, d = Math.Sqrt(dx * dx + dy * dy), pen = V.Radius + q.R - d; if (pen > 0 && d > 1e-6) Bounce(ref px, ref py, dx / d, dy / d, pen, e);
+                }
+            }
+            for (int e = -1; e <= 1; e++)
             {   // the back, the middle and the front: with the ends alone, the corner of a kiosk could reach in between them
                 bool beside = e != 0 && gap > 0 && Level < Low;
                 double px = X + Hx * V.Reach * e, py = Y + Hy * V.Reach * e, nx, ny, pen;
@@ -360,10 +369,6 @@ namespace Darace.Sim
                 {
                     var b = World.Buildings[i]; if (Level > b.H || !CircleBox(px - b.X, py - b.Y, V.Radius + (beside ? Room : 0), b.Ux, b.Uy, b.W, b.D, out nx, out ny, out pen)) continue;
                     if (beside) { Ease(-nx, -ny, Math.Min(1, pen / Room)); pen -= Room; if (pen <= 0) continue; } Bounce(ref px, ref py, nx, ny, pen, e);
-                }
-                if (Level < Low) foreach (int i in World.PostsNear(px, py))
-                {
-                    var q = World.Posts[i]; double dx = px - q.X, dy = py - q.Y, d = Math.Sqrt(dx * dx + dy * dy); pen = V.Radius + q.R - d; if (pen > 0 && d > 1e-6) Bounce(ref px, ref py, dx / d, dy / d, pen, e);
                 }
             }
         }

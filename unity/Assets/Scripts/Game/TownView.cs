@@ -92,12 +92,12 @@ namespace Darace
         public static string Known(string n)
         {
             switch (n) { case "landmark_askari": return "Askari Monument"; case "landmark_clocktower": return "Clock Tower"; case "landmark_stjoseph": return "St Joseph"; case "landmark_azania": return "Azania Front"; case "landmark_uhuru": return "Uhuru Torch"; case "landmark_kariakoo": return "Kariakoo Market"; case "landmark_stadium": return "Mkapa Stadium"; case "landmark_askaricentre": return "Askari Centre"; case "landmark_mkapatowers": return "Mkapa Towers"; case "landmark_pssf": return "PSSSF Towers"; case "landmark_tpa": return "TPA Tower"; case "landmark_jubilee": return "Golden Jubilee Towers"; case "landmark_sgr": return "SGR Station"; case "landmark_tazara": return "TAZARA Station"; case "landmark_airport": return "JNIA Terminal 3";
-                case "landmark_millennium": return "Millennium Towers"; case "landmark_magufuli": return "Magufuli Bus Terminal"; case "landmark_stpeter": return "St Peter"; case "landmark_nyerere": return "Nyerere Bridge"; default: return ""; } // petrol stations, cranes and the toll gate say what they are themselves
+                case "landmark_millennium": return "Millennium Towers"; case "landmark_magufuli": return "Magufuli Bus Terminal"; case "landmark_stpeter": return "St Peter"; case "landmark_nyerere": return "Nyerere Bridge"; case "landmark_eaclc": return "EACLC Ubungo"; case "landmark_mlimani": return "Mlimani City"; case "landmark_mwenge": return "Mwenge Terminal"; default: return ""; } // petrol stations, cranes and the toll gate say what they are themselves
         }
         /// <summary>How high above the ground the sign of a landmark hangs.</summary>
         static float High(string n)
         {
-            switch (n) { case "landmark_stadium": return 26; case "landmark_stjoseph": case "landmark_azania": case "landmark_sgr": return 23; case "landmark_mkapatowers": case "landmark_pssf": case "landmark_tpa": case "landmark_jubilee": case "landmark_millennium": return 30; case "landmark_nyerere": return 20; case "landmark_airport": case "landmark_magufuli": case "landmark_tazara": return 18; default: return 13; }
+            switch (n) { case "landmark_stadium": return 26; case "landmark_stjoseph": case "landmark_azania": case "landmark_sgr": case "landmark_eaclc": return 23; case "landmark_mkapatowers": case "landmark_pssf": case "landmark_tpa": case "landmark_jubilee": case "landmark_millennium": return 30; case "landmark_nyerere": return 20; case "landmark_airport": case "landmark_mlimani": case "landmark_magufuli": case "landmark_tazara": return 18; default: return 13; }
         }
         /// <summary>What the clock in Dar says, or the hour set in Config.</summary>
         public static DateTime Now { get { var utc = DateTime.UtcNow; return Config.Hour < 0 ? utc : utc.Date.AddHours(Config.Hour - 3); } }

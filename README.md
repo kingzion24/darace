@@ -8,7 +8,7 @@ Powered by Hareha Labs.
 
 New to the project, or Claude Code opening it for the first time? Read this part, then go to the section you need.
 
-**What it is.** There are six races: from Posta, beside the Askari Monument, to Mbezi Beach, Mbezi Kimara, Mbagala, Ukonga and Kigamboni (over the Nyerere Bridge), and from Kariakoo market to Mbagala. A race lasts from four to about eight minutes. Each race has three real roads to the finish. You pick one and the game guides you along it. It suggests only the middle one, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city, painted like an animated film.
+**What it is.** There are eight races. Five start at Posta, beside the Askari Monument: to Mbezi Beach, Mbezi Kimara, Mbagala, Ukonga and Kigamboni (over the Nyerere Bridge). One goes from Kariakoo market to Mbagala, one from the Mwenge bus terminal past Mlimani City to Mbezi Mwisho, and one from Millennium Towers at Makumbusho up Bagamoyo Road to Tegeta. A race lasts from four to about eight minutes. Each race has three real roads to the finish. You pick one and the game guides you along it. It suggests only the middle one, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city, painted like an animated film.
 
 **How it is made.** The game is a Unity 6 project, built for the web. A small .NET 8 server keeps the scores. One Docker container serves both.
 
@@ -96,6 +96,9 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | Hills | the real heights are in `data/dar-heights.json`, downloaded by `fetch.py`. `ground` in `tools/build-map.mjs` turns them into the grid in each map and limits how steep a road gets. `World.Ground` reads it. How a climb slows you is `Climb` in `Race.cs` |
 | Flyovers and bridges | `spans`, `FLOOR` (how high) and `RAMP` (how steep) in `tools/build-map.mjs`, then `npm run map`. How they are drawn is `Decks` in `MapMesh.cs` |
 | Which roads have mwendokasi, and station names | `MWENDOKASI` and `SAY` in `tools/build-map.mjs`, then `npm run map` |
+| Restaurants and big companies (KFC, Marrybrown, banks, phone companies) | `KNOWN` in `tools/build-map.mjs`: the names to look for on the open map and the colour of their boards. The shops on the front of Mlimani City are `MALL`. Then `npm run map` |
+| Lane counts and station names told to us by people from Dar | `TOLD` (lanes), `CALLED` (station names we are sure of) and `LIKELY` (names worked out from the order of the stations) in `tools/build-map.mjs`, then `npm run map` |
+| What a race's three roads are called in the menu | `CALL` in `tools/data/ways.mjs` |
 | Speed bumps | `World.cs`, where `humps` is filled |
 | Time of day | `unity/Assets/Scripts/Sim/Daylight.cs` has the colours for each hour. To look at one hour, set `Hour` in `Config.cs` |
 | Vehicles | `unity/Assets/Resources/Models`: a shape (`.bytes`) and two pictures each. To swap one, change its line in `tools/models/build.mjs`, then `npm install` and `npm run models` |
@@ -125,7 +128,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - `unity/Assets/Scripts/Sim` is the race itself: plain C# with no Unity in it. The game and the server run the same files.
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
 - `tools/data/ways.mjs` searches the road network for three ways between the two places and times them. The game suggests the middle one.
-- Each race has its own town, 700 metres round its three roads, so a phone loads one and not all six. The score server loads them all.
+- Each race has its own town, 700 metres round its three roads, so a phone loads one and not all eight. The score server loads them all.
 - A race opens with 10 seconds at the starting point: the camera circles the vehicle and the screen names the place, the street and the nearest landmark, then 3, 2, 1. It comes closer where buildings stand close. Playing alone you can skip to the countdown.
 - You pick one of the three roads. A turn panel at the top and a line on the corner map show the way; nothing is drawn on the road. Turn off it and they lead you back, or on by a better street. Signs over landmarks and parts of town can be read from 300 metres.
 - The ground has the real hills of Dar: Morogoro Road climbs from Ubungo to Kibo and Baruti, drops to Bucha and climbs again to Kimara Korogwe. Going up costs speed, going down gives it. Everything stands on the same ground (`World.Ground`), so a road cannot be higher or lower than the land beside it, also in a bend.
@@ -157,7 +160,11 @@ Building heights: the real floor count where the map has one, otherwise measured
 
 Ground heights: real, measured by satellite (Copernicus), every 32 metres in the game and smoothed. Heights are full size but distances are half, so hills are about twice as steep as in life, up to about 9%. How high flyovers stand is our own number; which roads cross over which is from the map.
 
-Mwendokasi: the lanes run without gaps on the roads where they are open or nearly finished: Morogoro, Kawawa, Msimbazi, Kilwa, Chang'ombe, Nyerere, Uhuru and in town. At Jangwani the old Morogoro Road is closed for building work, so the races take the new road round it, which has no bus lanes; to change that, see `OPEN_CLOSED_ROADS` in `tools/data/fetch.py`. Bagamoyo Road and Ali Hassan Mwinyi Road are still being built, and Mandela Road is only planned, so they have none. Stations stand in the middle; some are added where the map has none, named after the nearest bus stop.
+Told by the owner of the game, who drives there: Morogoro Road has two lanes each way from Magomeni to Ubungo and three from the Ubungo flyover on, and Kilwa Road at Kurasini has a third lane for turning (`TOLD` in `tools/build-map.mjs`).
+
+Mwendokasi: the lanes run without gaps on the roads where they are open or nearly finished: Morogoro, Kawawa, Msimbazi, Kilwa, Chang'ombe, Nyerere, Uhuru and in town. On Morogoro Road they go on past Kimara Mwisho to Mbezi, but the stations stop at Kimara Mwisho. At Jangwani the old Morogoro Road is closed while the new bridge is built, so everybody takes the C-shaped road round it: cars on the outside, buses in the middle, and concrete blocks between them (to change that, see `OPEN_CLOSED_ROADS` in `tools/data/fetch.py`). Bagamoyo Road and Ali Hassan Mwinyi Road are still being built, and Mandela Road is only planned, so they have none. Stations stand in the middle; some are added where the map has none, named after the nearest bus stop. Some names on Kilwa Road follow the order of the stations and are not confirmed.
+
+Restaurants, banks and other companies stand where the open map has them, with their name in plain letters and their colour. No logos are used. Which shops are on the front of Mlimani City is real; their order there is ours.
 
 Not real: how each building looks. In the back rows, about half of the houses are made up to fill free ground, and so are many street trees. Most shop signs, stalls, boats, potholes, speed bumps and police spots are made up. The sun is where it really is at that minute; clouds and moon are not. The names on petrol stations, shops, mosques and churches are real where the open map has them; the other shop signs are painted. Landmarks stand in the right place and are modelled by hand from memory, written descriptions and a look at them from above, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
 

@@ -19,7 +19,12 @@ const races = [
   { id: 'kigamboni', from: 'Posta', to: 'Kigamboni', a: ASKARI, join: [39.2940, -6.8586], b: [39.3029, -6.8238] },
   // the one race that does not start at Posta: right beside Kariakoo market
   { id: 'kariakoo', from: 'Kariakoo', to: 'Mbagala', a: [39.274604, -6.819732], join: [39.27668, -6.86385], b: [39.2703, -6.9150] },
+  // two that stay out of town: from Mwenge past Mlimani City and Ubungo, and up Bagamoyo Road from Millennium Towers
+  { id: 'mwenge', from: 'Mwenge', to: 'Mbezi Mwisho', a: [39.2308, -6.76573], b: [39.110137, -6.786567] },
+  { id: 'tegeta', from: 'Makumbusho', to: 'Tegeta', a: [39.2446, -6.7760], b: [39.1885, -6.6690] },
 ];
+// names on the menu, where the longest street is not what people would call the road
+const CALL = { mwenge: ['Mlimani City and Ubungo', 'Makongo and Goba', 'Bagamoyo and Goba'], tegeta: ['Bagamoyo', 'Kawe and Mwai Kibaki', 'Twalib Ngoma and Bagamoyo'] };
 const PACE = { trunk: 32, primary: 31, secondary: 27, tertiary: 26, residential: 17, unclassified: 18 }; // game metres a second a good driver averages
 const SCALE = 0.5, LON0 = 39.28, LAT0 = -6.86, KX = Math.cos(LAT0 * Math.PI / 180) * 111320 * SCALE, KY = 110574 * SCALE;
 const P = ([lon, lat]) => [(lon - LON0) * KX, -(lat - LAT0) * KY], back = p => [+(p[0] / KX + LON0).toFixed(6), +(LAT0 - p[1] / KY).toFixed(6)];
@@ -68,6 +73,6 @@ for (const r of races) {
     let { p, time } = f; if (J) { const t2 = search(j, t, () => 1); p = [...p, ...t2.p.slice(1)]; time += t2.time; }
     return { name, secs: Math.round(time), p: p.map(back) };
   });
-  out.push({ id: r.id, from: r.from, to: r.to, ways }); console.log(r.id, ways.map(w => `${w.name} ${(resample(w.p.map(P), 5).length * 5 / 500).toFixed(1)}km ${w.secs}s ${w.p.length}`));
+  ways.forEach((w, i) => { w.name = CALL[r.id]?.[i] || w.name; }); out.push({ id: r.id, from: r.from, to: r.to, ways }); console.log(r.id, ways.map(w => `${w.name} ${(resample(w.p.map(P), 5).length * 5 / 500).toFixed(1)}km ${w.secs}s ${w.p.length}`));
 }
 writeFileSync(process.argv[3], '[\n' + out.map(r => JSON.stringify(r)).join(',\n') + '\n]\n');

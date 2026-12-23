@@ -41,14 +41,14 @@ namespace Darace
 
             var time = Ui.Label(p, Daylight.Clock(TownView.Now).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " in Dar", 34, Cream, TL, 34, -38, 260, 60, TextAnchor.MiddleLeft); Ui.Shadow(time);
             string leader = board == null ? "Scores are offline right now" : board.today.Length > 0 ? $"Leader today: {board.today[0].name}  {Config.Clock(board.today[0].ms)}" : "No leader yet today. Be the first!";
-            var lead = Ui.Panel(p, Low, 0, 1010 + app.Races.Length * 82 - 312, 1000, 92, Config.Sun); Ui.Label(lead.transform, leader, 42, Ink, Mid, -70, 0, 780, 70, TextAnchor.MiddleLeft); Ui.Label(lead.transform, "See all", 36, Ink, new Vector2(1, 0.5f), -34, 0, 150, 60, TextAnchor.MiddleRight); Ui.Click(lead.rectTransform, app.OpenBoard);
+            var races = app.Races; int row = races.Length > 6 ? 64 : 82, list = races.Length * row, more = list - 312; // a long list gets lower rows, so that it stays below the logo
+            var lead = Ui.Panel(p, Low, 0, 1010 + more, 1000, 92, Config.Sun); Ui.Label(lead.transform, leader, 42, Ink, Mid, -70, 0, 780, 70, TextAnchor.MiddleLeft); Ui.Label(lead.transform, "See all", 36, Ink, new Vector2(1, 0.5f), -34, 0, 150, 60, TextAnchor.MiddleRight); Ui.Click(lead.rectTransform, app.OpenBoard);
 
-            var sheet = Ui.Panel(p, Low, 0, 24, 1032, 966 + app.Races.Length * 82 - 312, Cream).transform;
-            var races = app.Races; const int row = 82; int list = races.Length * row, more = list - 312;
+            var sheet = Ui.Panel(p, Low, 0, 24, 1032, 966 + more, Cream).transform;
             for (int i = 0; i < races.Length; i++)
             {
                 int k = i; bool on = i == app.RouteIndex; var r = Ui.Panel(sheet, TL, 26, -26 - i * row, 980, row - 8, on ? Ink : new Color(0, 0, 0, 0.07f)); double a = races[i].near / 10.0, b = races[i].far / 10.0;
-                Ui.Label(r.transform, races[i].from + " to " + races[i].to, 44, on ? Config.Sun : Ink, new Vector2(0, 0.5f), 34, 0, 640, 68, TextAnchor.MiddleLeft); Ui.Label(r.transform, b - a < 1 ? $"3 roads, {b:0.#} km" : $"3 roads, {a:0} to {b:0} km", 34, on ? Cream : Ink, new Vector2(1, 0.5f), -34, 0, 290, 60, TextAnchor.MiddleRight, Art.Text);
+                Ui.Label(r.transform, races[i].from + " to " + races[i].to, row < 70 ? 40 : 44, on ? Config.Sun : Ink, new Vector2(0, 0.5f), 34, 0, 640, 68, TextAnchor.MiddleLeft); Ui.Label(r.transform, b - a < 1 ? $"3 roads, {b:0.#} km" : $"3 roads, {a:0} to {b:0} km", 34, on ? Cream : Ink, new Vector2(1, 0.5f), -34, 0, 290, 60, TextAnchor.MiddleRight, Art.Text);
                 Ui.Click(r.rectTransform, () => app.Choose(k, app.VehicleIndex));
             }
             for (int i = 0; i < 3; i++)

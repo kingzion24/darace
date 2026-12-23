@@ -59,7 +59,32 @@ def bridges(r):
     return out
 def feature(r):
     one = any(a['access_type'] == 'denied' and a.get('when') and a['when'].get('heading') == 'backward' and not a['when'].get('mode') for a in r['access_restrictions'] or [])
-    return {'type': 'Feature', 'properties': {'name': r['name'] or '', 'highway': r['class'] + ('_link' if r['subclass'] == 'link' else ''), 'one': int(one), **({'up': bridges(r)} if bridges(r) else {})}, 'geometry': {'type': 'LineString', 'coordinates': [[round(c[0], 6), round(c[1], 6)] for c in r['g']['coordinates']]}}
+    return {'type': 'Feature', 'properties': {'name': r['name'] or '', 'highway': r['class'] + ('_link' if r['subclass'] == 'link' else ''), 'one': int(one or r.get('ring', False)), **({'up': bridges(r)} if bridges(r) else {})}, 'geometry': {'type': 'LineString', 'coordinates': [[round(c[0], 6), round(c[1], 6)] for c in r['g']['coordinates']]}}
+def circle(c):
+    """Centre, radius and the angle turned through (clockwise is negative) of a line that is part of a circle, or None."""
+    p = [metres(q) for q in c]; a = np.array([[x, y, 1] for x, y in p]); x, y, k = np.linalg.lstsq(2 * a * [1, 1, .5], np.array([x * x + y * y for x, y in p]), rcond=None)[0]
+    r = math.sqrt(max(0, k + x * x + y * y)); turn = [math.atan2(q[1] - y, q[0] - x) for q in p]; return (x, y, r, sum((b - a + math.pi) % (2 * math.pi) - math.pi for a, b in zip(turn, turn[1:]))) if 6 < r < 45 and all(abs(math.dist(q, (x, y)) - r) < 1 for q in p) else None
+def roundabouts(roads):
+    """Some roundabouts are mapped as if you could go round them both ways. Make them one way, clockwise, because Tanzania drives on the left."""
+    near = {}; done = 0
+    for r in roads:
+        for x, y in {(int(x // 100), int(y // 100)) for x, y in map(metres, r['g']['coordinates'])}: near.setdefault((x, y), []).append(r)
+    for r in roads:
+        c = r['g']['coordinates']; ring = circle(c) if 4 <= len(c) < 40 and not r.get('ring') and not feature(r)['properties']['one'] else None
+        if not ring or abs(ring[3]) < 0.7: continue
+        x, y, size, _ = ring; parts = {}
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                for q in near.get((int(x // 100) + i, int(y // 100) + j), []):
+                    if all(abs(math.dist(metres(v), (x, y)) - size) < 1.5 for v in q['g']['coordinates']): parts[q['id']] = q
+        def turned(q): t = [math.atan2(v[1] - y, v[0] - x) for v in map(metres, q['g']['coordinates'])]; return sum((b - a + math.pi) % (2 * math.pi) - math.pi for a, b in zip(t, t[1:]))
+        if sum(abs(turned(q)) for q in parts.values()) < 5.8 or any(q['road_flags'] for q in parts.values()): continue
+        done += 1
+        for q in parts.values():
+            q['ring'] = True
+            if turned(q) > 0: q['g']['coordinates'].reverse()
+    print(done, 'roundabouts made one way')
+roundabouts(roads)
 every = os.path.join(work, 'all-roads.geojson'); json.dump({'features': [feature(r) for r in roads]}, open(every, 'w'))
 subprocess.run(['node', os.path.join(data, '../tools/data/ways.mjs'), every, os.path.join(data, 'dar-ways.json')], check=True)
 ways = unary_union([LineString([metres(c) for c in w['p']]) for r in json.load(open(os.path.join(data, 'dar-ways.json'))) for w in r['ways']])
