@@ -77,7 +77,7 @@ namespace Darace
                 Ui.Label(row.transform, $"{w.Km:0.0} km", 42, Color.white, new Vector2(1, 0.5f), -30, 0, 190, 70, TextAnchor.MiddleRight);
             }
             Ui.Label(p, "One of the others is faster. Do you know which?", 38, Cream, Top, 0, -1494, 1000, 54, TextAnchor.MiddleCenter, Art.Text);
-            Ui.Label(p, "Map © OpenStreetMap contributors, Overture Maps", 26, Cream, Low, 0, 8, 1000, 36, TextAnchor.MiddleCenter, Art.Text); Ui.Label(p, "Lost? The arrows on the road bring you back.", 34, Cream, Low, 0, 200, 1000, 50, TextAnchor.MiddleCenter, Art.Text);
+            Ui.Label(p, "Map © OpenStreetMap contributors, Overture Maps", 26, Cream, Low, 0, 8, 1000, 36, TextAnchor.MiddleCenter, Art.Text); Ui.Label(p, "Lost? The arrow at the top brings you back.", 34, Cream, Low, 0, 200, 1000, 50, TextAnchor.MiddleCenter, Art.Text);
             Ui.Button(p, "GO!", 70, Config.Red, Color.white, Low, 135, 40, 730, 150, go); Ui.Button(p, "Back", 36, Cream, Ink, BL, 40, 40, 250, 150, app.OpenMenu);
         }
         static Vector2 Spot(MapPicture pic, double x, double y) { pic.Find(x, y, out float u, out float v); return new Vector2(u, v); }

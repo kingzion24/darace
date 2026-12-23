@@ -26,7 +26,7 @@ namespace Darace
     {
         class Puff { public SpriteRenderer R; public float Age, Life; public Vector3 V; public float Grow, Alpha, Spin; public bool Flat, Smoke; }
         Race race; Camera cam; Transform body; MeshFilter shape; MeshRenderer skin; SpriteRenderer shadow; TextMesh slogan; MaterialPropertyBlock tint; Vector2 prev, prevDir, now, dir; float shake, back, tip; Vector4 sway, swayBefore; Vector2 flow; GameObject lamps, stopLamps; Transform crew; Vector3 loose, looseV; float shift, shiftWait; int gear; // loose: how far the driver's body is thrown sideways, forward and up
-        MeshFilter arrows, line; float phase; Vector2 phaseAt; Vector2 camPos, camDir;
+        MeshFilter line; Vector2 camPos, camDir;
         readonly List<MeshFilter> cars = new List<MeshFilter>(); readonly List<SpriteRenderer> shades = new List<SpriteRenderer>(); readonly List<Puff> puffs = new List<Puff>(); readonly Dictionary<int, MeshFilter> police = new Dictionary<int, MeshFilter>(); Mesh watching, stopping; int nextPuff; float dustT, exhaustT;
         class CarLamps { public MeshFilter Glow, Beam; } readonly List<CarLamps> carLamps = new List<CarLamps>(); static readonly Dictionary<string, Mesh> lampMeshes = new Dictionary<string, Mesh>();
         public readonly List<Rival> Rivals = new List<Rival>(); public Vector2 Position => now; public Vector2 Heading => dir; public bool Braking;
@@ -133,23 +133,16 @@ namespace Darace
             crew.localRotation = Quaternion.Euler(-loose.y * 55, 0, 0) * Quaternion.Euler(0, (konda ? -9 : 0) + loose.x * 60, konda ? 25 : 0);
         }
 
-        // ---- the way: arrows on the road in front of you, and a line on the corner map ----
-        public void HideWay() { if (arrows) arrows.gameObject.SetActive(false); if (line) line.gameObject.SetActive(false); }
+        // ---- the way: a line on the corner map. The turn panel is in Hud.Lead ----
+        public void HideWay() { if (line) line.gameObject.SetActive(false); }
         public void ShowWay(Guide g)
         {
-            if (!arrows) { arrows = Art.Show(transform, "Way", new Mesh(), Art.Flat(""), 2).GetComponent<MeshFilter>(); line = Art.Show(transform, "Way on the corner map", new Mesh(), Art.Flat(""), 5, TownView.MapLayer).GetComponent<MeshFilter>(); }
-            phase = Mathf.Repeat(phase + Vector2.Dot(now - phaseAt, dir), 9); phaseAt = now; var a = new MeshLists(); var l = new MeshLists(); int n = g.X.Count; double gone = 0, next = 9 - phase + 5;
-            for (int i = 1; i < n; i++)
+            if (!line) line = Art.Show(transform, "Way on the corner map", new Mesh(), Art.Flat(""), 5, TownView.MapLayer).GetComponent<MeshFilter>(); var l = new MeshLists();
+            for (int i = 1; i < g.X.Count; i++)
             {
                 double dx = g.X[i] - g.X[i - 1], dy = g.Y[i] - g.Y[i - 1], d = System.Math.Sqrt(dx * dx + dy * dy); if (d < 0.01) continue; dx /= d; dy /= d; l.Rect((g.X[i] + g.X[i - 1]) / 2, (g.Y[i] + g.Y[i - 1]) / 2, dx, dy, d / 2 + 2, 4.5, 1, 0xFFC52EFF);
-                for (; next <= gone + d; next += 9)
-                {
-                    if (next > 95) continue; double t = next - gone, x = g.X[i - 1] + dx * t, y = g.Y[i - 1] + dy * t; uint c = 0xFFC52E00u | (uint)(225 * System.Math.Min(1, (100 - next) / 50));
-                    for (int e = -1; e <= 1; e += 2) { int v = a.Vert(x + dx * 2.2, y + dy * 2.2, 0.09, 0, 0, c); a.Vert(x - dx * 0.8 - dy * 1.4 * e, y - dy * 0.8 + dx * 1.4 * e, 0.09, 0, 0, c); a.Vert(x - dx * 2.6 - dy * 1.4 * e, y - dy * 2.6 + dx * 1.4 * e, 0.09, 0, 0, c); a.Vert(x + dx * 0.4, y + dy * 0.4, 0.09, 0, 0, c); a.Quad(v, v + 1, v + 2, v + 3); }
-                }
-                gone += d;
             }
-            Destroy(arrows.sharedMesh); Destroy(line.sharedMesh); arrows.sharedMesh = Art.ToMesh(a); line.sharedMesh = Art.ToMesh(l); arrows.gameObject.SetActive(a.Count > 0); line.gameObject.SetActive(l.Count > 0);
+            Destroy(line.sharedMesh); line.sharedMesh = Art.ToMesh(l); line.gameObject.SetActive(l.Count > 0);
         }
 
         /// <summary>The traffic police close by. They look up and down the road; whoever caught you turns to you with a hand up.</summary>

@@ -89,7 +89,7 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | Names, colours, where the camera sits, number of ghosts | `unity/Assets/Scripts/Game/Config.cs` |
 | How vehicles drive | `VehicleSpec` in `unity/Assets/Scripts/Sim/Race.cs` |
 | Tyres, engine, gears, weight, suspension | `VehicleSpec` in the same place: every number is explained there. `Drive` works out the tyres and the engine, `HitTraffic` the crashes, `Tilt` how the bajaji falls over. How far the body leans on screen is `LeanBy` in `unity/Assets/Scripts/Game/RaceView.cs` |
-| The arrows and the turn panel | the way is worked out by `Guide` in `unity/Assets/Scripts/Sim/RoadNet.cs`, the arrows are drawn by `ShowWay` in `RaceView.cs`, the panel by `Lead` in `Hud.cs` |
+| The turn panel and the line on the corner map | the way is worked out by `Guide` in `unity/Assets/Scripts/Sim/RoadNet.cs`, the panel is drawn by `Lead` in `Hud.cs`, the line by `ShowWay` in `RaceView.cs` |
 | The look round before the start | how long: `Opening` in `Config.cs`, and `OpeningMs` in `server/Program.cs` for races with a code; the camera is `Circle` in `RaceView.cs`, the words are `Arrive` in `Hud.cs` |
 | How the driver's body moves, and the gear foot | `Jiggle` in `RaceView.cs`; which parts of the rider move is `Loosen` in `unity/Assets/Scripts/Sim/Models.cs` |
 | How cars drive through town | `MakeTraffic` and `DriveOn` in `Race.cs`; how far away they appear is `Range` |
@@ -120,7 +120,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
 - `tools/build-map.mjs` searches the road network for three ways between the two places, times them, and suggests the middle one.
 - A race opens with 10 seconds at the starting point: the camera circles the vehicle and the screen names the place, the street and the nearest landmark, then 3, 2, 1. It comes closer where buildings stand close. Playing alone you can skip to the countdown.
-- You pick one of the three roads. Yellow arrows on the road, a turn panel and a line on the corner map show the way. Turn off it and they lead you back, or on by a better street. Signs over landmarks and parts of town can be read from 300 metres.
+- You pick one of the three roads. A turn panel at the top and a line on the corner map show the way; nothing is drawn on the road. Turn off it and they lead you back, or on by a better street. Signs over landmarks and parts of town can be read from 300 metres.
 - The kerb keeps the vehicle on the road: it slides along instead of leaving the street. Only a narrow strip between two roads can be climbed, with a bump.
 - Behind the front row of buildings stand a second and a third, as dense as the city is. They have walls and a roof and nothing else, so they cost little to draw, and nobody can reach them.
 - Cars drive from street to street and come into view far away. Beyond about 60 metres they use a light shape (`_far` in `Resources/Models`), so that phones keep up.
