@@ -214,21 +214,30 @@ namespace Darace.Sim
         /// <summary>The road under a vehicle that is 'level' metres above the ground: the one it is already on if it still is, and otherwise the nearest on this floor. Gives the distance to the road's edge, and moves level along with the road.</summary>
         public double Under(double x, double y, ref double level, out int strip)
         {
-            double gap = 99, best = 1e9, to = level; strip = -1; double any = 1e9, back = 0;
+            double gap = 99, best = 1e9, to = level; int on = -1; strip = -1; double any = 1e9, back = 0;
             foreach (int v in At(roadCells, x, y))
             {
                 double g = Piece(v, x, y, out double lift, out _, out _), off = Math.Abs(lift - level); if (g < 2 && off < any) { any = off; back = lift; } if (off > Reach) continue; if (g < gap) { gap = g; strip = v >> 12; }
                 double half = Strips[v >> 12].Half, score = g > 0.3 ? 10 + g : off + 0.8 * (g + half) / half; // where two roads part on a ramp, you are on the one whose middle is nearer
-                     if (score < best) { best = score; to = lift; }
+                     if (score < best) { best = score; to = lift; on = v >> 12; }
             }
             if (strip < 0 && any < 1e9 && level > Reach) { level = back; return Under(x, y, ref level, out strip); }
-            level = to; return gap;
+            level = on >= 0 && Strips[on].Up != null ? LiftOn(on, x, y, level) : to; return gap;
         }
         /// <summary>How high one road runs above the ground at the place on it nearest to a point.</summary>
         public double LiftOn(int strip, double x, double y)
         {
             if (strip < 0 || Strips[strip].Up == null) return 0; double best = 1e9, z = 0; foreach (int v in At(roadCells, x, y)) { if (v >> 12 != strip) continue; double g = Piece(v, x, y, out double lift, out _, out _); if (g < best) { best = g; z = lift; } }
             return z;
+        }
+        /// <summary>The same for a vehicle on that road at about this height.</summary>
+        public double LiftOn(int strip, double x, double y, double level)
+        {
+            if (strip < 0 || Strips[strip].Up == null) return 0; double all = 0, sum = 0, half = Strips[strip].Half; foreach (int v in At(roadCells, x, y))
+            {   // in a bend two pieces of the road are equally near: it goes from one to the other smoothly, without a step
+                if (v >> 12 != strip) continue; double far = Piece(v, x, y, out double lift, out _, out _) + half, q = 1 / (far * far + 0.5); if (Math.Abs(lift - level) > Reach * 2) continue; q *= q; q *= q; all += q; sum += q * lift;
+            }
+            return all > 0 ? sum / all : level;
         }
         /// <summary>Distance from a point to the edge of one straight piece of road, how high the road is there, and the way from its middle to the point.</summary>
         double Piece(int v, double x, double y, out double lift, out double nx, out double ny)

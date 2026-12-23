@@ -52,9 +52,9 @@ namespace Darace.Sim
                 {   // rounds off the bends and, if asked, the ends
                     bool end = i == 0 || i == l.X.Length - 1; if (end && !ends || Bridge(i)) continue; double z = Up(i);
                     if (!end) { double ax = l.X[i] - l.X[i - 1], ay = l.Y[i] - l.Y[i - 1], bx = l.X[i + 1] - l.X[i], by = l.Y[i + 1] - l.Y[i]; if (ax * bx + ay * by > 0 && Math.Abs(ax * by - ay * bx) < 0.003 * (l.S[i] - l.S[i - 1]) * (l.S[i + 1] - l.S[i])) continue; }
-                    int o = m.Vert(l.X[i], l.Y[i], z, l.X[i] / tile, l.Y[i] / tile, c), n = 12;
+                    l.Sample(l.S[i], out _, out _, out double ax0, out double ay0); int o = m.Vert(l.X[i], l.Y[i], z, l.X[i] / tile, l.Y[i] / tile, c), n = 12;
                     double wide = end && pad == 0 && w.RoadGapExcept(l.X[i], l.Y[i], self) < 1 ? h + 1.7 : h; // where streets meet the corners are cut, and no scrap of grass is left between the lanes
-                    for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, x = l.X[i] + Math.Cos(a) * wide, y = l.Y[i] + Math.Sin(a) * wide; m.Vert(x, y, z, x / tile, y / tile, c); }
+                    for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, x = l.X[i] + Math.Cos(a) * wide, y = l.Y[i] + Math.Sin(a) * wide; m.Vert(x, y, s.Up == null || flat ? z : Slanted(s, l.S[i] + (Math.Cos(a) * ax0 + Math.Sin(a) * ay0) * wide), x / tile, y / tile, c); } // on a ramp the round part slopes too
                     for (int k = 0; k < n; k++) { m.Tri.Add(o); m.Tri.Add(o + 1 + k); m.Tri.Add(o + 1 + (k + 1) % n); }
                     }
                 for (int i = 1; i < l.X.Length; i++)
@@ -63,7 +63,7 @@ namespace Darace.Sim
                     void Row(double t)
                     {
                         double at = len * t, z = z0 + (z1 - z0) * t; int V(double sd) { double x = l.X[i - 1] + tx * at - ty * sd, y = l.Y[i - 1] + ty * at + tx * sd; return along ? m.Vert(x, y, z, (l.S[i - 1] + at) / tile, sd / tile, c) : m.Vert(x, y, z, x / tile, y / tile, c); }
-                        int a = V(h), b = V(-h); if (right >= 0) m.Quad(right, a, b, left); right = a; left = b;
+                        int a = V(h), mid = pad == 0 && !flat ? V(0) : -1, b = V(-h); if (right >= 0) { if (mid < 0) m.Quad(right, a, b, left); else { m.Quad(right, a, mid, right + 1); m.Quad(right + 1, mid, b, left); } } right = a; left = b;
                     }
                     Row(0); if (!flat) Bends(w, l.X[i - 1], l.Y[i - 1], l.X[i], l.Y[i], 0, 1, Row); Row(1);
                 }
@@ -71,11 +71,14 @@ namespace Darace.Sim
             return m;
         }
 
+        /// <summary>How high a road runs. Past its ends it dips a little, so that it lies under the road that goes on from there and never sticks out above it.</summary>
+        static double Slanted(Strip s, double at) { double end = Math.Max(0, Math.Min(s.Line.Length, at)); return Math.Max(0, s.LiftAt(end) - 0.09 * Math.Abs(at - end)); }
+
         /// <summary>Calls row for each place where a straight line over the ground has to bend to stay close to it.</summary>
         static void Bends(World w, double ax, double ay, double bx, double by, double t0, double t1, Action<double> row)
         {
             double Z(double t) => w.Ground(ax + (bx - ax) * t, ay + (by - ay) * t); double l = Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)) * (t1 - t0); if (l < 6) return; double z0 = Z(t0), z1 = Z(t1); bool bent = l > 60;
-            for (int k = 1; k < 8 && !bent; k++) bent = Math.Abs(Z(t0 + (t1 - t0) * k / 8) - z0 - (z1 - z0) * k / 8) > 0.05; if (!bent) return; double mid = (t0 + t1) / 2; Bends(w, ax, ay, bx, by, t0, mid, row); row(mid); Bends(w, ax, ay, bx, by, mid, t1, row);
+            for (int k = 1; k < 8 && !bent; k++) bent = Math.Abs(Z(t0 + (t1 - t0) * k / 8) - z0 - (z1 - z0) * k / 8) > 0.02; if (!bent) return; double mid = (t0 + t1) / 2; Bends(w, ax, ay, bx, by, t0, mid, row); row(mid); Bends(w, ax, ay, bx, by, mid, t1, row);
         }
 
         /// <summary>The ground with its hills, on the grid of the map, and flat beyond it.</summary>
@@ -107,7 +110,7 @@ namespace Darace.Sim
                     if (was)
                     {
                         bool high = z > Open && wz > Open; if (high) { int q = Q(edge[0], edge[1], wz - Thick, 0, grey); Q(now[0], now[1], z - Thick, Step, grey); Q(now[2], now[3], z - Thick, Step + 9, grey); Q(edge[2], edge[3], wz - Thick, 9, grey); c.Quad(q, q + 1, q + 2, q + 3); }
-                        else if (z > Open || wz > Open) { double qz = Math.Max(z, wz); var at = z > wz ? edge : now; int q = Q(at[0], at[1], -0.3, 0, pale); Q(at[0], at[1], qz - 0.02, 0, pale); Q(at[2], at[3], qz - 0.02, 2 * h, pale); Q(at[2], at[3], -0.3, 2 * h, pale); c.Quad(q, q + 1, q + 2, q + 3); }
+                        else if (z > Open || wz > Open) { double qz = Math.Min(z, wz) - 0.05; var at = z > wz ? edge : now; int q = Q(at[0], at[1], -0.3, 0, pale); Q(at[0], at[1], qz - 0.02, 0, pale); Q(at[2], at[3], qz - 0.02, 2 * h, pale); Q(at[2], at[3], -0.3, 2 * h, pale); c.Quad(q, q + 1, q + 2, q + 3); }
                         for (int e = 0; e < 2; e++)
                         {
                             if (!open[e] || !free[e]) continue; double o = e == 0 ? 1 : -1, ix = -ty * -o * 0.28, iy = tx * -o * 0.28, d0 = d - Step; double ax = edge[2 * e], ay = edge[2 * e + 1], bx = now[2 * e], by = now[2 * e + 1], la = high ? wz - Thick : -0.3, lb = high ? z - Thick : -0.3;

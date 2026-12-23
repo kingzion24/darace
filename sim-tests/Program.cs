@@ -170,6 +170,12 @@ class Program
                 if (!Drive(o, a, b, o.LiftAt(b), out got)) { bad++; Say($"      not under it on {o.Name} {o.Class} at {s.Line.X[k]:0}, {s.Line.Y[k]:0}: level {got:0.0}"); }
             }
         }
+        double step = 0; if (over > 0) for (int way = 0; way < 3; way++)
+        {   // along each road with a driver: the height never changes in a step
+            var r = new Race(w, 0, 1, false); var bot = new Bot(r, way) { Care = 0.9 }; double was = 0, x = r.X, y = r.Y; while (!r.Finished && r.Tick < 60 * 900)
+            { r.Step(bot.Next()); double h = w.Ground(r.X, r.Y) + r.Level, d = Math.Sqrt((r.X - x) * (r.X - x) + (r.Y - y) * (r.Y - y)); if (r.Tick > 2 && d < 2 && r.Ground == 0) step = Math.Max(step, Math.Abs(h - was) - d * 0.12); was = h; x = r.X; y = r.Y; }
+        }
+        Check(step < 0.03, $"no steps on the ramps (at most {step * 100:0.0} cm more than the slope)");
         if (over == 0) return; Say($"      {over} raised roads, the highest {highest:0.0} m; {under} roads below them"); Check(bad == 0, "flyovers can be driven over and under");
     }
     /// <summary>A vehicle can leave the road onto paving and grass, is turned back softly before the houses, never ends up in a wall, a tree or the sea, and can drive back.</summary>

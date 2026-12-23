@@ -76,7 +76,7 @@ namespace Darace.Sim
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 14;
+        public const int Version = 15;
         public const int Hz = 60, MaxTicks = Hz * 60 * 15;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
         public const double BackSpeed = 5, SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
@@ -165,7 +165,8 @@ namespace Darace.Sim
         /// <summary>The vehicle on its tyres. Front and back wheels each have the grip their share of the weight gives them, and use it up between turning, braking and pulling away.</summary>
         void Drive(Input input)
         {
-            gap = World.Under(X, Y, ref Level, out StripUnder); if (gap > 0 && Level < World.Reach) Level *= Math.Max(0, 1 - gap); Climb(); Dusty = gap + V.Radius > -0.45; Ground = gap <= 0 || Level >= Low ? 0 : gap < 1.9 && StripUnder >= 0 && World.Strips[StripUnder].Class != "service" ? 1 : 2;
+            double high = Level; gap = World.Under(X, Y, ref Level, out StripUnder); if (Tick > 1) { double most = (0.4 + 0.12 * Math.Sqrt(Vx * Vx + Vy * Vy)) * Dt; Level = Math.Max(high - most, Math.Min(high + most, Level)); } // where two ramps part there is a small step: the wheels take it as a slope
+            if (gap > 0 && Level < World.Reach) Level *= Math.Max(0, 1 - gap); Climb(); Dusty = gap + V.Radius > -0.45; Ground = gap <= 0 || Level >= Low ? 0 : gap < 1.9 && StripUnder >= 0 && World.Strips[StripUnder].Class != "service" ? 1 : 2;
             double f = Speed, lat = Vy * Hx - Vx * Hy; Boost = Math.Max(0, Boost - Dt); Stun = Math.Max(0, Stun - Dt); if (Down > 0) { Lie(f, lat); return; }
             double want = ((input & Input.Right) != 0 ? 1 : 0) - ((input & Input.Left) != 0 ? 1 : 0), step = V.SteerRate * Dt; Steer += Math.Max(-step, Math.Min(step, want - Steer));
             bool brake = (input & Input.Brake) != 0, gas = (input & Input.Gas) != 0 && !brake, back = brake && Held <= 0; if (Held > 0) { Held = Math.Max(0, Held - (f < 1 ? Dt : 0)); brake = true; }
@@ -215,7 +216,7 @@ namespace Darace.Sim
         /// <summary>Hills: the weight pulls you back on the way up and pushes you on the way down. Over the top the body rises and the tyres hold less; in a dip it sinks.</summary>
         void Climb()
         {
-            const double reach = 7; double was = Grade, x = Hx * reach, y = Hy * reach, up = World.Ground(X + x, Y + y) - World.Ground(X - x, Y - y); if (StripUnder >= 0 && World.Strips[StripUnder].Up != null) up += World.LiftOn(StripUnder, X + x * 0.5, Y + y * 0.5) * 2 - World.LiftOn(StripUnder, X - x * 0.5, Y - y * 0.5) * 2;
+            const double reach = 7; double was = Grade, x = Hx * reach, y = Hy * reach, up = World.Ground(X + x, Y + y) - World.Ground(X - x, Y - y); if (StripUnder >= 0 && World.Strips[StripUnder].Up != null) up += World.LiftOn(StripUnder, X + x * 0.5, Y + y * 0.5, Level) * 2 - World.LiftOn(StripUnder, X - x * 0.5, Y - y * 0.5, Level) * 2;
             Grade = Math.Max(-0.2, Math.Min(0.2, up / (2 * reach))); if (Tick > 1) vz -= Math.Max(-0.12, Math.Min(0.12, (Grade - was) * Speed)) * 0.5;
         }
         void Rotate(double a)
