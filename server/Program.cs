@@ -38,7 +38,7 @@ List<object> Board(SqliteConnection c, int route, int vehicle, string day, strin
 {
     // best run per player, whatever they drove, unless one vehicle is asked for
     var list = new List<object>(); myRank = 0; myMs = 0; int rank = 0;
-    using var q = Cmd(c, @"SELECT player, name, vehicle, MIN(ms) m FROM runs WHERE version=$v AND route=$r AND ($k<0 OR vehicle=$k) AND ($d='' OR day=$d) GROUP BY player ORDER BY m, MIN(at)",
+    using var q = Cmd(c, @"SELECT player, name, vehicle, ms FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY player ORDER BY ms, at, id) nth FROM runs WHERE version=$v AND route=$r AND ($k<0 OR vehicle=$k) AND ($d='' OR day=$d)) WHERE nth=1 ORDER BY ms, at, id",
         ("$v", Race.Version), ("$r", route), ("$k", vehicle), ("$d", day));
     using var rd = q.ExecuteReader();
     while (rd.Read())
