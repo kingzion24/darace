@@ -14,7 +14,7 @@ namespace Darace
         static readonly Vector2 Mid = new Vector2(0.5f, 0.5f), Top = new Vector2(0.5f, 1), TL = new Vector2(0, 1), TR = new Vector2(1, 1), Low = new Vector2(0.5f, 0), BL = Vector2.zero, BR = new Vector2(1, 0);
         static readonly Color Ink = Config.Ink, Cream = Config.Cream, Dim = new Color(0.08f, 0.09f, 0.17f, 0.62f), Soft = new Color(0.08f, 0.09f, 0.17f, 0.65f);
         // race screen
-        Text clock, street, speed, place, banner, sub; Image left, right, brake, gas, warn; RectTransform turnArrow, dials, arrive; Text startsIn; Text turnText, turnStreet, goText; Text warnText; RectTransform goal, me; float bannerUntil; readonly List<RectTransform> dots = new List<RectTransform>();
+        Text clock, street, speed, gear, place, banner, sub; Image left, right, brake, gas, warn; RectTransform turnArrow, dials, arrive; Text startsIn; Text turnText, turnStreet, goText; Text warnText; RectTransform goal, me; float bannerUntil; readonly List<RectTransform> dots = new List<RectTransform>();
 
         public void Init(App a)
         {
@@ -115,7 +115,7 @@ namespace Darace
             Ui.Button(screen, "Quit", 26, Cream, Ink, TR, -28, -334, 140, 66, app.OpenMenu);
             warn = Ui.Panel(p, Top, 0, -330, 520, 110, Config.Red); warnText = Ui.Label(warn.transform, "POLISI! Under 50", 54, Color.white, Mid, 0, 0, 490, 100); warn.gameObject.SetActive(false);
             banner = Ui.Label(p, "", 170, Color.white, Mid, 0, 250, 1000, 230, TextAnchor.MiddleCenter, Art.Display); Ui.Shadow(banner); sub = Ui.Label(p, "", 48, Cream, Mid, 0, 100, 1000, 80); Ui.Shadow(sub);
-            left = Pad(p, BL, 40, "ui_steer", false); right = Pad(p, BL, 292, "ui_steer", true); brake = Pad(p, BR, -292, "", false, "BRAKE"); gas = Pad(p, BR, -40, "", false, "GAS"); speed = Ui.Label(p, "0", 76, Color.white, Low, 0, 310, 300, 90); Ui.Shadow(speed);
+            left = Pad(p, BL, 40, "ui_steer", false); right = Pad(p, BL, 292, "ui_steer", true); brake = Pad(p, BR, -292, "", false, "BRAKE"); gas = Pad(p, BR, -40, "", false, "GAS"); speed = Ui.Label(p, "0", 76, Color.white, Low, 0, 310, 300, 90); Ui.Shadow(speed); gear = Ui.Label(p, "", 38, Config.Sun, Low, 0, 392, 300, 50); Ui.Shadow(gear);
             var way = Ui.Panel(p, Top, 54, -28, 300, 292, Soft); turnArrow = Ui.Picture(way.transform, "ui_arrow", Mid, 0, 62, 118, 118).rectTransform; turnText = Ui.Label(way.transform, "", 46, Config.Sun, Low, 0, 92, 284, 54); turnStreet = Ui.Label(way.transform, "", 30, Color.white, Low, 0, 52, 284, 40); goText = Ui.Label(way.transform, "", 28, Cream, Low, 0, 12, 284, 38, TextAnchor.MiddleCenter, Art.Text);
         }
         /// <summary>While the camera circles the starting point: where you are, and where you are going.</summary>
@@ -145,7 +145,7 @@ namespace Darace
 
         public void Tick(Race race, RaceView view, Sim.Input input, int position, int of)
         {
-            if (!clock) return; clock.text = Config.Clock((int)(race.Tick * 1000L / Race.Hz)); speed.text = Mathf.RoundToInt((float)Math.Max(0, race.Speed) * 3.6f) + " km/h"; place.text = of > 1 ? $"{position} of {of}" : ""; place.transform.parent.gameObject.SetActive(of > 1);
+            if (!clock) return; clock.text = Config.Clock((int)(race.Tick * 1000L / Race.Hz)); speed.text = Mathf.RoundToInt((float)Math.Max(0, race.Speed) * 3.6f) + " km/h"; gear.text = race.Down > 0 ? "" : race.Speed < -0.3 ? "Reverse" : "Gear " + (race.Gear + 1); place.text = of > 1 ? $"{position} of {of}" : ""; place.transform.parent.gameObject.SetActive(of > 1);
             string s = race.StripUnder >= 0 ? race.World.Strips[race.StripUnder].Name : ""; string area = Area(race); if (area != "") s = s == "" ? area : s + ", " + area; if (s != "") street.text = s; street.transform.parent.gameObject.SetActive(street.text != "");
             Lit(left, (input & Sim.Input.Left) != 0); Lit(right, (input & Sim.Input.Right) != 0); Lit(gas, (input & Sim.Input.Gas) != 0); Lit(brake, (input & Sim.Input.Brake) != 0); if (Time.time > bannerUntil && banner.text != "") banner.text = sub.text = "";
             // the nearest policeman ahead or close by, and whether he is looking your way

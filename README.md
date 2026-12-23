@@ -50,7 +50,7 @@ The scene looks empty until you press Play, because the code builds the town. Ph
 | Up (or W) | gas |
 | Down (or S, or Space) | brake; keep holding it after you stop to reverse |
 | Left / Right (or A / D) | steer |
-| Tap brake while turning hard | drift; hold the turn to keep sliding, straighten up to come out |
+| Tap brake while turning hard | the back slides out; hold the turn to keep sliding, straighten up to come out |
 
 Let go of the gas and the vehicle slows down by itself. On a phone, the left thumb steers and the right thumb has BRAKE and GAS.
 
@@ -88,7 +88,7 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | --- | --- |
 | Names, colours, where the camera sits, number of ghosts | `unity/Assets/Scripts/Game/Config.cs` |
 | How vehicles drive | `VehicleSpec` in `unity/Assets/Scripts/Sim/Race.cs` |
-| Weight, drifting, suspension | the lines with `RollK`, `Spring` and `DriftTurn` in the same place; how far the body leans on screen is `LeanBy` in `unity/Assets/Scripts/Game/RaceView.cs` |
+| Tyres, engine, gears, weight, suspension | `VehicleSpec` in the same place: every number is explained there. `Drive` works out the tyres and the engine, `HitTraffic` the crashes, `Tilt` how the bajaji falls over. How far the body leans on screen is `LeanBy` in `unity/Assets/Scripts/Game/RaceView.cs` |
 | The arrows and the turn panel | the way is worked out by `Guide` in `unity/Assets/Scripts/Sim/RoadNet.cs`, the arrows are drawn by `ShowWay` in `RaceView.cs`, the panel by `Lead` in `Hud.cs` |
 | The look round before the start | how long: `Opening` in `Config.cs`, and `OpeningMs` in `server/Program.cs` for races with a code; the camera is `Circle` in `RaceView.cs`, the words are `Arrive` in `Hud.cs` |
 | How the driver's body moves, and the gear foot | `Jiggle` in `RaceView.cs`; which parts of the rider move is `Loosen` in `unity/Assets/Scripts/Sim/Models.cs` |
@@ -121,11 +121,14 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - `tools/build-map.mjs` searches the road network for three ways between the two places, times them, and suggests the middle one.
 - A race opens with 10 seconds at the starting point: the camera circles the vehicle and the screen names the place, the street and the nearest landmark, then 3, 2, 1. It comes closer where buildings stand close. Playing alone you can skip to the countdown.
 - You pick one of the three roads. Yellow arrows on the road, a turn panel and a line on the corner map show the way. Turn off it and they lead you back, or on by a better street. Signs over landmarks and parts of town can be read from 300 metres.
-- The kerb keeps the vehicle on the road: it slides along instead of leaving the street.
+- The kerb keeps the vehicle on the road: it slides along instead of leaving the street. Only a narrow strip between two roads can be climbed, with a bump.
 - Behind the front row of buildings stand a second and a third, as dense as the city is. They have walls and a roof and nothing else, so they cost little to draw, and nobody can reach them.
 - Cars drive from street to street and come into view far away. Beyond about 60 metres they use a light shape (`_far` in `Resources/Models`), so that phones keep up.
 - Traffic police look up the road, down the road, and away for a while. Going the wrong way, using the mwendokasi lane, speeding past them or hitting a car costs a 3 second stop, but only if they see it. Buildings, buses and trucks hide you.
-- The weight of a vehicle moves over in a corner and forward under braking, and the tyres hold less until it has settled: slowly in a daladala, at once on a bodaboda. A bajaji thrown about lifts a wheel. A drift turns sharper but costs speed, and a long clean one gives a little back. Potholes, speed bumps, kerbs and rough ground bounce the vehicle, and light wheels grip less.
+- Driving is worked out from the tyres. The front and back wheels each have the grip that their share of the weight gives them, and they spend it on turning, braking and pulling away. Brake hard in a corner and it runs wide or the back comes round. The weight moves over late in a daladala and at once on a bodaboda. Bumps and the sand at the road's edge cost grip.
+- The engines have real gears: strong and short at first, long and weak at the top, with a gap in the pull at each change. The wind holds you back at speed, less behind a bus or a truck.
+- In a crash, weight decides. A daladala shoves a car aside, a car hit off centre spins, and a hard hit throws the bodaboda rider down. A bajaji held too long in a hard turn lifts a wheel, then falls over. People help it up, which costs a few seconds.
+- The numbers are livelier than real life (about one and a half times the grip and pull), because the town is drawn at half size.
 - By day the light never stands higher than 44 degrees, although the real sun does, so there is always a soft shadow beside things.
 - The sky follows the real clock in Dar, so everyone in a live race sees the same sun, sunset or night. After dark the windows, shops, street lamps and headlights come on. It changes only the picture, never the race.
 - On the map screen, each person counts once for each road they finished on.
