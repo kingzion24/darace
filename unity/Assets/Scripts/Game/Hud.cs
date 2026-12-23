@@ -14,7 +14,7 @@ namespace Darace
         static readonly Vector2 Mid = new Vector2(0.5f, 0.5f), Top = new Vector2(0.5f, 1), TL = new Vector2(0, 1), TR = new Vector2(1, 1), Low = new Vector2(0.5f, 0), BL = Vector2.zero, BR = new Vector2(1, 0);
         static readonly Color Ink = Config.Ink, Cream = Config.Cream, Dim = new Color(0.08f, 0.09f, 0.17f, 0.62f), Soft = new Color(0.08f, 0.09f, 0.17f, 0.65f);
         // race screen
-        Text clock, street, speed, place, banner, sub; Image left, right, brake, gas, warn; RectTransform turnArrow; Text turnText, turnStreet, goText; Text warnText; RectTransform goal, me; float bannerUntil; readonly List<RectTransform> dots = new List<RectTransform>();
+        Text clock, street, speed, place, banner, sub; Image left, right, brake, gas, warn; RectTransform turnArrow, dials, arrive; Text startsIn; Text turnText, turnStreet, goText; Text warnText; RectTransform goal, me; float bannerUntil; readonly List<RectTransform> dots = new List<RectTransform>();
 
         public void Init(App a)
         {
@@ -109,14 +109,28 @@ namespace Darace
         // ------------------------------------------------------------------ racing
         public void Racing()
         {
-            Clear("Race", false); var p = screen; dots.Clear(); var tl = Ui.Panel(p, TL, 28, -28, 400, 118, Soft); clock = Ui.Label(tl.transform, "0:00.00", 84, Color.white, Mid, 0, 2, 370, 110);
+            Clear("Race", false); dials = Ui.Fill(screen, "Dials"); var p = dials; dots.Clear(); var tl = Ui.Panel(p, TL, 28, -28, 400, 118, Soft); clock = Ui.Label(tl.transform, "0:00.00", 84, Color.white, Mid, 0, 2, 370, 110);
             var st = Ui.Panel(p, TL, 28, -156, 400, 62, Config.Green); street = Ui.Label(st.transform, "", 38, Color.white, Mid, 0, 0, 370, 54); var pl = Ui.Panel(p, TL, 28, -228, 200, 62, Soft); place = Ui.Label(pl.transform, "", 38, Config.Sun, Mid, 0, 0, 180, 54);
             var map = Ui.Panel(p, TR, -28, -28, 292, 292, Cream); map.raycastTarget = false; var hold = Ui.Box(map.transform, "Corner map", Mid, 0, 0, 270, 270); var raw = hold.gameObject.AddComponent<RawImage>(); raw.texture = corner; raw.raycastTarget = false; goal = Ui.Box(hold, "Goal", Mid, 0, 0, 40, 40); Ui.Paint(goal, Config.Red, "ui_dot", false); me = Ui.Box(hold, "Me", Mid, 0, 0, 40, 40); Ui.Paint(me, Config.Sun, "ui_arrow", false);
-            Ui.Button(p, "Quit", 26, Cream, Ink, TR, -28, -334, 140, 66, app.OpenMenu);
+            Ui.Button(screen, "Quit", 26, Cream, Ink, TR, -28, -334, 140, 66, app.OpenMenu);
             warn = Ui.Panel(p, Top, 0, -330, 520, 110, Config.Red); warnText = Ui.Label(warn.transform, "POLISI! Under 50", 54, Color.white, Mid, 0, 0, 490, 100); warn.gameObject.SetActive(false);
             banner = Ui.Label(p, "", 170, Color.white, Mid, 0, 250, 1000, 230, TextAnchor.MiddleCenter, Art.Display); Ui.Shadow(banner); sub = Ui.Label(p, "", 48, Cream, Mid, 0, 100, 1000, 80); Ui.Shadow(sub);
             left = Pad(p, BL, 40, "ui_steer", false); right = Pad(p, BL, 292, "ui_steer", true); brake = Pad(p, BR, -292, "", false, "BRAKE"); gas = Pad(p, BR, -40, "", false, "GAS"); speed = Ui.Label(p, "0", 76, Color.white, Low, 0, 310, 300, 90); Ui.Shadow(speed);
             var way = Ui.Panel(p, Top, 54, -28, 300, 292, Soft); turnArrow = Ui.Picture(way.transform, "ui_arrow", Mid, 0, 62, 118, 118).rectTransform; turnText = Ui.Label(way.transform, "", 46, Config.Sun, Low, 0, 92, 284, 54); turnStreet = Ui.Label(way.transform, "", 30, Color.white, Low, 0, 52, 284, 40); goText = Ui.Label(way.transform, "", 28, Cream, Low, 0, 12, 284, 38, TextAnchor.MiddleCenter, Art.Text);
+        }
+        /// <summary>While the camera circles the starting point: where you are, and where you are going.</summary>
+        public void Arrive(Race race, bool skip)
+        {
+            var w = race.World; string at = "", by = ""; w.RoadGap(race.X, race.Y, out int on); if (on >= 0) at = w.Strips[on].Name; double best = 200;
+            foreach (var q in w.Data.landmarks) { double dx = q.x / 10.0 - race.X, dy = q.y / 10.0 - race.Y, d = Math.Sqrt(dx * dx + dy * dy); if (d < best) { best = d; by = (d < 60 ? "next to " : "near ") + TownView.Known(q.n); } }
+            string line = at != "" ? "On " + at + (by != "" ? ", " + by : "") : by != "" ? char.ToUpper(by[0]) + by.Substring(1) : "";
+            arrive = Ui.Fill(screen, "Arrive"); var p = Ui.Panel(arrive, Low, 0, 60, 1000, 330, Soft).transform; Ui.Label(p, "You are here", 44, Cream, Top, 0, -14, 940, 54); Ui.Label(p, race.Route.From.ToUpper(), 120, Config.Sun, Top, 0, -64, 940, 130, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, line, 44, Color.white, Top, 0, -196, 940, 56); startsIn = Ui.Label(p, "", 40, Cream, Top, 0, -258, 940, 54);
+            if (skip) Ui.Button(arrive, "Skip", 34, Config.Red, Color.white, TR, -180, -334, 180, 66, app.SkipOpening); heading = "Drive to " + race.Route.To + ". Starts in ";
+        }
+        string heading = "";
+        public void Touring(bool on, int seconds)
+        {
+            if (dials && dials.gameObject.activeSelf == on) dials.gameObject.SetActive(!on); if (!arrive) return; if (arrive.gameObject.activeSelf != on) arrive.gameObject.SetActive(on); if (on) startsIn.text = heading + seconds;
         }
         static Image Pad(Transform p, Vector2 a, float x, string icon, bool flip, string word = null) { var r = Ui.Box(p, word ?? icon, a, x, 60, 236, 236); var i = Ui.Paint(r, Color.white, "ui_round", false); if (word != null) { Ui.Shadow(Ui.Label(r, word, 46, Color.white, Mid, 0, 0, 200, 80)); return i; } var g = Ui.Picture(r, icon, Mid, 0, 0, 130, 130); if (flip) g.rectTransform.localScale = new Vector3(-1, 1, 1); return i; }
         /// <summary>The next turn, big enough to read at speed.</summary>

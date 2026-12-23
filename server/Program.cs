@@ -153,6 +153,7 @@ class RoomIn
 class RoomPlayer { public int id; public string name; public int vehicle, ms; public float x, y, hx, hy; public bool host, @out; internal long Seen; }
 class Room
 {
+    const int OpeningMs = 10500; // the look round the starting point and the countdown; half a second more than Config.Opening, so that every phone hears of it in time
     public int Route; public string Host; public Dictionary<string, RoomPlayer> Players = new(); long startAt, touched = Environment.TickCount64; int round, ids;
     public double Idle => (Environment.TickCount64 - touched) / 1000.0;
     /// <summary>Records what a player sent and answers with everybody else. Null when the room is full.</summary>
@@ -164,7 +165,7 @@ class Room
             if (!Players.TryGetValue(b.player, out var me)) { if (Players.Count >= 4) return null; Players[b.player] = me = new RoomPlayer { id = ++ids }; }
             if (!Players.ContainsKey(Host)) Host = b.player;
             me.name = name; me.vehicle = b.vehicle; me.x = b.x; me.y = b.y; me.hx = b.hx; me.hy = b.hy; me.@out = b.@out; me.Seen = now; foreach (var p in Players) p.Value.host = p.Key == Host;
-            if (b.start && b.player == Host && now > startAt + 5000) { startAt = now + 4000; round++; foreach (var p in Players.Values) p.ms = 0; }
+            if (b.start && b.player == Host && now > startAt + 5000) { startAt = now + OpeningMs; round++; foreach (var p in Players.Values) p.ms = 0; }
             return new { code, route = Route, you = me.id, round, startsIn = round == 0 ? 0 : startAt - now, players = Players.Values.ToArray() };
         }
     }

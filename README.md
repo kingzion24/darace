@@ -90,6 +90,7 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | How vehicles drive | `VehicleSpec` in `unity/Assets/Scripts/Sim/Race.cs` |
 | Weight, drifting, suspension | the lines with `RollK`, `Spring` and `DriftTurn` in the same place; how far the body leans on screen is `LeanBy` in `unity/Assets/Scripts/Game/RaceView.cs` |
 | The arrows and the turn panel | the way is worked out by `Guide` in `unity/Assets/Scripts/Sim/RoadNet.cs`, the arrows are drawn by `ShowWay` in `RaceView.cs`, the panel by `Lead` in `Hud.cs` |
+| The look round before the start | how long: `Opening` in `Config.cs`, and `OpeningMs` in `server/Program.cs` for races with a code; the camera is `Circle` in `RaceView.cs`, the words are `Arrive` in `Hud.cs` |
 | How the driver's body moves, and the gear foot | `Jiggle` in `RaceView.cs`; which parts of the rider move is `Loosen` in `unity/Assets/Scripts/Sim/Models.cs` |
 | How cars drive through town | `MakeTraffic` and `DriveOn` in `Race.cs`; how far away they appear is `Range` |
 | Speed bumps | `World.cs`, where `humps` is filled |
@@ -118,6 +119,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - `unity/Assets/Scripts/Sim` is the race itself: plain C# with no Unity in it. The game and the server run the same files.
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
 - `tools/build-map.mjs` searches the road network for three ways between the two places, times them, and suggests the middle one.
+- A race opens with 10 seconds at the starting point: the camera circles the vehicle and the screen names the place, the street and the nearest landmark, then 3, 2, 1. It comes closer where buildings stand close. Playing alone you can skip to the countdown.
 - You pick one of the three roads. Yellow arrows on the road, a turn panel and a line on the corner map show the way. Turn off it and they lead you back, or on by a better street. Signs over landmarks and parts of town can be read from 300 metres.
 - The kerb keeps the vehicle on the road: it slides along instead of leaving the street.
 - Behind the front row of buildings stand a second and a third, as dense as the city is. They have walls and a roof and nothing else, so they cost little to draw, and nobody can reach them.

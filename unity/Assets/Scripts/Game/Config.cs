@@ -19,6 +19,9 @@ namespace Darace
         /// <summary>Most ghosts loaded for one race. Raise it for strong phones and fast connections (the server allows 200).</summary>
         public const int Ghosts = 60;
 
+        /// <summary>Seconds from GO! until you can drive. The camera circles the starting point first, and the last 3 are counted down. Races with a code take theirs from the score server: OpeningMs in server/Program.cs.</summary>
+        public const float Opening = 10f;
+
         public static readonly Color Ink = Hex(0x14182B), Cream = Hex(0xFFF6DC), Sun = Hex(0xFFC52E), Red = Hex(0xE8452C), Sea = Hex(0x17868F), Sand = Hex(0xD9B98A), Green = Hex(0x1F9D6B), Blue = Hex(0x2A6FD1);
         /// <summary>The sky follows the clock in Dar. To look at another hour, put it here, e.g. 18.4 for sunset or 21 for night. -1 is the real time. The colours are in Sim/Daylight.cs.</summary>
         public static float Hour = -1;
