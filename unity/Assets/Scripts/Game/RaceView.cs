@@ -57,14 +57,13 @@ namespace Darace
         public void AfterStep()
         {
             prev = now; prevDir = dir; swayBefore = sway; Snap(); if ((now - prev).sqrMagnitude > 25) { prev = now; camPos = now; }
-            if (race.Sliding) for (int s = -1; s <= 1; s += 2) { var side = new Vector2(-dir.y, dir.x) * (float)race.V.Radius * 0.75f * s - dir * (float)race.V.Reach; { Fx("skid", now + side, Vector2.zero, 6f, 0, 0.7f, -50, dir); if (race.Tick % 5 == 0 && race.OnRoad) Fx("dust", now + side, Random.insideUnitCircle * 0.8f - dir * 1.5f, 1.1f, 2.4f, 0.28f, 4, Vector2.up, new Color(0.86f, 0.86f, 0.88f)); } }
+            if (race.Sliding) for (int s = -1; s <= 1; s += 2) { var side = new Vector2(-dir.y, dir.x) * (float)race.V.Radius * 0.75f * s - dir * (float)race.V.Reach; { Fx("skid", now + side, Vector2.zero, 6f, 0, 0.7f, -50, dir); if (race.Tick % 5 == 0) Fx("dust", now + side, Random.insideUnitCircle * 0.8f - dir * 1.5f, 1.1f, 2.4f, 0.28f, 4, Vector2.up, new Color(0.86f, 0.86f, 0.88f)); } }
             foreach (var e in race.Events)
             {
                 var p = new Vector2((float)e.X, (float)-e.Y); float w = (float)e.Power;
                 if (e.Kind == EventKind.Crash) { shake = Mathf.Max(shake, w); for (int i = 0; i < 9; i++) { var fly = Random.insideUnitCircle * 9; Fx("spark", p, fly, Random.Range(0.2f, 0.45f), -0.6f, 1, 20, new Vector2(Vector2.Dot(fly, new Vector2(dir.y, -dir.x)), 3)); } for (int i = 0; i < 3; i++) Fx("dust", p, Random.insideUnitCircle * 2, 0.9f, 2.2f, 0.4f, 19, Vector2.up, new Color(0.72f, 0.66f, 0.58f)); }
                 if (e.Kind == EventKind.Pothole) { shake = Mathf.Max(shake, w * 0.6f); for (int i = 0; i < 3; i++) Fx("dust", p, Random.insideUnitCircle * 3, 0.8f, 2, 0.6f, 5, Vector2.up, new Color(0.66f, 0.54f, 0.41f)); }
                 if (e.Kind == EventKind.Bump) { shake = Mathf.Max(shake, w * 0.4f); for (int i = 0; i < 2; i++) Fx("dust", now - dir * (float)race.V.Reach, Random.insideUnitCircle * 2, 0.6f, 1.6f, 0.35f, 5, Vector2.up, new Color(0.66f, 0.54f, 0.41f)); }
-                if (e.Kind == EventKind.Splash) for (int i = 0; i < 8; i++) Fx("dust", p, Random.insideUnitCircle * 6, 1, 2, 0.6f, 19, Vector2.up, new Color(0.8f, 0.88f, 0.9f));
             }
         }
 
@@ -113,9 +112,9 @@ namespace Darace
                 g.Body.transform.localPosition = g.Pos; g.Body.transform.localRotation = Facing(g.Dir); g.Label.transform.position = new Vector3(g.Pos.x, g.Pos.y, g.Vehicle == 0 ? -3.1f : -2.2f); g.Label.transform.rotation = cam.transform.rotation;
             }
 
-            dustT += dt * speed; if (!race.OnRoad && dustT > 3) { dustT = 0; Fx("dust", p - d * (float)race.V.Half, Random.insideUnitCircle, 1.4f, 3f, 0.45f, 3, Vector2.up, new Color(0.74f, 0.6f, 0.43f)); }
+            dustT += dt * speed;
             // exhaust, when pulling away
-            if (race.OnRoad && speed > 0.5f && speed < 9) { exhaustT += dt; if (exhaustT > 0.09f) { exhaustT = 0; float side = race.V.Id == "daladala" ? 0.62f : 0.25f; Fx("dust", p - d * ((float)race.V.Half + 0.1f) + new Vector2(d.y, -d.x) * side, -d * 0.8f + Random.insideUnitCircle * 0.2f, 0.8f, 1.6f, 0.2f, 3, Vector2.up, new Color(0.3f, 0.3f, 0.31f)); } }
+            if (speed > 0.5f && speed < 9) { exhaustT += dt; if (exhaustT > 0.09f) { exhaustT = 0; float side = race.V.Id == "daladala" ? 0.62f : 0.25f; Fx("dust", p - d * ((float)race.V.Half + 0.1f) + new Vector2(d.y, -d.x) * side, -d * 0.8f + Random.insideUnitCircle * 0.2f, 0.8f, 1.6f, 0.2f, 3, Vector2.up, new Color(0.3f, 0.3f, 0.31f)); } }
             if (race.Boost > 0 && dustT > 2) { dustT = 0; Fx("dust", p - d * (float)race.V.Half, -d * 4, 0.4f, 1, 0.8f, 3, Vector2.up, Config.Sun); }
             foreach (var q in puffs)
             {

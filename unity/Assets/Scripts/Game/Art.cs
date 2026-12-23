@@ -52,7 +52,7 @@ namespace Darace
         /// <summary>A flat layer on the ground. Later ones cover earlier ones.</summary>
         public static Material Layer(int place, string name, Color tint, string shader = "Layer")
         {
-            var m = new Material(Resources.Load<Shader>("Shaders/" + shader)) { renderQueue = 1980 + place }; if (shader == "Layer") m.SetColor("_Tint", tint); if (name == "pothole") { m.mainTexture = Resources.Load<Texture2D>("Sprites/pothole"); m.SetFloat("_Mix", 0); } else if (name != "") Dress(m, name); return m;
+            var m = new Material(Resources.Load<Shader>("Shaders/" + shader)) { renderQueue = 1980 + place }; if (shader == "Layer") m.SetColor("_Tint", tint); if (name == "pothole") { m.mainTexture = Resources.Load<Texture2D>("Sprites/pothole"); m.SetFloat("_Mix", 0); } else if (name != "") Dress(m, name); if (name == "slabs") m.SetFloat("_Mix", 0.1f); if (shader == "Earth") m.SetTexture("_Bare", Resources.Load<Texture2D>("Surfaces/soil")); return m;
         }
         static void Dress(Material m, string name, string folder = "Surfaces/") { m.mainTexture = Resources.Load<Texture2D>(folder + name); if (!m.mainTexture) Debug.LogError("Missing surface " + name); var d = Resources.Load<Texture2D>(folder + name + "_m"); if (d) m.SetTexture("_Detail", d); }
         static readonly Dictionary<string, Mesh> models = new Dictionary<string, Mesh>();

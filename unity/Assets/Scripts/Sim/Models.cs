@@ -212,15 +212,31 @@ namespace Darace.Sim
             m.Quad(o, o + 1, o + 2, o + 3);
         }
         static double Rnd(int s) { double v = Math.Abs((s * 7919L % 10007) * 0.009993); return v - Math.Floor(v); }
+        /// <summary>A green bush, or one covered in flowers (1 pink, 2 yellow). It can also hang on a wall at height z.</summary>
+        public static void Bush(SurfaceSet set, double x, double y, double r, double h, int flowers, int i, double z = 0)
+        {
+            var leaf = set.On("leaves"); var mid = new[] { x, y, z + h * 0.3 }; int n = 8; for (int k = 0; k < n; k++)
+            {
+                double a = k * 2.39996 + i, up = (k + 0.5) / n, side = Math.Sqrt(1 - up * up * 0.8), S = r * (0.72 + 0.2 * Rnd(i + k * 11)); var c = new[] { x + Math.Cos(a) * r * 0.5 * side, y + Math.Sin(a) * r * 0.5 * side, z + h * (0.32 + 0.42 * up) }; double t = a + 1.2 * Rnd(i * 3 + k), lay = 0.25 + 0.6 * up;
+                double[] A = { -Math.Sin(t) * S, Math.Cos(t) * S, 0 }, B = { -Math.Cos(t) * S * lay, -Math.Sin(t) * S * lay, S * (1.1 - lay * 0.6) }; uint col = ModelMaker.Shade(0xFFFFFFFF, 0.66 + 0.34 * up); if (flowers > 0 && k % 5 != 1) { double u = flowers == 1 ? 0.02 : 0.27; Card(leaf, c, mid, A, B, u, u + 0.21, 0.02, 0.23, col); } else Card(leaf, c, mid, A, B, 0.02, 0.47, 0.53, 0.96, col);
+            }
+        }
+        /// <summary>A tuft of long grass: two cards crossed.</summary>
+        public static void Tuft(SurfaceSet set, double x, double y, double r, int i)
+        {
+            var leaf = set.On("leaves"); double a = i * 1.7, h = r * 0.4; var mid = new[] { x, y, -r }; for (int k = 0; k < 2; k++) { double t = a + k * 1.45; Card(leaf, new[] { x, y, h }, mid, new[] { Math.Cos(t) * r, Math.Sin(t) * r, 0 }, new[] { 0, 0, h }, 0.01, 0.49, 0.255, 0.47, 0xF4FFE0FF); }
+        }
+        /// <summary>A round leafy tree: a ball of leaf sprays, dark underneath and bright on top.</summary>
         static void Mango(SurfaceSet set, double x, double y, double r, int i)
         {
-            double h = 2.4 + i % 5 * 0.25, R = r * 1.25; var m = new ModelMaker(set.On("bark")) { Uv = 0.7 }.Place(x, y, 1, 0); m.Rod(0, 0, 0, 0.1, 0, h, 0.3, 0.2, 0xFFFFFFFF, 8); var leaf = set.On("leaves"); var mid = new[] { x, y, h + R * 0.35 }; uint g = i % 3 == 0 ? 0xD8E8C8FFu : i % 3 == 1 ? 0xF4F8DCFFu : 0xC4DAB8FFu;
+            double h = 2.3 + i % 5 * 0.25, R = r * 1.3; var m = new ModelMaker(set.On("bark")) { Uv = 0.7 }.Place(x, y, 1, 0); m.Rod(0, 0, 0, 0.05, 0, 0.5, 0.42, 0.29, 0xFFFFFFFF, 8); m.Rod(0.05, 0, 0.5, 0.1, 0, h, 0.29, 0.2, 0xFFFFFFFF, 8); var leaf = set.On("leaves"); var mid = new[] { x, y, h + R * 0.3 }; uint g = i % 4 == 0 ? 0xE6F2D0FFu : i % 4 == 1 ? 0xFFFFFFFFu : i % 4 == 2 ? 0xD2EAC4FFu : 0xFFF6C8FFu; bool bloom = i % 13 == 5; // now and then one in flower
             for (int k = 0; k < 4; k++) { double a = k * 1.57 + i; m.Rod(0.1, 0, h - 0.3, Math.Cos(a) * R * 0.55, Math.Sin(a) * R * 0.55, h + R * 0.45, 0.13, 0.05, 0xFFFFFFFF, 5); }
-            int n = 44; for (int k = 0; k < n; k++)
-            {   // spread evenly over a squashed ball, a little inside its surface
-                double t = (k + 0.5) / n, cz = 1 - 1.72 * t, sz = Math.Sqrt(Math.Max(0, 1 - cz * cz)), a = k * 2.39996 + i, q = 0.62 + 0.3 * Rnd(i * 53 + k), dx = Math.Cos(a) * sz, dy = Math.Sin(a) * sz; var c = new[] { x + dx * R * q, y + dy * R * q, h + R * 0.42 + cz * R * 0.62 * q };
-                double sp = a + Rnd(k + i) * 3, S = R * (0.4 + 0.14 * Rnd(k * 7 + i)), tilt = Rnd(k * 3 + i) - 0.5; double[] A = { Math.Cos(sp) * S, Math.Sin(sp) * S, tilt * S * 0.8 }, B = { -Math.Sin(sp) * S * tilt, Math.Cos(sp) * S * tilt, S * 1.05 };
-                if (k % 3 == 0) { B[0] = -Math.Sin(sp) * S; B[1] = Math.Cos(sp) * S; B[2] = S * 0.3; } Card(leaf, c, mid, A, B, 0.02, 0.48, 0.15, 0.85, ModelMaker.Shade(g, 0.72 + 0.28 * (cz + 1) / 2));
+            int n = 52; for (int k = 0; k < n; k++)
+            {   // spread evenly over a slightly squashed ball; each spray lies along the surface, so the crown looks full from every side
+                double t = (k + 0.5) / n, cz = 1 - 1.75 * t, sz = Math.Sqrt(Math.Max(0, 1 - cz * cz)), a = k * 2.39996 + i, lump = 0.78 + 0.16 * Rnd(i * 53 + k) + 0.1 * Math.Sin(a * 3 + i) * sz, nx = Math.Cos(a) * sz, ny = Math.Sin(a) * sz; var c = new[] { x + nx * R * lump, y + ny * R * lump, h + R * 0.5 + cz * R * 0.74 * lump };
+                double S = R * (0.36 + 0.1 * Rnd(k * 7 + i)), turn = Rnd(k * 3 + i) * 6.28, ex = -Math.Sin(a), ey = Math.Cos(a), fx = -Math.Cos(a) * cz, fy = -Math.Sin(a) * cz, fz = sz, out1 = 0.45 * (Rnd(k + i * 5) - 0.5), ct = Math.Cos(turn), st = Math.Sin(turn);
+                double[] A = { (ex * ct + fx * st + nx * out1) * S, (ey * ct + fy * st + ny * out1) * S, (fz * st + cz * out1) * S }, B = { (fx * ct - ex * st - nx * out1) * S, (fy * ct - ey * st - ny * out1) * S, (fz * ct - cz * out1) * S };
+                uint col = ModelMaker.Shade(g, 0.5 + 0.5 * Math.Pow((cz + 0.75) / 1.75, 0.8)); if (bloom && k % 3 != 0) Card(leaf, c, mid, A, B, 0.27, 0.48, 0.02, 0.23, col); else Card(leaf, c, mid, A, B, 0.02, 0.47, 0.53, 0.96, col);
             }
         }
         static void Palm(SurfaceSet set, double x, double y, double r, int i)
@@ -236,7 +252,7 @@ namespace Darace.Sim
                     for (int q = 0; q < 4; q++) leaf.Quad(o + 2 * q, o + 2 * q + 2, o + 2 * q + 3, o + 2 * q + 1);
                 }
             }
-            var nut = new ModelMaker(set.On("paint")).Place(cx, cy, 1, 0); for (int k = 0; k < 5; k++) nut.Ball(Math.Cos(k * 1.26) * 0.24, Math.Sin(k * 1.26) * 0.24, h - 0.2, 0.15, 0.15, 0.18, 0x5F6B2AA0, 7, 5);
+            var nut = new ModelMaker(set.On("paint")).Place(cx, cy, 1, 0); for (int k = 0; k < 5; k++) nut.Ball(Math.Cos(k * 1.26) * 0.24, Math.Sin(k * 1.26) * 0.24, h - 0.2, 0.15, 0.15, 0.18, 0x8A9A3AA0, 7, 5);
         }
         static void Stall(ModelMaker m, double r, uint col, int i)
         {

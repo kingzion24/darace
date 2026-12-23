@@ -230,7 +230,7 @@ for (const r of routes) for (const { p: c } of MONUMENTS) r.p = r.p.map(p => { c
 const CELL = 24, segs = new Map(), blds = new Map(), cell = (x, y) => Math.floor(x / CELL) + ',' + Math.floor(y / CELL);
 const put = (m, x, y, v) => { const k = cell(x, y); (m.get(k) || m.set(k, new Set()).get(k)).add(v); };
 for (const s of strips) for (let i = 1; i < s.p.length; i++) { const g = [s.p[i - 1], s.p[i], s.hw, s]; for (const q of resample([g[0], g[1]], 8)) put(segs, q[0], q[1], g); }
-const around = (m, x, y) => { const o = new Set(); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const v of m.get(cell(x + i * CELL, y + j * CELL)) || []) o.add(v); return o; };
+const around = (m, x, y, far = 1) => { const o = new Set(); for (let i = -far; i <= far; i++) for (let j = -far; j <= far; j++) for (const v of m.get(cell(x + i * CELL, y + j * CELL)) || []) o.add(v); return o; };
 const road1 = p => { let m = 99, r = null; for (const g of around(segs, p[0], p[1])) { const d = segDist(p, g[0], g[1]) - g[2]; if (d < m) m = d, r = g; } return [m, r]; }, roadGap = p => road1(p)[0];
 const inPoly = (p, g) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) if ((g[i][1] > p[1]) !== (g[j][1] > p[1]) && p[0] < (g[j][0] - g[i][0]) * (p[1] - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]) c = !c; return c; };
 
@@ -303,6 +303,27 @@ for (const b of order) {
     if (best.g < 14) named.push({ n: name[0], x: b.x + best.nx * (best.dp + 0.25), y: b.y + best.ny * (best.dp + 0.25), tx: -best.nx, ty: -best.ny, z: b.h > 5 ? 3.75 : Math.min(b.h - 0.35, 3.3), w: best.w });
   }
 }
+// ---- the second and third rows behind: real outlines further back, then made-up houses where the map shows none. Style + BACK means it is
+// only looked at: no details, and nobody can drive into it.
+const BACK = 20, DEEP = 95; let real = 0, madeUp = 0;
+const wideGap = b => { let m = 99; for (const g of around(segs, b.x, b.y, 4)) m = Math.min(m, segDist([b.x, b.y], g[0], g[1]) - g[2]); return m; };
+const placeBack = (b, f, h) => {
+  if (!free(b, 0.5, -9) || pts(b).some(p => roadGap(p) < 2.2 || inPoly(p, water[0]))) return false;
+  b.h = f > 1 ? 3.6 + 3.2 * (f - 1) : 3 + h * 1.1; b.k = BACK + (f > 1 ? Math.floor(h * 40) % 4 : HOUSE); b.own = -9; stand(b); return true;
+};
+for (const b of raw) if (b.gap >= 26) b.gap = wideGap(b);
+for (const b of raw.filter(b => !b.gone && b.k === undefined && b.gap >= 26 && b.gap < DEEP && b.w * b.d > (b.gap < 50 ? 2 : 3)).sort((p, q) => q.w * q.d - p.w * p.d)) {
+  const h = seedOf(b.i), f = b.f || (busy([b.x, b.y]) ? 2 + Math.floor(h * 3) : 1), w0 = b.w, d0 = b.d;
+  for (const grow of [1.45, 1.1, 0.85]) { b.w = Math.min(16, Math.max(2.2, w0 * grow)); b.d = Math.min(16, Math.max(2.2, d0 * grow)); if (placeBack(b, f, h)) { real++; break; } }
+}
+for (const s of strips) if (s.c !== 'busway' && s.c !== 'service') for (const side of [-1, 1]) {
+  const line = resample(s.p, 3); for (let i = 2, n = 0; i < line.length - 2; i++) for (const back of [21, 33, 46]) {
+    const u = along(line, i), h = seedOf(i * 31 + back + side * 7 + Math.round(line[i][0])), g = seedOf(h * 977 + n++), o = side * (s.hw + back + h * 5), q = [line[i][0] - u[1] * o, line[i][1] + u[0] * o];
+    if (roadGap(q) < 11 || fromSpine(q) > 260 || [...around(blds, q[0], q[1])].some(e => Math.hypot(e.x - q[0], e.y - q[1]) < 5)) continue;
+    if (placeBack({ x: q[0], y: q[1], ux: u[0], uy: u[1], w: 3.6 + g * 3, d: 3 + h * 1.6 }, busy(q) ? 2 + Math.floor(g * 3) : g > 0.86 ? 2 : 1, h)) madeUp++;
+  }
+}
+console.log('row behind: real', real, 'made up', madeUp);
 function seedOf(i) { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); }
 { const c = {}; for (const b of buildings) c[b.k] = (c[b.k] || 0) + 1; console.log('buildings', buildings.length, 'no room for', dropped, c, 'names', named.length); }
 
@@ -310,6 +331,10 @@ function seedOf(i) { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Ma
 const coast = p => lineDist(p, water[0]), okTree = (t, g) => roadGap(t) > g && !inPoly(t, water[0]);
 for (const v of town.trees) { const t = T(v), g = roadGap(t); if (g > 60) continue; if (g > 1.8 && !inPoly(t, water[0])) trees.push([...t, R(1.9, 3.7), rnd() < (coast(t) < 60 ? 0.8 : 0.28) ? 1 : 0]); }
 for (const s of strips) if (s.c !== 'busway') for (const side of [-1, 1]) { const line = resample(s.p, 2); for (let i = 3; i < line.length - 2; i += Math.floor(R(8, minor(s.c) ? 34 : 18))) { const u = along(line, i), o = side * (s.hw + 3.5), t = [line[i][0] - u[1] * o, line[i][1] + u[0] * o]; if (okTree(t, 1.7) && fromSpine(t) < 60) trees.push([...t, R(1.2, 1.6), rnd() < 0.5 ? 2 : 3]); } }
+// the map has few trees, the city has many: shade along the streets and between the houses
+for (const s of strips) if (s.c !== 'busway' && s.c !== 'service') for (const side of [-1, 1]) { const line = resample(s.p, 2); for (let i = 4; i < line.length - 3; i += 3) {
+  const h = seedOf(i * 17 + side * 5 + Math.round(line[i][1])), g = seedOf(h * 733 + i); if (h > 0.62) continue; const u = along(line, i), o = side * (s.hw + 2.6 + g * g * 34), t = [line[i][0] - u[1] * o, line[i][1] + u[0] * o], r = 1.7 + 1.7 * seedOf(g * 511);
+  if (!okTree(t, 2.4) || fromSpine(t) > 90 || trees.some(e => e[3] < 2 && Math.abs(e[0] - t[0]) < 4.5 && Math.abs(e[1] - t[1]) < 4.5) || trees.some(e => e[3] > 1 && dist(e, t) < 3)) continue; trees.push([...t, r, coast(t) < 80 || h < 0.13 ? 1 : 0]); } }
 for (let i = 0; i < 600; i++) { const q = [posta[0] + R(-250, 1000), posta[1] + R(-100, 1300)]; if (inPoly(q, water[0]) && coast(q) > 6 && i % 6 === 0) trees.push([...q, 3.2, 4]); }
 for (const p of resample(water[0], 11)) { const q = [p[0] + R(-3, 3), p[1] + R(-3, 3)]; if (spine.some(s => dist(p, s) < 140) && okTree(q, 1.8)) trees.push([...q, R(2.4, 3.6), 1]); }
 const clear = trees.filter(t => { if (landmarks.some(l => dist([l.x, l.y], t) < Math.max(l.w, l.d) + 7)) return false; // keep the landmarks in view

@@ -61,10 +61,15 @@ namespace Darace.Sim
         // ---- churches ----
         static void StJoseph(ModelMaker m, ModelMaker r, ModelMaker p)
         {   // white Gothic walls, a long nave with lower aisles, and one thin spire over the door
-            const uint roof = 0x9C5A48FF, spire = 0x6E8278FF; m.Box(-11.5, 11.5, 4.1, 0, 9, White); m.Box(-11.5, 10.5, 7.3, 0, 4.6, White); Roof(r, -11.9, 11.7, 4.6, 8.8, 13.2, roof); m.Gable(-11.5, 4.1, 9, 13, White); m.Gable(11.5, 4.1, 9, 13, White);
+            const uint roof = 0xC0604AFF, spire = 0x6E8278FF; m.Box(-11.5, 11.5, 4.1, 0, 9, White); m.Box(-11.5, 10.5, 7.3, 0, 4.6, White); Roof(r, -11.9, 11.7, 4.6, 8.8, 13.2, roof); m.Gable(-11.5, 4.1, 9, 13, White); m.Gable(11.5, 4.1, 9, 13, White);
             foreach (int e in new[] { -1, 1 })
             {
                 r.Sheet(-11.8, 10.8, e * 7.7, 4.5, e * 4.1, 6.6, 0.12, roof);
+                for (int i = 0; i < 7; i++)
+                {   // a small gable over every window of the aisle
+                    double y = -9.9 + i * 3.1; int a = m.V(e * 7.34, y - 1.3, 4.5, White); m.V(e * 7.34, y + 1.3, 4.5, White); m.V(e * 7.34, y, 6.2, White); m.Mesh.Tri.Add(a); m.Mesh.Tri.Add(a + 1); m.Mesh.Tri.Add(a + 2);
+                    foreach (int f in new[] { -1, 1 }) { int v = r.V(e * 7.7, y + f * 1.5, 4.4, roof); r.V(e * 4.1, y + f * 1.5, 4.4, roof); r.V(e * 4.1, y, 6.45, roof); r.V(e * 7.7, y, 6.45, roof); r.Mesh.Quad(v, v + 1, v + 2, v + 3); }
+                }
                 for (int i = 0; i < 7; i++) { double y = -9.9 + i * 3.1; Lancet(p, true, e * 7.33, y, 1.3, 3.9, 0.5, Pane); Lancet(p, true, e * 4.13, y, 6.9, 8.6, 0.42, Pane); m.Box(y + 1.3, y + 1.8, 0.35, 0, 4.9, White, y + 1.35, y + 1.75, 0.15, e * 7.45); }
                 m.Slab(11.2, e * 5.8, 0.9, 0.9, 0, 7.2, White); m.Box(10.3, 12.1, 0.9, 7.2, 10.6, spire, 11.18, 11.22, 0.02, e * 5.8); Lancet(p, false, 12.13, e * 5.8, 3.4, 6.2, 0.35, Pane);
                 Lancet(p, true, e * 2.13, 12.9, 11.6, 15, 0.5, Dark); Lancet(p, true, e * 2.13, 12.9, 5.8, 8.8, 0.4, Pane);
@@ -126,7 +131,8 @@ namespace Darace.Sim
             // outside: floors standing on columns
             Ring(m, w * 0.93, d * 0.93, 0, w * 0.93, d * 0.93, 13, i => i % 2 == 0 ? 0x6B6862FFu : 0x77736CFFu); foreach (double z in new[] { 4.2, 8.6, 13.0, 17.4 }) { Ring(m, w * 1.01, d * 1.01, z, w * 1.01, d * 1.01, z + 1.0, i => White); Ring(m, w * 0.93, d * 0.93, z, w * 1.01, d * 1.01, z, i => Grey); }
             for (int i = 0; i < n; i += 2) { double a = i * 2 * Math.PI / n, x = Math.Cos(a), y = Math.Sin(a), q = 1 + (1 / Math.Pow(x * x * x * x + y * y * y * y, 0.25) - 1) * 0.6; m.Rod(y * d * q, x * w * q, 0, y * d * q, x * w * q, 17.6, 0.55, 0.45, White, 6); p.Rod(y * d * 1.02 * q, x * w * 1.02 * q, 17.6, y * d * 1.04 * q, x * w * 1.04 * q, 24.5, 0.3, 0.2, Steel, 6); p.Rod(y * d * 1.04 * q, x * w * 1.04 * q, 24.4, y * d * 0.76 * q, x * w * 0.76 * q, 21.4, 0.08, 0.08, Steel, 4); }
-            Ring(p, w * 1.05, d * 1.05, 20.6, w * 0.9, d * 0.9, 22.4, i => 0xEFEFEAFF); Ring(p, w * 0.9, d * 0.9, 22.4, w * 0.72, d * 0.72, 21.0, i => i % 2 == 0 ? 0xF4F4F0FFu : 0xE6E7E6FFu);
+            // the roof: cream cloth in deep folds all the way round, open in the middle
+            for (int i = 0; i < n; i++) for (int t = 0; t < 3; t++) { double K(int j) => 1.08 - j * 0.12 + (j == 0 ? 0.03 : 0); int V(int j, int e) { bool up = (e & 1) == 0; double k = K(j) + (j == 0 ? up ? 0.02 : -0.03 : 0); return P(p, w * k, d * k, (j == 0 ? 20.4 : j == 1 ? 22.6 : j == 2 ? 23.0 : 21.8) + (up ? 1.1 : -1.1) * (j == 3 ? 0.4 : 1), e, 0xF6EEDCD8); } p.Mesh.Quad(V(t, i), V(t + 1, i), V(t + 1, i + 1), V(t, i + 1)); }
         }
 
         /// <summary>Where a building's own name goes on its front, how big the letters are, and half the size of the board behind them.</summary>

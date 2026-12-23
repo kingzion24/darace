@@ -2,11 +2,12 @@
 """Downloads the real Dar es Salaam from Overture Maps (which carries OpenStreetMap) and writes
 data/dar-roads.geojson and data/dar-town.json. Run it again only to refresh the town:
 
-    pip install duckdb shapely
+    pip install duckdb shapely rasterio pyproj
     python3 tools/data/fetch.py <empty work folder>
 
 Overture has no lane counts and no bus lanes, so those come from OpenStreetMap: the lane counts by asking
-for the main roads by number, the bus lanes from data/dar-busways.geojson.
+for the main roads by number, the bus lanes from data/dar-busways.geojson. Few buildings have a height either:
+where Overture has none it is measured from Google's Open Buildings 2.5D Temporal (2023, CC BY 4.0).
 """
 import json, math, os, re, sys, time, urllib.error, urllib.request
 import duckdb
@@ -63,7 +64,7 @@ with open(os.path.join(data, 'dar-roads.geojson'), 'w') as f: f.write('{"type":"
 print(len(features), 'roads,', sum('lanes' in f['properties'] for f in features), 'with a lane count')
 
 # ---- buildings: every outline becomes one box, or a few when it is L- or U-shaped ----------------------
-main = unary_union([LineString([metres(c) for c in r['g']['coordinates']]).buffer(120) for r in roads if r['class'] in ('trunk', 'primary', 'secondary', 'tertiary')] + [Point(*metres(c)).buffer(r) for c, r in (((39.2885, -6.8165), 1300), ((39.2752, -6.8190), 1000))])  # and all of Posta and Kariakoo
+main = unary_union([LineString([metres(c) for c in r['g']['coordinates']]).buffer(230) for r in roads if r['class'] in ('trunk', 'primary', 'secondary', 'tertiary')] + [Point(*metres(c)).buffer(r) for c, r in (((39.2885, -6.8165), 1300), ((39.2752, -6.8190), 1000))])  # and all of Posta and Kariakoo
 KIND = {'mosque': 'm', 'church': 'c', 'cathedral': 'c', 'industrial': 'i', 'warehouse': 'i', 'hangar': 'i', 'school': 's', 'university': 's', 'college': 's', 'hospital': 's', 'public': 's', 'government': 's', 'commercial': 'b', 'retail': 'b', 'office': 'b', 'hotel': 'b', 'supermarket': 'b', 'apartments': 'a', 'roof': 'r', 'kiosk': 'b', 'train_station': 's'}
 def boxes(poly):
     rect = poly.minimum_rotated_rectangle
@@ -90,6 +91,22 @@ def boxes(poly):
             for i in range(i0, i1 + 1): grid[j][i] = False
         left -= n; u, v = (i0 + i1 + 1) / 2 * sx - l / 2, (j0 + j1 + 1) / 2 * sy - w / 2; out.append((mx + ux * u - uy * v, my + uy * u + ux * v, ux, uy, (i1 - i0 + 1) * sx / 2, (j1 - j0 + 1) * sy / 2))
     return out
+# heights seen from satellites, one value every half metre; the picture is wide, so only this part of it is fetched
+import numpy as np, rasterio
+from pyproj import Transformer
+from rasterio.windows import from_bounds
+utm = Transformer.from_crs(4326, 32737, always_xy=True); tall = os.path.join(work, 'heights.npz')
+if not os.path.exists(tall):
+    a, b = utm.transform(WEST, SOUTH), utm.transform(EAST, NORTH); parts = []; print('downloading heights')
+    for tile, top in (('j3wgS2F4weQ', 9253712), ('Jw3z5VsfxcY', 9241212)):
+        with rasterio.open(f'https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/185c4_2023_06_30/tile_{tile}.tif') as t:
+            parts.append(t.read((2, 3), window=from_bounds(a[0], max(a[1], top - 12500), b[0], min(b[1], top), t.transform).round_offsets().round_lengths()))
+    np.savez_compressed(tall, h=np.concatenate([p[0] for p in parts]).clip(0, 100).astype(np.float16), seen=(np.concatenate([p[1] for p in parts]).clip(0, 1) * 255).astype(np.uint8), at=[a[0], b[1]])
+tall = np.load(tall); high, seen, (west, north) = tall['h'], tall['seen'], tall['at']
+def floors_seen(poly):
+    """Floors by the height in the middle of the outline, 0 where nothing was seen."""
+    p = poly.centroid; lon, lat = p.x / KX + LON0, p.y / KY + LAT0; x, y = utm.transform(lon, lat); r = max(2, int(min(math.sqrt(poly.area) * .35, 12) * 2)); i, j = int((x - west) * 2), int((north - y) * 2)
+    q = (slice(max(0, j - r), j + r + 1), slice(max(0, i - r), i + r + 1)); ok = seen[q] > 90; return max(1, round(float(np.percentile(high[q][ok].astype(np.float32), 70)) / 3.3)) if ok.sum() > 8 else 0
 rows, named = [], []; area = box(*metres((WEST, SOUTH)), *metres((EAST, NORTH)))
 from shapely.prepared import prep
 near, inside = prep(main), prep(area)
@@ -98,7 +115,7 @@ for b in layer('theme=buildings/type=building', 'id, names.primary as name, heig
         poly = Polygon([metres(c) for c in ring])
         if not poly.is_valid: poly = poly.buffer(0)
         if poly.geom_type != 'Polygon' or poly.is_empty or not inside.contains(poly.centroid) or not near.contains(poly.centroid): continue
-        floors = b['num_floors'] or (round(b['height'] / 3.2) if b['height'] else 0); kind = KIND.get(b['class'], 'h'); parts = boxes(poly)
+        floors = b['num_floors'] or (round(b['height'] / 3.2) if b['height'] else floors_seen(poly)); kind = KIND.get(b['class'], 'h'); parts = boxes(poly)
         if not parts: continue
         if b['name']: named.append([b['name'].strip(), *degrees(poly.centroid.x, poly.centroid.y), floors, kind, len(rows), len(parts), round(poly.area)])
         for x, y, ux, uy, l, w in parts: rows.append([*degrees(x, y), round(ux * 1000), round(uy * 1000), round(l * 10), round(w * 10), floors, kind, len(parts)])
@@ -119,4 +136,4 @@ for s in layer('theme=base/type=infrastructure', 'names.primary as name, subtype
     if q and 20 < q[0][4] * 2 < 160 and q[0][5] * 2 < 14: stations.append([s['name'] or '', *degrees(q[0][0], q[0][1]), round(q[0][2] * 1000), round(q[0][3] * 1000), round(q[0][4] * 10), round(q[0][5] * 10)])
 print(len(trees), 'trees', len(stations), 'long platforms', [s[0] for s in stations])
 with open(os.path.join(data, 'dar-town.json'), 'w') as f:
-    f.write('{"source":"Overture Maps, OpenStreetMap contributors and others, ODbL",\n' + ',\n'.join(f'"{k}":[\n' + ',\n'.join(json.dumps(r, ensure_ascii=False, separators=(',', ':')) for r in v) + ']' for k, v in (('buildings', rows), ('named', named), ('sea', sea), ('trees', trees), ('stations', stations))) + '}\n')
+    f.write('{"source":"Overture Maps, OpenStreetMap contributors and others, ODbL; heights: Google Open Buildings 2.5D Temporal, CC BY 4.0",\n' + ',\n'.join(f'"{k}":[\n' + ',\n'.join(json.dumps(r, ensure_ascii=False, separators=(',', ':')) for r in v) + ']' for k, v in (('buildings', rows), ('named', named), ('sea', sea), ('trees', trees), ('stations', stations))) + '}\n')

@@ -19,8 +19,8 @@ namespace Darace
         {
             Light(); if (Application.isMobilePlatform) Less(1); var g = new MeshLists(); const float s = 9000, t = 7; // one big sheet of ground
             g.Quad(g.Vert(-s, -s, 0, -s / t, -s / t, 0xFFFFFFFF), g.Vert(s, -s, 0, s / t, -s / t, 0xFFFFFFFF), g.Vert(s, s, 0, s / t, s / t, 0xFFFFFFFF), g.Vert(-s, s, 0, -s / t, s / t, 0xFFFFFFFF));
-            Add("Ground", g, 0, "soil", Color.white, "Earth"); Add("Sea", MapMesh.Water(w), 1, "", Color.white, "Sea"); Add("Pavements", MapMesh.Roads(w, 1.5, MapMesh.Kerb), 2, "concrete", Color.white); Add("Roads", MapMesh.Roads(w, 0, MapMesh.Tarmac), 3, "road", Color.white);
-            Add("Markings", MapMesh.Markings(w), 4, "", Color.white); Add("Potholes", MapMesh.Holes(w), 5, "pothole", new Color(0.55f, 0.55f, 0.55f)); Art.Solid(transform, "Speed humps", Art.ToMesh(MapMesh.Humps(w)), Art.Surface("concrete")).shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Add("Ground", g, 0, "grass", Color.white, "Earth"); Add("Sea", MapMesh.Water(w), 1, "", Color.white, "Sea"); Add("Yards", MapMesh.Yards(w), 2, "concrete", Color.white); Add("Paving", MapMesh.Roads(w, 1.9, MapMesh.Paving, 4, true), 3, "slabs", Color.white); Add("Verges", MapMesh.Roads(w, 0.85, MapMesh.Grass), 4, "grass", Color.white); Add("Roads", MapMesh.Roads(w, 0, MapMesh.Tarmac), 5, "road", Color.white);
+            Add("Markings", MapMesh.Markings(w), 6, "", Color.white); Add("Potholes", MapMesh.Holes(w), 7, "pothole", new Color(0.55f, 0.55f, 0.55f)); Art.Solid(transform, "Speed humps", Art.ToMesh(MapMesh.Humps(w)), Art.Surface("concrete")).shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             var town = new GameObject("Buildings").transform; town.SetParent(transform, false); foreach (var block in TownMesh.Buildings(w).Values) foreach (var k in block) Art.Solid(town, k.Key, Art.ToMesh(k.Value), Art.Surface(k.Key));
             street = new GameObject("Close by").transform; street.SetParent(transform, false); plans = TownMesh.Details(w); StartCoroutine(Furnish());

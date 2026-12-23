@@ -6,6 +6,8 @@ namespace Darace.Sim
     public class Daylight
     {
         const double Lat = -6.81, Lon = 39.28, Rad = Math.PI / 180;
+        /// <summary>At midday the real sun stands almost overhead and shadows vanish. The light never goes above this, so there is always a soft shadow beside things.</summary>
+        const double Tallest = 44;
         /// <summary>Degrees: clockwise from north, and above the horizon.</summary>
         public double SunTurn, SunHeight;
         /// <summary>The light that throws shadows: the sun, or the moon at night.</summary>
@@ -22,8 +24,8 @@ namespace Darace.Sim
             new[] {  -6, .000, .000, .000, .130, .118, .185, .115, .130, .215, .130, .115, .150, .070, .055, .048, .075, .085, .170 },
             new[] {  -1, .000, .000, .000, .420, .270, .245, .200, .200, .300, .260, .200, .210, .120, .088, .068, .300, .250, .330 },
             new[] {   4, 1.15, .550, .200, .660, .430, .300, .280, .280, .380, .320, .260, .250, .160, .110, .075, .620, .500, .500 },
-            new[] {  14, 1.40, 1.00, .640, .600, .520, .500, .350, .380, .520, .350, .330, .380, .200, .150, .110, .900, .850, .850 },
-            new[] {  32, 1.34, 1.24, 1.07, .545, .586, .711, .381, .447, .657, .342, .365, .466, .218, .174, .132, 1.00, 1.00, 1.00 }, // measured from the photo of the sky
+            new[] {  14, 1.75, 1.13, .610, .690, .560, .520, .360, .390, .600, .370, .340, .460, .230, .170, .110, .960, .860, .860 },
+            new[] {  32, 1.56, 1.24, .800, .560, .600, .730, .300, .370, .640, .290, .300, .460, .210, .165, .105, .960, .970, 1.03 }, // warm sun, cool blue and purple shade
         };
 
         /// <summary>The time in Dar, which is three hours ahead of UTC all year.</summary>
@@ -39,7 +41,7 @@ namespace Darace.Sim
             int k = 0; while (k < Hours.Length - 2 && o.SunHeight > Hours[k + 1][0]) k++; double[] a = Hours[k], b = Hours[k + 1]; double t = Math.Max(0, Math.Min(1, (o.SunHeight - a[0]) / (b[0] - a[0])));
             double[] Mix(int c) { var m = new double[3]; for (int i = 0; i < 3; i++) m[i] = a[1 + 3 * c + i] + (b[1 + 3 * c + i] - a[1 + 3 * c + i]) * t; return m; }
             o.Key = Mix(0); o.Haze = Mix(1); o.FromSky = Mix(2); o.FromSide = Mix(3); o.FromGround = Mix(4); o.Sky = Mix(5);
-            bool moon = o.SunHeight < -3; o.KeyTurn = moon ? (o.SunTurn + 180) % 360 : o.SunTurn; o.KeyHeight = moon ? 50 : Math.Max(2.5, o.SunHeight); // the change happens while neither gives light
+            bool moon = o.SunHeight < -3; o.KeyTurn = moon ? (o.SunTurn + 180) % 360 : o.SunTurn; o.KeyHeight = moon ? 50 : Math.Max(2.5, Math.Min(Tallest, o.SunHeight)); // the change happens while neither gives light
             o.Lamps = Ease((5 - o.SunHeight) / 7); o.Stars = Ease((-6 - o.SunHeight) / 6); return o;
         }
         static double Ease(double t) { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); }
