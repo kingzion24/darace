@@ -172,7 +172,7 @@ Mwendokasi: the lanes run without gaps on the roads where they are open or nearl
 
 Between Kimara Mwisho and Stop Over the lanes to town are being rebuilt, so traffic to town drives on the bus lane beside them. The owner told us this; where exactly the works begin and end is our estimate.
 
-Traffic lights stand where the open map has them, at the junctions of the mwendokasi roads, and on Kilwa Road also at both ends of each station, where people cross. The last two follow what TANROADS said in September 2024. How long they stay red is ours.
+Traffic lights stand where OpenStreetMap has them (23 December 2026), and nowhere else, except on Kilwa Road: there TANROADS said in September 2024 that the mwendokasi has them at the junctions and at both ends of each station, where people cross, and the open map does not show them yet. How long they stay red is ours.
 
 Universities and colleges stand where the open map has them. Their gates are made up. Petrol stations, malls, supermarkets and restaurant chains near the road have a tall sign with their real name. Where the billboards stand is made up, and so is everything they advertise, except this game: no real company is shown.
 

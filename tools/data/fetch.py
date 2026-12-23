@@ -10,7 +10,7 @@ for the main roads by number, the bus lanes from data/dar-busways.geojson. Few b
 where Overture has none it is measured from Google's Open Buildings 2.5D Temporal (2023, CC BY 4.0).
 How high the ground lies comes from the Copernicus DEM GLO-30, one height every 30 metres.
 """
-import json, math, os, subprocess, sys, time, urllib.error, urllib.request
+import json, math, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from multiprocessing import Pool
 import duckdb, numpy as np, rasterio
@@ -240,7 +240,15 @@ sea = [[list(degrees(*c)) for c in parts[0].simplify(3).exterior.coords[:-1]]]
 trees = [degrees(*metres(t['g']['coordinates'])) for t in layer('theme=base/type=land', 'subtype, class, names.primary as name') if t['class'] == 'tree' and t['g']['type'] == 'Point']
 trees = [list(t) for t in trees if within(town, (t[0] / 1e6, t[1] / 1e6))]
 stops = [[s['name'], *degrees(*metres(s['g']['coordinates']))] for s in layer('theme=base/type=infrastructure', 'names.primary as name, subtype, class') if s['class'] in ('bus_stop', 'bus_station') and s['g']['type'] == 'Point' and s['name'] and within(town, s['g']['coordinates'])]
-lights = [list(degrees(*metres(s['g']['coordinates']))) for s in layer('theme=base/type=infrastructure', 'names.primary as name, subtype, class') if s['class'] == 'traffic_signals' and s['g']['type'] == 'Point' and within(town, s['g']['coordinates'])]
+# traffic lights as the open map has them today, also the ones where only people cross: Overture does not say which crossings have lights, so ask OpenStreetMap itself
+file = os.path.join(work, 'lights.json')
+if not os.path.exists(file):
+    area = f'({SOUTH},{WEST},{NORTH},{EAST})'
+    q = urllib.request.Request('https://maps.mail.ru/osm/tools/overpass/api/interpreter', urllib.parse.urlencode({'data': f'[out:json][timeout:90];(node[highway=traffic_signals]{area};node[crossing=traffic_signals]{area};);out;'}).encode(), {'User-Agent': 'game-map-tool/1.0'})
+    with urllib.request.urlopen(q, timeout=120) as a: found = json.load(a)
+    if not found['elements']: raise SystemExit('the open map sent no traffic lights: try again later')
+    json.dump(found, open(file, 'w'))
+lights = [list(degrees(*metres((e['lon'], e['lat'])))) for e in sorted(json.load(open(file))['elements'], key=lambda e: e['id']) if within(town, (e['lon'], e['lat']))]
 stations = []
 for s in layer('theme=base/type=infrastructure', 'names.primary as name, subtype, class'):
     if s['class'] not in ('platform', 'bus_stop', 'bus_station') or s['g']['type'] != 'Polygon': continue

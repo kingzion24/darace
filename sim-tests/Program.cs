@@ -121,8 +121,8 @@ class Program
                 { var a = r.Active[i]; var b = r.Active[j]; double dx = a.X - b.X, dy = a.Y - b.Y; if (dx * dx + dy * dy < 1.5 && !Race.Apart(a.Level, b.Level)) pairs++; }
             }
         }
-        gaps.Sort(); double mid = gaps.Count > 0 ? gaps[gaps.Count / 2] : 0; Say($"      {turning} times a car was seen turning: {slides} slid sideways, {spins} turned on the spot; {pairs * 100.0 / all:0.0} in 100 cars inside another; {red} ran a red light; {yields} let the player through, {hits} were hit, half of them passed within {mid:0.0} m");
-        Check(turning > 500 && slides < turning * 0.01 && spins == 0, "traffic steers with the front wheels"); Check(pairs < all * 0.02, "cars keep apart"); Check(red <= 2, "traffic stops at red"); Check(yields > 10 && hits < yields * 0.25 && mid < 8, "traffic lets the player through, closely");
+        double close = gaps.Count(g => g < 5) * 100.0 / Math.Max(1, gaps.Count); Say($"      {turning} times a car was seen turning: {slides} slid sideways, {spins} turned on the spot; {pairs * 100.0 / all:0.0} in 100 cars inside another; {red} ran a red light; {yields} let the player through, {hits} were hit, {close:0} in 100 of the others passed within 5 m");
+        Check(turning > 500 && slides < turning * 0.01 && spins == 0, "traffic steers with the front wheels"); Check(pairs < all * 0.02, "cars keep apart"); Check(red <= 2, "traffic stops at red"); Check(yields > 10 && hits < yields * 0.25 && close > 30, "traffic lets the player through, closely");
     }
     /// <summary>Cars never jump, and only ever come into view far away. Behind the player they may leave at the edge of the map.</summary>
     static void Cars(World w)
