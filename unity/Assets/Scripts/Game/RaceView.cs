@@ -61,7 +61,7 @@ namespace Darace
             foreach (var e in race.Events)
             {
                 var p = new Vector2((float)e.X, (float)-e.Y); float w = (float)e.Power;
-                if (e.Kind == EventKind.Crash) { shake = Mathf.Max(shake, w); for (int i = 0; i < 9; i++) { var fly = Random.insideUnitCircle * 9; Fx("spark", p, fly, Random.Range(0.2f, 0.45f), -0.6f, 1, 20, new Vector2(Vector2.Dot(fly, new Vector2(dir.y, -dir.x)), 3)); } for (int i = 0; i < 3; i++) Fx("dust", p, Random.insideUnitCircle * 2, 0.9f, 2.2f, 0.4f, 19, Vector2.up, new Color(0.72f, 0.66f, 0.58f)); }
+                if (e.Kind == EventKind.Crash || e.Kind == EventKind.Fall) { shake = Mathf.Max(shake, w); for (int i = 0; i < 9; i++) { var fly = Random.insideUnitCircle * 9; Fx("spark", p, fly, Random.Range(0.2f, 0.45f), -0.6f, 1, 20, new Vector2(Vector2.Dot(fly, new Vector2(dir.y, -dir.x)), 3)); } for (int i = 0; i < 3; i++) Fx("dust", p, Random.insideUnitCircle * 2, 0.9f, 2.2f, 0.4f, 19, Vector2.up, new Color(0.72f, 0.66f, 0.58f)); }
                 if (e.Kind == EventKind.Pothole) { shake = Mathf.Max(shake, w * 0.6f); for (int i = 0; i < 3; i++) Fx("dust", p, Random.insideUnitCircle * 3, 0.8f, 2, 0.6f, 5, Vector2.up, new Color(0.66f, 0.54f, 0.41f)); }
                 if (e.Kind == EventKind.Bump) { shake = Mathf.Max(shake, w * 0.4f); for (int i = 0; i < 2; i++) Fx("dust", now - dir * (float)race.V.Reach, Random.insideUnitCircle * 2, 0.6f, 1.6f, 0.35f, 5, Vector2.up, new Color(0.66f, 0.54f, 0.41f)); }
             }
@@ -81,7 +81,7 @@ namespace Darace
             if (race == null) return;
             Vector2 p = Vector2.Lerp(prev, now, a), d = Vector2.Lerp(prevDir, dir, a).normalized; float speed = (float)race.Speed; var s4 = Vector4.Lerp(swayBefore, sway, a);
             // the body moves on its springs over the wheels; the bodaboda leans into the turn as a whole, and a bajaji thrown about lifts a wheel
-            var rot = Facing(d); tip = Mathf.MoveTowards(tip, race.Tipping ? Mathf.Sign((float)race.Roll) * 10 : 0, dt * (race.Tipping ? 45 : 30)); float lean = race.V.Id == "boda" ? -s4.w * 30 * Mathf.Clamp01(speed / 8) : tip;
+            var rot = Facing(d); tip = Mathf.MoveTowards(tip, (float)race.Tip * 84, dt * (race.Down > 0 ? 260 : 150)); float lean = race.V.Id == "boda" ? tip + (race.Down > 0 ? 0 : -s4.w * 30 * Mathf.Clamp01(speed / 8)) : tip;
             body.localPosition = new Vector3(p.x, p.y, -Mathf.Abs(Mathf.Sin(tip * Mathf.Deg2Rad)) * (float)race.V.Radius); body.localRotation = rot * Quaternion.Euler(0, lean, 0);
             tint.Clear(); Jiggle(s4, speed, dt); tint.SetVector("_Sway", new Vector4(s4.x, s4.y, s4.z)); if (race.V.Id == "boda") tint.SetVector("_Rider", new Vector4(loose.x, loose.y, loose.z, Mathf.Sin(shift * Mathf.PI))); skin.SetPropertyBlock(tint); tint.Clear();
             var words = slogan.transform; float high = 1.21f - 0.45f; words.localPosition = new Vector3(-s4.x * high, -3.13f - s4.y * high, -(1.21f + s4.z - 3.13f * s4.y)); words.localRotation = Quaternion.AngleAxis(-Mathf.Atan(s4.x) * Mathf.Rad2Deg, Vector3.up) * Quaternion.LookRotation(Vector3.up, Art.Up);
@@ -93,7 +93,7 @@ namespace Darace
             foreach (var c in race.Active)
             {
                 if (n == cars.Count) { cars.Add(Solid()); shades.Add(Art.Stamp(transform, "shadow", -10)); }
-                var k = TrafficKind.All[c.Kind]; var r = cars[n]; var s = shades[n]; if (!r.gameObject.activeSelf) r.gameObject.SetActive(true); s.enabled = true; float late = (float)c.Now * (1 - a) / Race.Hz;
+                var k = TrafficKind.All[c.Kind]; var r = cars[n]; var s = shades[n]; if (!r.gameObject.activeSelf) r.gameObject.SetActive(true); s.enabled = true; float late = (float)(c.Now + c.Push) * (1 - a) / Race.Hz;
                 var q = new Vector2((float)(c.X - c.Hx * late), (float)-(c.Y - c.Hy * late)); bool light = c.Far > (r.sharedMesh == Art.Model(k.Sprite) ? 62 * 62 : 55 * 55); Art.Wear(r, light ? k.Sprite + "_far" : k.Sprite); r.transform.localPosition = q; r.transform.localRotation = Art.Facing(c.Hx, c.Hy) * Quaternion.Euler(0, 0, -(float)c.SideV * 2);
                 if (dark > 0.01f) { if (carLamps.Count <= n) carLamps.Add(null); carLamps[n] = Lamps(r.transform, k.Sprite, k.HalfL, k.HalfW, k.Sprite == "traffic_boda", carLamps[n]); }
                 Shade(s, q, r.transform.localRotation, (float)k.HalfL, (float)k.HalfW); n++;
@@ -113,7 +113,7 @@ namespace Darace
                 g.Body.transform.localPosition = g.Pos; g.Body.transform.localRotation = Facing(g.Dir); g.Label.transform.position = new Vector3(g.Pos.x, g.Pos.y, g.Vehicle == 0 ? -3.1f : -2.2f); g.Label.transform.rotation = cam.transform.rotation;
             }
 
-            dustT += dt * speed;
+            dustT += dt * speed; if (race.Dusty && speed > 6 && dustT > 2.5f) { dustT = 0; Fx("dust", p - d * (float)race.V.Reach, Random.insideUnitCircle - d, 1.2f, 2.4f, 0.4f, 3, Vector2.up, new Color(0.8f, 0.64f, 0.45f)); } // sand at the edge of the road
             // exhaust, when pulling away
             if (speed > 0.5f && speed < 9) { exhaustT += dt; if (exhaustT > 0.09f) { exhaustT = 0; float side = race.V.Id == "daladala" ? 0.62f : 0.25f; Fx("dust", p - d * ((float)race.V.Half + 0.1f) + new Vector2(d.y, -d.x) * side, -d * 0.8f + Random.insideUnitCircle * 0.2f, 0.8f, 1.6f, 0.2f, 3, Vector2.up, new Color(0.3f, 0.3f, 0.31f)); } }
             if (race.Boost > 0 && dustT > 2) { dustT = 0; Fx("dust", p - d * (float)race.V.Half, -d * 4, 0.4f, 1, 0.8f, 3, Vector2.up, Config.Sun); }
@@ -128,7 +128,7 @@ namespace Darace
         void Jiggle(Vector4 s, float speed, float dt)
         {
             dt = Mathf.Min(dt, 0.04f); var want = new Vector3(-s.w * 0.16f, -(float)race.Pitch * 0.2f, -s.z * 0.9f); looseV += ((want - loose) * 130 - looseV * 6.5f) * dt; loose += looseV * dt; loose = new Vector3(Mathf.Clamp(loose.x, -0.4f, 0.4f), Mathf.Clamp(loose.y, -0.3f, 0.4f), Mathf.Clamp(loose.z, -0.05f, 0.22f));
-            int g = Mathf.FloorToInt(Mathf.Clamp01(speed / (float)race.V.Top) * 3.6f); shiftWait -= dt; shift = Mathf.Max(0, shift - dt * 3.2f); if (g != gear && shiftWait <= 0) { gear = g; shift = 1; shiftWait = 0.45f; looseV += new Vector3(0, 0.9f, 0.25f); }
+            int g = race.Gear; shiftWait -= dt; shift = Mathf.Max(0, shift - dt * 3.2f); if (g != gear && shiftWait <= 0) { gear = g; shift = 1; shiftWait = 0.45f; looseV += new Vector3(0, 0.9f, 0.25f); }
             if (!crew) return; bool konda = race.V.Id == "daladala"; float hum = Mathf.Sin(Time.time * 47) * 0.004f; crew.localPosition = konda ? new Vector3(-1.28f - s.x * 0.6f, 0.8f, -0.42f - s.z) : new Vector3(0, 0.1f, -0.62f - s.z - loose.z + hum);
             crew.localRotation = Quaternion.Euler(-loose.y * 55, 0, 0) * Quaternion.Euler(0, (konda ? -9 : 0) + loose.x * 60, konda ? 25 : 0);
         }
@@ -191,7 +191,10 @@ namespace Darace
         float[] Clear(Vector2 p, Vector2 d)
         {
             var near = new List<Building>(); foreach (var b in race.World.Buildings) if (System.Math.Abs(b.X - p.x) < 70 && System.Math.Abs(b.Y + p.y) < 70) near.Add(b); // all rows, also the ones you cannot bump into
-            var free = new float[Steps]; for (int i = 0; i < Steps; i++) { var way = Way(d, i); float far = 5; while (far < 26 && !near.Exists(b => Covers(b, p + way * (far + 2), RingHeight(far)))) far += 0.5f; free[i] = far; }
+            var round = new List<Vector3>(); void Round(double x, double y, float r) { var q = new Vector3((float)x, (float)-y, r); if (((Vector2)q - p).sqrMagnitude < 70 * 70) round.Add(q); } // tree crowns and landmarks, with their size
+            var t = race.World.Data.trees; for (int i = 0; i + 3 < t.Length; i += 4) if (t[i + 3] < 2) Round(t[i] / 10.0, t[i + 1] / 10.0, t[i + 2] / 10f + 0.8f); foreach (var q in race.World.Data.landmarks) Round(q.x / 10.0, q.y / 10.0, q.n == "landmark_askari" || q.n == "landmark_clocktower" || q.n == "landmark_uhuru" ? 4 : q.n == "landmark_stadium" ? 60 : 13);
+            bool Blocked(Vector2 q, float height) => near.Exists(b => Covers(b, q, height)) || round.Exists(c => ((Vector2)c - q).sqrMagnitude < c.z * c.z);
+            var free = new float[Steps]; for (int i = 0; i < Steps; i++) { var way = Way(d, i); float far = 5; while (far < 26 && !Blocked(p + way * (far + 2), RingHeight(far))) far += 0.5f; free[i] = far; }
             var low = new float[Steps]; for (int i = 0; i < Steps; i++) { low[i] = 99; for (int k = -3; k <= 3; k++) low[i] = Mathf.Min(low[i], free[(i + k + Steps) % Steps]); }
             var even = new float[Steps]; for (int i = 0; i < Steps; i++) for (int k = -3; k <= 3; k++) even[i] += low[(i + k + Steps) % Steps] / 7; return even; // an even path that never goes further out than it can
         }

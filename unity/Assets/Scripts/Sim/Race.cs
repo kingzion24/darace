@@ -7,26 +7,35 @@ namespace Darace.Sim
     public class VehicleSpec
     {
         public string Id, Name, Blurb;
-        public double Mass, Top, Accel, Brake, Corner, TurnRadius, SteerRate, Grip, Radius, Reach, Half, HoleLoss;
+        /// <summary>Mass in tonnes, with driver and passengers. Top is the speed on a flat road with no wind shelter. Corner and Brake are the most the tyres can give, in m/s2.</summary>
+        public double Mass, Top, Brake, Corner, TurnRadius, SteerRate, Radius, Reach, Half, HoleLoss;
+        /// <summary>Engine: Pull is the push in first gear (m/s2), Gears the speed at which each gear runs out, Shift how long a change takes, Drag the wind.</summary>
+        public double Pull, Shift, Drag; public double[] Gears;
+        /// <summary>High is how far the weight sits up, against the length between the wheels: more means more dive and lighter back wheels when braking. Peak is the slip angle (radians) at which the tyres hold best.</summary>
+        public double High, Peak;
         /// <summary>How fast the weight moves over in a corner (RollK), how soon it stops rocking (RollC), and how much grip is missing until it has settled (Sway).</summary>
         public double RollK, RollC, Sway;
         /// <summary>Suspension: stiffness, damping, how hard bumps throw it up, and how much grip it loses while it is up.</summary>
         public double Spring, Damp, Kick, Hop;
-        /// <summary>In a drift: how much tighter it turns, how much the tyres still hold sideways, and how much of the slide becomes speed again.</summary>
-        public double DriftTurn, DriftGrip, DriftKeep;
-        public bool Tips;           // bajaji: three wheels, so one lifts when it is thrown about
+        /// <summary>In a drift: how much the back tyres still hold.</summary>
+        public double DriftGrip;
+        public bool Tips;           // bajaji: three wheels, so it can lift one and fall over
+        public bool Falls;          // bodaboda: a hard crash throws it down
         public bool Slips;          // bajaji: traffic moves over for it, and squeezing past gives a boost
         public static readonly VehicleSpec[] All =
         {
             new VehicleSpec { Id = "daladala", Name = "Daladala", Blurb = "Heavy and fastest flat out. Brake early for corners.",
-                Mass = 7, Top = 40, Accel = 9, Brake = 24, Corner = 19, TurnRadius = 9, SteerRate = 5, Grip = 5, Radius = 1.1, Reach = 2.0, Half = 3.1, HoleLoss = 0.14,
-                RollK = 26, RollC = 5, Sway = 0.3, Spring = 75, Damp = 5.5, Kick = 0.5, Hop = 1.6, DriftTurn = 1.45, DriftGrip = 0.3, DriftKeep = 0.35 },
-            new VehicleSpec { Id = "boda", Name = "Bodaboda", Blurb = "Quick off the line and sharp in turns. One crash costs you.",
-                Mass = 0.4, Top = 33, Accel = 14, Brake = 30, Corner = 38, TurnRadius = 4.5, SteerRate = 10, Grip = 11, Radius = 0.5, Reach = 0.7, Half = 1.3, HoleLoss = 0.3,
-                RollK = 200, RollC = 24, Sway = 0.1, Spring = 230, Damp = 15, Kick = 1.1, Hop = 3, DriftTurn = 1.3, DriftGrip = 0.45, DriftKeep = 0.3 },
-            new VehicleSpec { Id = "bajaji", Name = "Bajaji", Blurb = "Slowest engine, but it slips through traffic and gains speed.",
-                Mass = 0.8, Top = 28, Accel = 9, Brake = 24, Corner = 26, TurnRadius = 5, SteerRate = 8, Grip = 8, Radius = 0.7, Reach = 0.8, Half = 1.5, HoleLoss = 0.24, Slips = true,
-                RollK = 85, RollC = 8, Sway = 0.18, Spring = 150, Damp = 9, Kick = 0.9, Hop = 2.4, DriftTurn = 1.35, DriftGrip = 0.4, DriftKeep = 0.4, Tips = true },
+                Mass = 5, Top = 38, Brake = 12, Corner = 13, TurnRadius = 7.5, SteerRate = 4, Radius = 1.1, Reach = 2.0, Half = 3.1, HoleLoss = 0.1,
+                Pull = 9, Shift = 0.3, Drag = 0.0011, Gears = new[] { 9, 15, 22, 30, 39.0 }, High = 0.27, Peak = 0.13,
+                RollK = 26, RollC = 5, Sway = 0.2, Spring = 75, Damp = 5.5, Kick = 0.5, Hop = 1.6, DriftGrip = 0.62 },
+            new VehicleSpec { Id = "boda", Name = "Bodaboda", Blurb = "Quick off the line and sharp in turns. One crash and you are on the ground.",
+                Mass = 0.3, Top = 32, Brake = 13, Corner = 16, TurnRadius = 3.5, SteerRate = 8, Radius = 0.5, Reach = 0.7, Half = 1.3, HoleLoss = 0.2,
+                Pull = 12, Shift = 0.14, Drag = 0.0026, Gears = new[] { 9, 14, 20, 26, 33.0 }, High = 0.42, Peak = 0.1,
+                RollK = 200, RollC = 24, Sway = 0.1, Spring = 230, Damp = 15, Kick = 1.1, Hop = 3, DriftGrip = 0.7, Falls = true },
+            new VehicleSpec { Id = "bajaji", Name = "Bajaji", Blurb = "Slowest engine, but traffic makes room for it. Turn too hard and it falls over.",
+                Mass = 0.6, Top = 28, Brake = 11, Corner = 13, TurnRadius = 4, SteerRate = 7, Radius = 0.65, Reach = 0.8, Half = 1.5, HoleLoss = 0.16, Slips = true,
+                Pull = 10, Shift = 0.2, Drag = 0.0031, Gears = new[] { 8, 14, 21, 29.0 }, High = 0.35, Peak = 0.12,
+                RollK = 85, RollC = 8, Sway = 0.15, Spring = 150, Damp = 9, Kick = 0.9, Hop = 2.4, DriftGrip = 0.66, Tips = true },
         };
     }
 
@@ -40,9 +49,9 @@ namespace Darace.Sim
             new TrafficKind { Sprite = "traffic_car_red", HalfL = 2.1, HalfW = 0.9, Mass = 1.4, Weight = 9 },
             new TrafficKind { Sprite = "traffic_car_blue", HalfL = 2.1, HalfW = 0.9, Mass = 1.4, Weight = 9 },
             new TrafficKind { Sprite = "traffic_taxi", HalfL = 2.1, HalfW = 0.9, Mass = 1.4, Weight = 8 },
-            new TrafficKind { Sprite = "traffic_daladala", HalfL = 3.1, HalfW = 1.15, Mass = 4, Weight = 12 },
-            new TrafficKind { Sprite = "traffic_bajaji", HalfL = 1.5, HalfW = 0.75, Mass = 0.8, Weight = 12 },
-            new TrafficKind { Sprite = "traffic_boda", HalfL = 1.3, HalfW = 0.5, Mass = 0.4, Weight = 8 },
+            new TrafficKind { Sprite = "traffic_daladala", HalfL = 3.1, HalfW = 1.15, Mass = 5, Weight = 12 },
+            new TrafficKind { Sprite = "traffic_bajaji", HalfL = 1.5, HalfW = 0.75, Mass = 0.6, Weight = 12 },
+            new TrafficKind { Sprite = "traffic_boda", HalfL = 1.3, HalfW = 0.5, Mass = 0.3, Weight = 8 },
             new TrafficKind { Sprite = "traffic_truck", HalfL = 4.2, HalfW = 1.2, Mass = 9, Weight = 6 },
             new TrafficKind { Sprite = "traffic_brt", HalfL = 6, HalfW = 1.22, Mass = 12, Weight = 0 },
         };
@@ -51,13 +60,13 @@ namespace Darace.Sim
 
     public class TrafficCar
     {
-        public int Kind, Dir, Strip, Row; public double Speed, Now = 10, Lane, Side, SideV, Push, Stun, Far; public bool Passed; public uint Luck;
+        public int Kind, Dir, Strip, Row; public double Speed, Now = 10, Lane, Side, SideV, Push, Stun, Far, Spin; public bool Passed; public uint Luck;
         public double S, X, Y, Hx, Hy;      // where it is this tick
         public int ActiveTick = -9, Next; public double Waited, OffX, OffY, LastX, LastY, SeenX, SeenY;
     }
 
     [Flags] public enum Input : byte { None = 0, Left = 1, Right = 2, Brake = 4, Gas = 8 }
-    public enum EventKind { Crash, Scrape, Slip, Rescue, Finish, Pothole, Busted, Unseen, Bump, Drift }
+    public enum EventKind { Crash, Scrape, Slip, Rescue, Finish, Pothole, Busted, Unseen, Bump, Drift, Fall, Rise }
     /// <summary>What traffic police stop you for, if they see it.</summary>
     public enum Offence { None, Speeding, WrongWay, BusLane, Crash }
     public struct RaceEvent { public EventKind Kind; public double X, Y, Power; }
@@ -66,7 +75,7 @@ namespace Darace.Sim
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 7;
+        public const int Version = 8;
         public const int Hz = 60, MaxTicks = Hz * 60 * 10;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
         public const double BackSpeed = 5, SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
@@ -75,9 +84,16 @@ namespace Darace.Sim
         public readonly World World; public readonly Route Route; public readonly VehicleSpec V;
         public double X, Y, Hx, Hy, Vx, Vy, Steer, Boost, Stun, Held; public int Tick; public bool Finished, Sliding;
         /// <summary>Weight: Roll is 1 when it has gone fully over to the left (a hard right turn), Pitch is -1 under full braking. Z is how far the body is above its rest, in metres.</summary>
-        public double Roll, Pitch, Z; double rollV, pitchV, vz, lastF, pulled; int lastHump = -1;
+        public double Roll, Pitch, Z; double rollV, pitchV, vz, lastF, pulled, tipV, shiftT, gap, shaken; int lastHump = -1;
         /// <summary>Drifting starts with a tap on the brake in a hard turn. DriftTime is how long this one has lasted.</summary>
-        public bool Drifting, Tipping; public double DriftTime; double driftSide; int backTicks;
+        public bool Drifting; public double DriftTime;
+        /// <summary>Turning speed of the vehicle itself, in radians a second, to the right. The tyres decide it, not the steering.</summary>
+        public double Turn;
+        /// <summary>Which gear, how fast the engine turns (1 is the most), and how much a bus or truck in front keeps the wind off you (0 to 1).</summary>
+        public int Gear; public double Rpm = 0.3, Draft;
+        /// <summary>How far it has tipped over: 0 on its wheels, 1 (left) or -1 (right) on its side. Down counts the seconds until it stands again. Dusty: a wheel runs on the sand at the edge.</summary>
+        public double Tip, Down; public bool Dusty; public bool Tipping => Tip != 0 && Down <= 0;
+        double driftSide; int backTicks; bool climbing;
         public int StripUnder = -1; public readonly List<RaceEvent> Events = new List<RaceEvent>();
         public readonly List<TrafficCar> Active = new List<TrafficCar>();
         readonly List<TrafficCar> cars = new List<TrafficCar>(); double safeX, safeY, safeHx, safeHy, nextX, nextY, nextHx, nextHy; int stuckTicks, lastHole = -1, seenTicks; readonly bool[] stopped; readonly int[] sins;
@@ -138,41 +154,75 @@ namespace Darace.Sim
 
         void Emit(EventKind k, double x, double y, double p) => Events.Add(new RaceEvent { Kind = k, X = x, Y = y, Power = p });
 
+        /// <summary>How much of its grip a tyre gives at a slip angle, where 1 is the best angle: it bites, peaks, and then lets go a little.</summary>
+        static double Bite(double s) { double c = 2 * s / (1 + s * s); return s > 1 ? Math.Max(0.8, c) : s < -1 ? Math.Min(-0.8, c) : c; }
+
+        /// <summary>The vehicle on its tyres. Front and back wheels each have the grip their share of the weight gives them, and use it up between turning, braking and pulling away.</summary>
         void Drive(Input input)
         {
-            World.RoadGap(X, Y, out StripUnder);
-            double f = Speed, rx = -Hy, ry = Hx, lat = Vx * rx + Vy * ry;
-            double want = ((input & Input.Right) != 0 ? 1 : 0) - ((input & Input.Left) != 0 ? 1 : 0), step = V.SteerRate * Dt;
+            gap = World.RoadGap(X, Y, out StripUnder); Dusty = gap + V.Radius > -0.45;
+            double f = Speed, lat = Vy * Hx - Vx * Hy; Boost = Math.Max(0, Boost - Dt); Stun = Math.Max(0, Stun - Dt); if (Down > 0) { Lie(f, lat); return; }
+            double want = ((input & Input.Right) != 0 ? 1 : 0) - ((input & Input.Left) != 0 ? 1 : 0), step = V.SteerRate * Dt; Steer += Math.Max(-step, Math.Min(step, want - Steer));
             bool brake = (input & Input.Brake) != 0, gas = (input & Input.Gas) != 0 && !brake, back = brake && Held <= 0; if (Held > 0) { Held = Math.Max(0, Held - (f < 1 ? Dt : 0)); brake = true; }
-            Steer += Math.Max(-step, Math.Min(step, want - Steer));
+            double fast = Math.Max(4, Math.Abs(f)), wheels = 2 * V.Reach; // distance between front and back wheels
 
-            Boost = Math.Max(0, Boost - Dt); Stun = Math.Max(0, Stun - Dt);
-            double top = V.Top + (Boost > 0 ? 7 : 0), r = f / top;
-            double load = 1 - Math.Min(0.75, V.Hop * Math.Max(0, Z)); // light wheels do not hold the road
-            if (!Drifting) { if (brake && Held <= 0 && f > 11 && Math.Abs(Steer) > 0.5) { Drifting = true; DriftTime = 0; driftSide = Steer > 0 ? 1 : -1; } }
-            else
-            {   // straighten up or steer against it to come out; a long, clean one pays back a little speed
-                DriftTime += Dt; if (f < 8 || Held > 0 || Steer * driftSide < 0.15) { Drifting = false; if (f >= 8 && Held <= 0 && DriftTime > 0.6) { Boost = Math.Max(Boost, Math.Min(1, DriftTime * 0.5)); Emit(EventKind.Drift, X, Y, Math.Min(1, DriftTime / 2)); } }
+            // a tap on the brake in a hard turn makes the back step out; holding the turn keeps it out, straightening up brings it back
+            if (!Drifting) { if (brake && Held <= 0 && f > 10 && Math.Abs(Steer) > 0.5) { Drifting = true; DriftTime = 0; driftSide = Steer > 0 ? 1 : -1; Emit(EventKind.Drift, X, Y, Math.Min(1, f / 30)); } }
+            else { DriftTime += Dt; if (f < 7 || Held > 0 || Steer * driftSide < 0.15) Drifting = false; }
+
+            // engine and gearbox
+            var gears = V.Gears; shiftT = Math.Max(0, shiftT - Dt); Rpm = Math.Max(0.3, Math.Min(1.05, f / gears[Gear]));
+            if (shiftT <= 0) { if (f > gears[Gear] * 0.96 && Gear < gears.Length - 1 && gas) { Gear++; shiftT = V.Shift; } else if (Gear > 0 && f < gears[Gear - 1] * 0.75) Gear--; }
+            double ratio = gears[0] / gears[Gear], pull = 0, drag = V.Drag * (1 - 0.6 * Draft) * f * Math.Abs(f) + (f > 0.1 ? 0.15 : 0);
+            if (gas && Stun <= 0 && shiftT <= 0) pull = f < 0 ? V.Pull : Rpm >= 1.05 ? 0 : V.Pull * ratio * (1 - 1.1 * (Rpm - 0.65) * (Rpm - 0.65)); if (gas && Boost > 0) pull += 2.5;
+            if (!gas && !brake && f > 0) drag += 0.9 + 3 * ratio * Rpm; // foot off the gas: the engine holds it back
+            backTicks = back && f < 0.5 ? backTicks + 1 : 0; bool reverse = backTicks > Hz / 5; if (reverse) { brake = false; pull = f > -BackSpeed ? -5 : 0; drag = 0; }
+
+            // where the weight is: forward under braking, off the road over a bump, and less grip until it has gone over in a corner
+            double load = (1 - Math.Min(0.75, V.Hop * Math.Max(0, Z))) * (Dusty ? 0.82 : 1) * (1 - V.Sway * Math.Min(1, Math.Abs(Steer - Roll))), front = Math.Max(0.12, Math.Min(0.88, 0.5 - V.High * Pitch));
+            double turnF = Math.Max(0.4, Math.Min(0.6, 0.5 - V.High * 0.4 * Pitch)), gripF = V.Corner * load * turnF, gripR = V.Corner * load * (1 - turnF) * 1.25, brakeF = 0, brakeR = 0;
+            if (brake) { brakeF = Math.Min(0.95 * gripF, V.Brake * front); brakeR = Math.Min(0.95 * gripR, V.Brake * (1 - front)); }
+            pull = Math.Max(-0.95 * gripR, Math.Min(0.95 * gripR, pull));
+            double sideF = Math.Sqrt(gripF * gripF - brakeF * brakeF), sideR = Math.Sqrt(gripR * gripR - Math.Max(brakeR * brakeR, pull * pull)) * (Drifting ? V.DriftGrip : 1);
+
+            // the driver turns the wheels as far as the tyres can use at this speed, and steers against a slide
+            double use = V.Tips ? 0.74 + 0.26 * Math.Max(0, Math.Min(1, (f - 13) / 7)) : 1, lockTo = Math.Min(wheels / V.TurnRadius, wheels * V.Corner * use / (fast * fast) + V.Peak * use * 0.55);
+            double slipR = (lat - V.Reach * Turn) / fast, over = f > 4 ? Math.Max(0, Math.Abs(slipR) - V.Peak * 0.7) * (slipR > 0 ? 1 : -1) : 0, wheel = Math.Max(-0.6, Math.Min(0.6, Steer * lockTo + over * 1.1));
+            double w2 = wheel * wheel, sn = wheel * (1 - w2 / 6 + w2 * w2 / 120), cs = 1 - w2 / 2 + w2 * w2 / 24, side = 0; Sliding = f > 4 && (Drifting || Math.Abs(slipR) > V.Peak * 1.5);
+            const int Parts = 2; const double H = Dt / Parts; double spin = 1 / (V.Reach * V.Reach * 1.15), was = f;
+            for (int n = 0; n < Parts; n++)
+            {
+                double slipF = ((lat + V.Reach * Turn) * cs - f * sn) / fast; slipR = (lat - V.Reach * Turn) / fast;
+                double fy = -sideF * Bite(slipF / V.Peak), ry = -sideR * Bite(slipR / V.Peak); side = fy * cs + ry;
+                double along = pull - drag - fy * sn, stop = brakeF * cs + brakeR, df = along + Turn * lat, dl = side - Turn * f, dw = (fy * cs - ry) * V.Reach * spin;
+                f += df * H; if (stop > 0) f = f > 0 ? Math.Max(0, f - stop * H) : Math.Min(0, f + stop * H); lat += dl * H; Turn += dw * H;
             }
-            backTicks = back && f < 0.5 ? backTicks + 1 : 0;
-            if (f < 0 && !back) f = Math.Min(0, f + (gas || brake ? 14 : 4) * Dt); // rolling backwards: gas or a policeman stops it
-            else if (backTicks > Hz / 5) f = Math.Max(-BackSpeed, f - 6 * Dt); // brake held after stopping: reverse
-            else if (brake) f = Math.Max(0, f - V.Brake * (Drifting ? 0.6 : 1) * load * Dt);
-            else if (f > top) f -= Math.Min(f - top, 6 * Dt);
-            else if (!gas) f = Math.Max(0, f - (1.8 + 0.09 * f) * Dt); // foot off the gas: it rolls out
-            else if (Stun <= 0) f += V.Accel * (Boost > 0 ? 1.8 : 1) * (1 - r * r) * (Drifting ? 0.7 : 1) * Dt;
-
-            Sliding = Drifting;
-            // the tyres only bite fully once the weight has gone over, and braking puts weight on the front wheels
-            double hold = V.Corner * (Drifting ? V.DriftTurn : 1) * load * (1 - V.Sway * Math.Min(1, Math.Abs(Steer - Roll))) * (1 - 0.15 * Math.Max(-1, Math.Min(1, Pitch))) * (Tipping ? 0.8 : 1);
-            double a = Steer * Math.Min(f / V.TurnRadius, hold / Math.Max(f, 1)) * Dt;
-            f -= Math.Abs(Steer) * Math.Min(1, f / V.Top) * V.Accel * 0.35 * Dt;     // turning scrubs speed
-            double slip = lat * Math.Min(1, V.Grip * (Drifting ? V.DriftGrip : 1) * load * Dt); lat -= slip; if (Drifting && f < top) f += Math.Abs(slip) * V.DriftKeep;
-            Tipping = V.Tips && f > 14 && Math.Abs(Roll) > 1.12; if (Tipping) f -= 4 * Dt;
-            pulled = a * f / Dt / V.Corner; Weight(f);
-            Vx = Hx * f + rx * lat; Vy = Hy * f + ry * lat;
-            double a2 = a * a, sn = a * (1 - a2 / 6 + a2 * a2 / 120), cs = 1 - a2 / 2 + a2 * a2 / 24;
-            double hx = Hx * cs - Hy * sn, hy = Hx * sn + Hy * cs, n = Math.Sqrt(hx * hx + hy * hy); Hx = hx / n; Hy = hy / n;
+            if (shaken > 0) shaken -= Dt;
+            else if (f > 3)
+            {   // the driver catches a slide before it becomes a spin; just after a crash nobody can
+                double far = Math.Abs(lat) / fast, most = V.Corner / fast * (Drifting ? Math.Max(0.3, 1.5 - Math.Max(0, far - 0.3) * 3) : 1.1 - Math.Min(0.6, far)), more = Math.Abs(Turn) - most;
+                if (more > 0) Turn -= (Turn > 0 ? more : -more) * 12 * Dt;
+            }
+            if (Math.Abs(f) < 0.6 && !gas && !reverse) { lat *= 0.7; Turn *= 0.7; if (f < 0 || Math.Abs(f) < 0.02) f *= 0.5; }
+            if (f < 0 && !reverse && !gas) f = Math.Min(0, f + 4 * Dt);
+            pulled = side / V.Corner; Weight(f); Tilt(f); Rotate(Turn * Dt); Vx = Hx * f - Hy * lat; Vy = Hy * f + Hx * lat;
+        }
+        void Rotate(double a)
+        {
+            double a2 = a * a, sn = a * (1 - a2 / 6 + a2 * a2 / 120), cs = 1 - a2 / 2 + a2 * a2 / 24, hx = Hx * cs - Hy * sn, hy = Hx * sn + Hy * cs, n = Math.Sqrt(hx * hx + hy * hy); Hx = hx / n; Hy = hy / n;
+        }
+        /// <summary>Three wheels: when the weight goes too far over, the inner one lifts. Let go of the turn in time and it comes down again. Too late, and it is on its side.</summary>
+        void Tilt(double f)
+        {
+            if (!V.Tips) return; double way = Tip != 0 ? (Tip > 0 ? 1 : -1) : Roll > 0 ? 1 : -1, t = Tip * way; tipV += (Roll * way * 9.5 - 8.8 * (1 - t)) * Dt; t += tipV * Dt; if (t <= 0) { t = 0; tipV = 0; }
+            Tip = t * way; if (t >= 1) Fall(way);
+        }
+        void Fall(double way) { if (Down > 0) return; Down = 2.2; Tip = way; tipV = 0; Drifting = false; Boost = 0; Emit(EventKind.Fall, X, Y, 1); }
+        /// <summary>On its side: it scrapes along until it stops, then people help it up.</summary>
+        void Lie(double f, double lat)
+        {
+            double v = Math.Sqrt(f * f + lat * lat), left = Math.Max(0, v - 6.5 * Dt); if (v > 1e-6) { Vx *= left / v; Vy *= left / v; } Turn *= 1 - 1.5 * Dt; Rotate(Turn * Dt); Steer = 0; Gear = 0; Rpm = 0.3; pulled = 0; Weight(f); Sliding = left > 1;
+            if (left < 1) { Vx = Vy = Turn = 0; Down -= Dt; if (Down <= 0) { Down = Tip = tipV = Roll = rollV = 0; Emit(EventKind.Rise, X, Y, 1); } }
         }
 
         /// <summary>The body leans out of corners and dips under braking, on springs, so it arrives late and rocks a little.</summary>
@@ -208,10 +258,11 @@ namespace Darace.Sim
                 else
                 {   // a corner or a new street is taken smoothly: what is left of the jump shrinks away
                     double jx = c.LastX - rx, jy = c.LastY - ry; if (jx * jx + jy * jy > 0.36) { c.OffX = c.SeenX - rx; c.OffY = c.SeenY - ry; c.Side = 0; } double turn = Math.Min(1, 4.5 * Dt), hx = c.Hx + (tx - c.Hx) * turn, hy = c.Hy + (ty - c.Hy) * turn; if (c.Hx * tx + c.Hy * ty < -0.7) { hx -= c.Hy * 0.08; hy += c.Hx * 0.08; }
-                    double n = Math.Sqrt(hx * hx + hy * hy); c.Hx = hx / n; c.Hy = hy / n; c.OffX *= 1 - 2.2 * Dt; c.OffY *= 1 - 2.2 * Dt;
+                    double n = Math.Sqrt(hx * hx + hy * hy); if (c.Stun > 0) { hx = c.Hx - c.Hy * c.Spin * Dt; hy = c.Hy + c.Hx * c.Spin * Dt; c.Spin *= 1 - 1.8 * Dt; n = Math.Sqrt(hx * hx + hy * hy); } c.Hx = hx / n; c.Hy = hy / n; c.OffX *= 1 - 2.2 * Dt; c.OffY *= 1 - 2.2 * Dt;
                 }
                 c.LastX = rx; c.LastY = ry; c.X = rx + c.OffX - ty * c.Side; c.Y = ry + c.OffY + tx * c.Side; c.SeenX = c.X; c.SeenY = c.Y; c.Far = far; c.ActiveTick = Tick; Active.Add(c);
             }
+            Draft = 0;
             foreach (var c in Active)
             {
                 double go = c.Speed; if (c.Far < 130 * 130)
@@ -224,6 +275,7 @@ namespace Darace.Sim
                         if (f > 0.5 && f < kind.HalfL + k.HalfL + 2.5 && Math.Abs(side) < 1.3 && o.Hx * c.Hx + o.Hy * c.Hy > 0.3) { wait = true; break; }
                     }
                     c.Waited = c.Waited >= 4 ? (c.Waited > 6 ? 0 : c.Waited + Dt) : wait && !held ? c.Waited + Dt : Math.Max(0, c.Waited - Dt); if (wait) go = 0; double home = 0; // nobody waits for ever: after four seconds they squeeze through
+                    if (fwd > 2 && fwd < 18 && c.Hx * Hx + c.Hy * Hy > 0.8 && Math.Abs(dx * -Hy + dy * Hx) < 1.6) Draft = Math.Max(Draft, Math.Min(1, (kind.HalfW - 0.5) * 1.5) * Math.Min(1, (18 - fwd) / 8)); // out of the wind
                     if (V.Slips && fwd > -4 && fwd < 30 && Math.Abs(across) < 2.6 && c.Kind != TrafficKind.Brt) home = across > 0 ? -1.5 : 1.5;
                     c.Side += Math.Max(-3 * Dt, Math.Min(3 * Dt, (c.Stun > 0 ? c.Side : home) - c.Side));
                 }
@@ -241,26 +293,28 @@ namespace Darace.Sim
             {
                 double dx = X - c.X, dy = Y - c.Y; var k = TrafficKind.All[c.Kind]; double reach = k.HalfL + V.Half + 3; if (dx * dx + dy * dy > reach * reach) continue;
                 if (V.Slips)
-                {   // passes through; a clean squeeze past any car gives a push
+                {   // a clean squeeze past any car gives a push
                     double al = dx * c.Hx + dy * c.Hy, ac = Math.Abs(-dx * c.Hy + dy * c.Hx);
-                    if (!c.Passed && ac < k.HalfW + 2.6 && Math.Abs(al) < k.HalfL && Speed > 12) { c.Passed = true; Boost = 0.7; Emit(EventKind.Slip, c.X, c.Y, 1); }
-                    if (ac < k.HalfW + 0.2 && Math.Abs(al) < k.HalfL + 0.6) { Vx *= 1 - 0.5 * Dt; Vy *= 1 - 0.5 * Dt; }
-                    continue;
+                    if (!c.Passed && c.Stun <= 0 && ac < k.HalfW + 2.6 && Math.Abs(al) < k.HalfL && Speed > 12) { c.Passed = true; Boost = 0.7; Emit(EventKind.Slip, c.X, c.Y, 1); }
                 }
                 for (int e = -1; e <= 1; e += 2)
                 {
                     double px = X + Hx * V.Reach * e, py = Y + Hy * V.Reach * e; double nx, ny, pen;
                     if (!CircleBox(px - c.X, py - c.Y, V.Radius, c.Hx, c.Hy, k.HalfL, k.HalfW, out nx, out ny, out pen)) continue;
-                    double cv = c.Stun > 0 ? 0 : c.Now, vn = (Vx - c.Hx * cv) * nx + (Vy - c.Hy * cv) * ny, share = k.Mass / (k.Mass + V.Mass);
-                    X += nx * pen; Y += ny * pen; if (vn >= 0) continue;
-                    double j = -vn * (V.Mass > 1 ? 1.05 : 1.25); Vx += nx * j * share; Vy += ny * j * share;
-                    // shove the car out of the way: sideways, away from us, and along its lane
-                    double give = j * (1 - share), across = -(X - c.X) * c.Hy + (Y - c.Y) * c.Hx, away = across > 0 ? -1 : 1;
-                    c.SideV = Math.Max(-11, Math.Min(11, c.SideV * 0.5 + away * Math.Min(11, give * 1.5))); c.Push = Math.Max(-20, Math.Min(20, c.Push - (nx * c.Hx + ny * c.Hy) * give));
+                    double share = k.Mass / (k.Mass + V.Mass), across = -nx * c.Hy + ny * c.Hx; X += nx * pen * share; Y += ny * pen * share; c.Side -= across * pen * (1 - share);
+                    // two bodies meet at one point: the lighter one is thrown, and whoever is hit off centre spins
+                    double qx = px - nx * V.Radius, qy = py - ny * V.Radius, ax = qx - X, ay = qy - Y, bx = qx - c.X, by = qy - c.Y, go = c.Now + c.Push, ux = c.Hx * go - c.Hy * c.SideV - by * c.Spin, uy = c.Hy * go + c.Hx * c.SideV + bx * c.Spin;
+                    double wx = Vx - ay * Turn - ux, wy = Vy + ax * Turn - uy, vn = wx * nx + wy * ny; if (vn >= 0) continue;
+                    double ia = V.Mass * V.Reach * V.Reach * 1.15, ib = k.Mass * (k.HalfL * k.HalfL + k.HalfW * k.HalfW) / 3, an = ax * ny - ay * nx, bn = bx * ny - by * nx;
+                    double j = -1.15 * vn / (1 / V.Mass + an * an / ia + 1 / k.Mass + bn * bn / ib), vt = -wx * ny + wy * nx, rub = Math.Max(-0.25 * j, Math.Min(0.25 * j, -vt * 0.3 * Math.Min(V.Mass, k.Mass))), jx = nx * j - ny * rub, jy = ny * j + nx * rub;
+                    Vx += jx / V.Mass; Vy += jy / V.Mass; Turn = Math.Max(-5, Math.Min(5, Turn + (ax * jy - ay * jx) / ia)); double hit = j / V.Mass; if (hit > 3) shaken = Math.Min(0.9, hit * 0.08);
+                    if (-vn > 4 && c.Stun <= 0) { c.Push += c.Now; c.Now = 0; }
+                    c.Push = Math.Max(-25, Math.Min(25, c.Push - (jx * c.Hx + jy * c.Hy) / k.Mass)); c.SideV = Math.Max(-11, Math.Min(11, c.SideV - (jy * c.Hx - jx * c.Hy) / k.Mass)); 
+                    if (V.Tips) { double lean = (jy * Hx - jx * Hy) / V.Mass; if (Math.Abs(lean) > 3) { if (Tip == 0) Tip = lean > 0 ? 0.01 : -0.01; tipV += Math.Abs(lean) * 0.22; } }
                     if (-vn > 4)
                     {
-                        HitCar = true; c.Stun = 1.6; if (V.Mass < 1 && -vn > 9) { Stun = 0.7; Vx *= 0.6; Vy *= 0.6; }
-                        Emit(EventKind.Crash, px - nx * V.Radius, py - ny * V.Radius, Math.Min(1, -vn / 25));
+                        HitCar = true; c.Stun = 1.4 + Math.Min(1.2, j / k.Mass * 0.1); c.Spin = Math.Max(-4, Math.Min(4, c.Spin - (bx * jy - by * jx) / ib)); Emit(EventKind.Crash, qx, qy, Math.Min(1, -vn / 25));
+                        if (V.Falls && hit > 6) Fall((jx * -Hy + jy * Hx) > 0 ? -1 : 1);
                     }
                 }
             }
@@ -290,23 +344,27 @@ namespace Darace.Sim
                     X += nx * pen; Y += ny * pen; px += nx * pen; py += ny * pen; double vn = Vx * nx + Vy * ny; if (vn >= 0) continue;
                     Vx -= nx * vn * 1.2; Vy -= ny * vn * 1.2; Vx *= 1 - 0.8 * Dt; Vy *= 1 - 0.8 * Dt;
                     // turn the nose along the wall so nobody gets stuck head-on
-                    double side = Hx * -ny + Hy * nx; double t = (side >= 0 ? 1 : -1) * 2.2 * Dt * e; double hx = Hx - ny * t, hy = Hy + nx * t, n = Math.Sqrt(hx * hx + hy * hy); Hx = hx / n; Hy = hy / n;
-                    if (-vn > 5) { Emit(EventKind.Crash, px - nx * V.Radius, py - ny * V.Radius, Math.Min(1, -vn / 25)); if (V.Mass < 1 && -vn > 14) Stun = 0.6; }
+                    Turn *= 0.9; double side = Hx * -ny + Hy * nx; double t = (side >= 0 ? 1 : -1) * 2.2 * Dt * e; double hx = Hx - ny * t, hy = Hy + nx * t, n = Math.Sqrt(hx * hx + hy * hy); Hx = hx / n; Hy = hy / n;
+                    if (-vn > 5) { Emit(EventKind.Crash, px - nx * V.Radius, py - ny * V.Radius, Math.Min(1, -vn / 25)); if (V.Falls && -vn > 9) Fall(nx * -Hy + ny * Hx > 0 ? -1 : 1); }
                     else if (-vn > 1) Emit(EventKind.Scrape, px, py, 0.2);
                 }
             }
         }
 
-        /// <summary>The kerb holds the vehicle: it can lean over it a little, never leave the street. It slides along instead of stopping dead.</summary>
+        /// <summary>The kerb holds the vehicle: it can lean over it a little, never leave the street, except to climb a narrow strip onto the road beside it. It slides along instead of stopping dead.</summary>
         void KeepOnRoad()
         {
             double limit = 0.5 - V.Radius; for (int again = 0; again < 3; again++)
             {
-                double over = World.RoadGap(X, Y, out double nx, out double ny) - limit; if (over <= 0) return;
+                double over = World.RoadGap(X, Y, out double nx, out double ny) - limit; if (over <= 0) { if (again == 0) climbing = false; return; }
+                if (World.RoadGap(X + nx * (over + 3), Y + ny * (over + 3), out _) < -V.Radius * 0.6)
+                {   // only a low strip between two roads: it can be climbed, with a bump
+                    if (!climbing) { climbing = true; vz += Math.Min(2.4, 0.6 + Speed * 0.09) * V.Kick; Emit(EventKind.Bump, X, Y, Math.Min(1, Math.Abs(Speed) / 30)); } Vx *= 1 - 0.5 * Dt; Vy *= 1 - 0.5 * Dt; return;
+                }
                 X -= nx * over; Y -= ny * over; double vn = Vx * nx + Vy * ny; if (vn <= 0) continue;
-                Vx -= nx * vn; Vy -= ny * vn; Vx *= 1 - 0.6 * Dt; Vy *= 1 - 0.6 * Dt;
+                Vx -= nx * vn; Vy -= ny * vn; Vx *= 1 - 0.6 * Dt; Vy *= 1 - 0.6 * Dt; if (Down > 0) continue;
                 double outward = Hx * nx + Hy * ny; if (outward > 0)
-                {   // the nose comes round along the kerb the shorter way, or the way you steer when you hit it head on
+                {   Turn *= 0.85; // the nose comes round along the kerb the shorter way, or the way you steer when you hit it head on
                     double way = outward > 0.8 && Steer > 0.3 ? 1 : outward > 0.8 && Steer < -0.3 ? -1 : Hy * nx - Hx * ny >= 0 ? 1 : -1, t = way * Math.Min(1, 0.3 + outward * 2) * 2.4 * Dt, hx = Hx - Hy * t, hy = Hy + Hx * t, n = Math.Sqrt(hx * hx + hy * hy); Hx = hx / n; Hy = hy / n;
                 }
                 if (vn > 3) { vz += Math.Min(1.4, vn * 0.12) * V.Kick; Emit(EventKind.Scrape, X + nx * V.Radius, Y + ny * V.Radius, Math.Min(0.6, vn / 20)); }
@@ -322,7 +380,7 @@ namespace Darace.Sim
                 if (Math.Abs(along) > V.Half || Math.Abs(across) > h.R + V.Radius * 0.7) continue; hit = i;
                 if (i == lastHole || f < 9) continue;
                 double loss = V.HoleLoss * Math.Min(1, f / 28), kick = (across > 0 ? -1 : 1) * f * 0.09; Vx = Vx * (1 - loss) - Hy * kick; Vy = Vy * (1 - loss) + Hx * kick;
-                vz -= Math.Min(3, f * 0.11) * V.Kick; Emit(EventKind.Pothole, h.X, h.Y, Math.Min(1, f / 30)); lastHole = i; break;
+                vz -= Math.Min(3, f * 0.11) * V.Kick; rollV += (across > 0 ? 1 : -1) * Math.Min(1.6, f * 0.06) * V.Kick; Emit(EventKind.Pothole, h.X, h.Y, Math.Min(1, f / 30)); lastHole = i; break;
             }
             if (hit < 0) lastHole = -1;
         }
@@ -370,9 +428,9 @@ namespace Darace.Sim
         {
             if (StripUnder >= 0 && World.RoadGap(X, Y, out _) < -1 && Tick % 60 == 0 && Speed > 6)
             { safeX = nextX; safeY = nextY; safeHx = nextHx; safeHy = nextHy; nextX = X; nextY = Y; nextHx = Hx; nextHy = Hy; }
-            double v2 = Vx * Vx + Vy * Vy; stuckTicks = v2 < 4 && (input & Input.Gas) != 0 && (input & Input.Brake) == 0 && Held <= 0 ? stuckTicks + 1 : 0;
+            double v2 = Vx * Vx + Vy * Vy; stuckTicks = v2 < 4 && (input & Input.Gas) != 0 && (input & Input.Brake) == 0 && Held <= 0 && Down <= 0 ? stuckTicks + 1 : 0;
             if (stuckTicks < 2 * Hz) return;
-            X = nextX = safeX; Y = nextY = safeY; Hx = nextHx = safeHx; Hy = nextHy = safeHy; Vx = Vy = 0; Roll = rollV = Pitch = pitchV = Z = vz = lastF = 0; Drifting = false; Stun = 0.3; stuckTicks = 0; Emit(EventKind.Rescue, X, Y, 1);
+            X = nextX = safeX; Y = nextY = safeY; Hx = nextHx = safeHx; Hy = nextHy = safeHy; Vx = Vy = 0; Roll = rollV = Pitch = pitchV = Z = vz = lastF = Turn = Tip = tipV = Down = 0; Gear = 0; Drifting = false; Stun = 0.3; stuckTicks = 0; Emit(EventKind.Rescue, X, Y, 1);
         }
     }
 
@@ -439,14 +497,14 @@ namespace Darace.Sim
     /// <summary>A simple driver, for the menu background and for balancing the vehicles.</summary>
     public class Bot
     {
-        readonly Race r; readonly RouteTracker t; double lane; bool blocked;
+        readonly Race r; readonly RouteTracker t; double lane; bool blocked; int slow, backing, tries, lost; Input away;
         public double Care = 1;
         readonly Polyline line;
         public Bot(Race race, int way = 0) { r = race; t = new RouteTracker(race.Route.Ways[way]); line = race.Route.Ways[way].Line; }
         public Input Next()
         {
             t.Update(r.X, r.Y); var l = line; double f = Math.Max(r.Speed, 4), x, y, tx, ty;
-            if (r.Tick % 5 == 0 && !r.V.Slips)
+            if (r.Tick % 5 == 0)
             {
                 double best = -1e9; int pick = 0;
                 for (int k = -1; k <= 1; k++)
@@ -478,6 +536,8 @@ namespace Darace.Sim
                 double a = (z.X - r.X) * z.Tx + (z.Y - r.Y) * z.Ty - Race.SpeedRange, c = Math.Abs(-(z.X - r.X) * z.Ty + (z.Y - r.Y) * z.Tx);
                 if (c < 20 && a > -2 * Race.SpeedRange - 2 && a < 60 && r.Hx * z.Tx + r.Hy * z.Ty > 0 && f > Math.Sqrt(Race.SpeedLimit * Race.SpeedLimit + 1.6 * r.V.Brake * Math.Max(0, a - 2))) i |= Input.Brake;
             }
+            if (backing > 0) { backing--; return away | Input.Brake; } lost = dot < 0 ? lost + 1 : 0; if (r.Speed > 12) tries = 0; slow = r.Speed < 3 && r.Held <= 0 && r.Down <= 0 ? slow + 1 : 0; // stuck against something: back out, turning the other way
+            if (slow > 80 || lost > 200) { slow = lost = 0; backing = 85 + 60 * Math.Min(3, tries++); away = (i & Input.Right) != 0 ? Input.Left : (i & Input.Left) != 0 ? Input.Right : r.Tick % 2 == 0 ? Input.Left : Input.Right; }
             return (i & Input.Brake) != 0 ? i : i | Input.Gas;
         }
     }

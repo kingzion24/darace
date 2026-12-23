@@ -18,11 +18,13 @@ namespace Darace
         }
         static AudioClip Make(string name, float seconds, System.Func<float, float> f) { var d = new float[(int)(Rate * seconds)]; for (int i = 0; i < d.Length; i++) d[i] = Mathf.Clamp(f(i / (float)Rate), -1, 1); var c = AudioClip.Create(name, d.Length, 1, Rate, false); c.SetData(d, 0); return c; }
         public void Toggle() { Muted = !Muted; PlayerPrefs.SetInt("muted", Muted ? 1 : 0); }
-        public void Engine(float speed01, int vehicle, bool on)
+        /// <summary>rpm is how fast the engine turns, 0.3 to 1: it climbs in each gear and drops when it changes up.</summary>
+        public void Engine(float rpm, float speed01, int vehicle, bool on)
         {
-            if (on && !engine.isPlaying) engine.Play(); engine.volume = Mathf.MoveTowards(engine.volume, on && !Muted ? 0.16f + 0.1f * speed01 : 0, Time.deltaTime); if (!on && engine.volume <= 0) engine.Stop();
-            float gear = speed01 * 3.6f % 1; engine.pitch = new[] { 0.75f, 1.5f, 1.15f }[vehicle] * (0.7f + speed01 * 0.7f + gear * 0.35f);
+            if (on && !engine.isPlaying) engine.Play(); engine.volume = Mathf.MoveTowards(engine.volume, on && !Muted ? 0.13f + 0.06f * rpm + 0.06f * speed01 : 0, Time.deltaTime); if (!on && engine.volume <= 0) engine.Stop();
+            turning = Mathf.Lerp(turning, rpm, 1 - Mathf.Exp(-Time.deltaTime * 14)); engine.pitch = new[] { 0.75f, 1.5f, 1.15f }[vehicle] * (0.45f + turning * 0.95f + speed01 * 0.25f);
         }
+        float turning = 0.3f;
         /// <summary>Tyres sliding over tarmac.</summary>
         public void Skid(float how) { tyres.volume = Mathf.MoveTowards(tyres.volume, Muted ? 0 : how * 0.2f, Time.deltaTime * 1.5f); tyres.pitch = 0.8f + 0.3f * how; if (tyres.volume > 0 && !tyres.isPlaying) tyres.Play(); else if (tyres.volume <= 0 && tyres.isPlaying) tyres.Stop(); }
         void Play(AudioClip c, float v) { if (!Muted) fx.PlayOneShot(c, v); }

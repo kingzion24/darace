@@ -26,7 +26,7 @@ class Program
             var sw = Stopwatch.StartNew(); int again = Replay.Verify(w, route, v, best.b); Check(again == best.t, $"{id} replays to the same tick ({sw.ElapsedMilliseconds} ms)");
             Check(Replay.Verify(w, route, (v + 1) % 3, best.b) != best.t, id + " replay does not count for another vehicle");
         }
-        Police(w); Handling(); Pedals(w); Cars(w); Guides(w); Sky();
+        Police(w); Crashes(w); Handling(); Pedals(w); Cars(w); Guides(w); Sky();
         Check(Replay.Verify(w, 0, 0, new byte[] { 255, 255, 255, 255, 255, 255 }) == -1, "garbage replay is refused");
         Check(Replay.Verify(w, 0, 0, new byte[] { 80 }) == -1, "unfinished replay is refused");
         return bad == 0 ? 0 : 1;
@@ -43,7 +43,7 @@ class Program
             {
                 double s = way == 0 ? -1 : 1, v = way == 2 ? 12 : 22; var r = new Race(w, 0, 0, false) { X = z.X - z.Tx * 55 * s, Y = z.Y - z.Ty * 55 * s, Hx = z.Tx * s, Hy = z.Ty * s, Vx = z.Tx * s * v, Vy = z.Ty * s * v, Tick = start * Race.Hz };
                 if (way == 0 && w.RoadRule(z.X, z.Y, r.Hx, r.Hy) != Offence.WrongWay) continue; if (way == 0 && start == 0) oneWay++;
-                int stops = 0, still = 0; bool missed = false; for (int t = 0; t < 12 * Race.Hz; t++)
+                int stops = 0, still = 0; bool missed = false; for (int t = 0; t < 18 * Race.Hz; t++)
                 { r.Step(r.Speed > v ? Input.Brake : Input.Gas); if (r.Held > 0 && r.Speed < 1) still++; foreach (var e in r.Events) { if (e.Kind == EventKind.Busted && r.Cop == i) stops++; if (e.Kind == EventKind.Unseen) missed = true; } double dx = r.X - z.X, dy = r.Y - z.Y; if (dx * dx + dy * dy > 75 * 75) break; }
                 if (stops > 1) twice++; if (stops > 0 && still > 0) { longest = Math.Max(longest, still / 60.0); shortest = Math.Min(shortest, still / 60.0); }
                 if (way == 0) { if (stops > 0) wrongSeen++; else if (missed) wrongMissed++; } else if (way == 1) { if (stops > 0) fastSeen++; else fastMissed++; } else if (stops > 0 && r.Caught == Offence.Speeding) politeStopped++;
@@ -54,13 +54,31 @@ class Program
         Check(politeStopped == 0, "driving under 50 is never stopped for speeding"); Check(twice == 0, "nobody is stopped twice in one go"); Check(shortest > 2.9 && longest < 3.1, "a stop takes 3 seconds");
     }
 
+    /// <summary>Rams the traffic with each vehicle: weight decides who is thrown.</summary>
+    static void Crashes(World w)
+    {
+        var lost = new double[3]; var shoved = new double[3]; int falls = 0, spins = 0; for (int v = 0; v < 3; v++)
+        {
+            int n = 0; for (int route = 0; route < 3; route++)
+            {
+                var r = new Race(w, route, v); var bot = new Bot(r) { Care = 1.3 }; for (int t = 0; t < 60 * 200 && !r.Finished; t++)
+                {
+                    double vx = r.Vx, vy = r.Vy; bool up = r.Down <= 0; var before = new Dictionary<TrafficCar, double>(); foreach (var c in r.Active) if (c.Far < 200) before[c] = c.Now + c.Push; r.Step(bot.Next()); foreach (var e in r.Events) if (e.Kind == EventKind.Fall && v != 2) falls += v == 1 ? 1 : 1000; if (!up || !r.Events.Exists(e => e.Kind == EventKind.Crash)) continue;
+                    TrafficCar hit = null; foreach (var c in r.Active) if (c.Stun > 1.3 && c.Far < 80 && TrafficKind.All[c.Kind].Mass == 1.4) hit = c; if (hit == null || !before.ContainsKey(hit)) continue; n++; double push = hit.Now + hit.Push - before[hit]; lost[v] += Math.Sqrt((r.Vx - vx) * (r.Vx - vx) + (r.Vy - vy) * (r.Vy - vy)); shoved[v] += Math.Sqrt(hit.SideV * hit.SideV + push * push); if (Math.Abs(hit.Spin) > 0.5) spins++;
+                }
+            }
+            if (n > 0) { lost[v] /= n; shoved[v] /= n; } Console.WriteLine($"      {VehicleSpec.All[v].Id} hit {n} cars: it is thrown {lost[v]:0.0} m/s, the car by {shoved[v]:0.0} m/s");
+        }
+        Console.WriteLine($"      {spins} cars were left spinning; the boda went down {falls % 1000} times"); Check(lost[0] < lost[1] && shoved[0] > shoved[1], "a daladala shoves a car, a boda bounces off it"); Check(falls > 0 && falls < 1000 && spins > 0, "only the boda is thrown down by a crash, and cars hit off centre spin");
+    }
+
     /// <summary>Gas, letting go, brake and reverse.</summary>
     static void Pedals(World w)
     {
         for (int v = 0; v < 3; v++)
         {
             var r = new Race(w, 0, v, false); int go = 0, roll = 0, stop = 0; while (r.Speed < 15 && go < 600) { r.Step(Input.Gas); go++; } double top = r.Speed; while (r.Speed > top / 2 && roll < 600) { r.Step(Input.None); roll++; } while (r.Speed > 0.1 && stop < 600) { r.Step(Input.Brake); stop++; }
-            double x = r.X, y = r.Y; for (int t = 0; t < 20; t++) r.Step(Input.None); bool still = Math.Abs(r.Speed) < 0.01; for (int t = 0; t < 90; t++) r.Step(Input.Brake); double back = r.Speed; for (int t = 0; t < 60; t++) r.Step(Input.Gas);
+            double x = r.X, y = r.Y; for (int t = 0; t < 20; t++) r.Step(Input.None); bool still = Math.Abs(r.Speed) < 0.01; for (int t = 0; t < 90; t++) r.Step(Input.Brake); double back = r.Speed; for (int t = 0; t < 90; t++) r.Step(Input.Gas);
             Console.WriteLine($"      {VehicleSpec.All[v].Id}: 54 km/h in {go / 60.0:0.0}s, half speed {roll / 60.0:0.0}s after letting go, stopped {stop / 60.0:0.0}s after braking, reverse {-back * 3.6:0} km/h"); Check(go < 300 && roll < 400 && stop < 60 && still && back < -4 && r.Speed > 2, VehicleSpec.All[v].Id + " goes, rolls out, stops, stays stopped, reverses and goes again");
         }
     }
@@ -123,11 +141,16 @@ class Program
         { var r = new Race(w, 0, v, false) { X = 1000, Vx = VehicleSpec.All[v].Top * 0.9 }; double hx = r.Hx, hy = r.Hy, sum = 0; for (int t = 0; t < ticks; t++) { r.Step(hands(t)); sum += (hx * r.Hy - hy * r.Hx) * 57.3; hx = r.Hx; hy = r.Hy; each?.Invoke(r); } return new[] { sum, r.Speed, r.Boost }; }
         var late = new double[3]; for (int v = 0; v < 3; v++)
         {
-            double lean = 0, up = 0, slide = 0; int settle = 0; bool tip = false; var grip = Turn(v, t => Input.Gas | Input.Right, 90, r => lean = Math.Max(lean, r.Roll)); Turn(v, t => Input.Gas | (t < 60 ? Input.Right : Input.Left), 180, r => { tip |= r.Tipping; if (r.Roll > 0 && r.Tick > 60) settle++; }); late[v] = settle / 60.0;
+            double lean = 0, up = 0, slide = 0; int settle = 0; bool tip = false; var grip = Turn(v, t => Input.Gas | Input.Right, 90, r => lean = Math.Max(lean, r.Roll)); Turn(v, t => Input.Gas | (t < 40 ? Input.Right : Input.Left), 100, r => { tip |= r.Tipping; if (r.Roll > 0 && r.Tick > 40) settle++; }); late[v] = settle / 60.0;
             var drift = Turn(v, t => Input.Gas | (t < 90 ? Input.Right | (t >= 12 && t < 24 ? Input.Brake : 0) : 0), 105, r => slide = Math.Max(slide, Math.Abs(-r.Vx * r.Hy + r.Vy * r.Hx)));
             int calm = 0; var hole = new Race(w, 0, v, false) { X = 560, Vx = 25 }; for (int t = 0; t < 240; t++) { hole.Step(Input.Gas); up = Math.Max(up, Math.Abs(hole.Z)); if (Math.Abs(hole.Z) > 0.01) calm = t; }
             Console.WriteLine($"      {VehicleSpec.All[v].Id}: 1.5s turn {grip[0]:0} degrees at {grip[1]:0} m/s, drifting {drift[0]:0} degrees at {drift[1]:0} m/s sliding {slide:0.0} m/s, boost {drift[2]:0.0}. Lean {lean:0.00}, changes side in {late[v]:0.00}s{(tip ? ", lifts a wheel" : "")}. Pothole bounce {up * 100:0} cm, calm after {calm / 60.0:0.0}s");
-            Check(drift[0] > grip[0] * 1.1 && drift[1] < grip[1] + 1 && drift[2] > 0, VehicleSpec.All[v].Id + " drifts round tighter than it steers, and is paid back for it"); Check(up > 0.02 && calm < 200, VehicleSpec.All[v].Id + " bounces and settles"); Check(tip == (v == 2), VehicleSpec.All[v].Id + (v == 2 ? " can lift a wheel" : " keeps its wheels down"));
+            Check(drift[0] > grip[0] * 1.1 && drift[1] < grip[1] + 1 && drift[1] > 6 && slide > 4, VehicleSpec.All[v].Id + " drifts round tighter than it steers, slower, and does not spin"); Check(up > 0.02 && calm < 200, VehicleSpec.All[v].Id + " bounces and settles"); Check(tip == (v == 2), VehicleSpec.All[v].Id + (v == 2 ? " can lift a wheel" : " keeps its wheels down"));
+        }
+        for (int v = 0; v < 3; v++)
+        {   // held at full lock at 70 km/h: only the bajaji goes over, and it gets up again
+            var r = new Race(w, 0, v, false) { X = 1000, Vx = 20 }; int fell = 0, rose = 0, gear = 0; for (int t = 0; t < 900; t++) { r.Step(Input.Gas | (t < 240 ? Input.Right : 0)); gear = Math.Max(gear, r.Gear); foreach (var e in r.Events) { if (e.Kind == EventKind.Fall) fell++; if (e.Kind == EventKind.Rise) rose++; } }
+            Check(fell == (v == 2 ? 1 : 0) && rose == fell && gear == VehicleSpec.All[v].Gears.Length - 1 && r.Speed > 15 && r.Tip == 0, VehicleSpec.All[v].Id + (v == 2 ? " tips over when held too hard, stands up and drives on" : " stays up at full lock") + ", and uses all its gears");
         }
         Check(late[1] < late[2] && late[2] < late[0], "weight moves over quickest on the boda and slowest in the daladala");
     }
