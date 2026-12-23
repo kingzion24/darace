@@ -98,6 +98,8 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | Which roads have mwendokasi, and station names | `MWENDOKASI` and `SAY` in `tools/build-map.mjs`, then `npm run map` |
 | Restaurants and big companies (KFC, Marrybrown, banks, phone companies) | `KNOWN` in `tools/build-map.mjs`: the names to look for on the open map and the colour of their boards. The shops on the front of Mlimani City are `MALL`. Then `npm run map` |
 | Lane counts and station names told to us by people from Dar | `TOLD` (lanes), `CALLED` (station names we are sure of) and `LIKELY` (names worked out from the order of the stations) in `tools/build-map.mjs`, then `npm run map` |
+| Road works at Kimara, bridge works at Jangwani | `DUG` (from where to where), `torn` and `site` in `tools/build-map.mjs`, then `npm run map`. The machines, piers and cranes are `Site` in `KnownBuildings.cs`. When the work is finished: take the `DUG` block out, and see `OPEN_CLOSED_ROADS` in `tools/data/fetch.py` |
+| Rivers and the bridges over them | `CROSSINGS` in `tools/build-map.mjs`, then `npm run map`; the water is `Rivers` and the rails are in `Decks` in `MapMesh.cs` |
 | What a race's three roads are called in the menu | `CALL` in `tools/data/ways.mjs` |
 | Speed bumps | `World.cs`, where `humps` is filled |
 | Time of day | `unity/Assets/Scripts/Sim/Daylight.cs` has the colours for each hour. To look at one hour, set `Hour` in `Config.cs` |
@@ -163,6 +165,10 @@ Ground heights: real, measured by satellite (Copernicus), every 32 metres in the
 Told by the owner of the game, who drives there: Morogoro Road has two lanes each way from Magomeni to Ubungo and three from the Ubungo flyover on, and Kilwa Road at Kurasini has a third lane for turning (`TOLD` in `tools/build-map.mjs`).
 
 Mwendokasi: the lanes run without gaps on the roads where they are open or nearly finished: Morogoro, Kawawa, Msimbazi, Kilwa, Chang'ombe, Nyerere, Uhuru and in town. On Morogoro Road they go on past Kimara Mwisho to Mbezi, but the stations stop at Kimara Mwisho. At Jangwani the old Morogoro Road is closed while the new bridge is built, so everybody takes the C-shaped road round it: cars on the outside, buses in the middle, and concrete blocks between them (to change that, see `OPEN_CLOSED_ROADS` in `tools/data/fetch.py`). Bagamoyo Road and Ali Hassan Mwinyi Road are still being built, and Mandela Road is only planned, so they have none. Stations stand in the middle; some are added where the map has none, named after the nearest bus stop. Some names on Kilwa Road follow the order of the stations and are not confirmed.
+
+Between Kimara Mwisho and Stop Over the lanes to town are being rebuilt, so traffic to town drives on the bus lane beside them. The owner told us this; where exactly the works begin and end is our estimate.
+
+Rivers run where the open map has them. Bridges over them rise a little more than in life, so that you see the water. The piers, cranes and machines on the building sites are made up, and so is the shape of the old Central Railway Station.
 
 Restaurants, banks and other companies stand where the open map has them, with their name in plain letters and their colour. No logos are used. Which shops are on the front of Mlimani City is real; their order there is ours.
 

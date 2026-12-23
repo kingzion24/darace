@@ -13,6 +13,8 @@ namespace Darace.Sim
     /// <summary>Heights of the ground above the sea in centimetres, on a grid of squares, row by row from the north.</summary>
     [Serializable] public class GroundData { public int x, y, step, cols, rows; public int[] h; }
     [Serializable] public class WayData { public string name; public double km; public int secs; public int[] p; }
+    /// <summary>A river, or a stretch of road that is dug up: its middle line and half its width.</summary>
+    [Serializable] public class BandData { public int hw; public int[] p; }
     [Serializable] public class SignData { public string n; public int x, y, tx, ty; }
     [Serializable] public class RouteData { public string id, from, to; public WayData[] ways; }
     /// <summary>One line of Maps/races.json: a race for the menu, with its shortest and longest road in tenths of a kilometre. Its number in the list is its number on the score server.</summary>
@@ -24,7 +26,7 @@ namespace Darace.Sim
     [Serializable] public class MapData
     {
         public string attribution; public string[] names; public GroundData ground; public RoadData[] roads; public RouteData[] routes;
-        public int[] buildings, trees, water, holes, police, left, blocks; public PlaceData[] places; public SpotData[] landmarks, stops, named; public SignData[] signs;
+        public int[] buildings, trees, water, holes, police, left, blocks; public BandData[] rivers, works; public PlaceData[] places; public SpotData[] landmarks, stops, named; public SignData[] signs;
     }
 
     /// <summary>A polyline that can be sampled by distance along it.</summary>
@@ -329,6 +331,21 @@ namespace Darace.Sim
         {
             double best = 1e9, v = -1; var l = Data.left; foreach (int i in At(leftCells, x, y)) { double dx = l[i] - x, dy = l[i + 1] - y, q = dx * dx + dy * dy; if (q < best) { best = q; v = l[i + 2 + route]; } }
             return v;
+        }
+
+        /// <summary>A river and half its width.</summary>
+        public class River { public Polyline Line; public double Half; }
+        List<River> rivers;
+        public List<River> Rivers { get { if (rivers == null) { rivers = new List<River>(); foreach (var q in Data.rivers ?? new BandData[0]) rivers.Add(new River { Line = new Polyline(q.p), Half = q.hw / 10.0 }); } return rivers; } }
+        /// <summary>True over a river or its banks. Only for looks: where a bridge is open underneath.</summary>
+        public bool OverRiver(double x, double y)
+        {
+            foreach (var r in Rivers)
+            {
+                var l = r.Line; double h = r.Half + 5; if (x < l.MinX - h || x > l.MaxX + h || y < l.MinY - h || y > l.MaxY + h) continue;
+                for (int i = 1; i < l.X.Length; i++) { double dx = l.X[i] - l.X[i - 1], dy = l.Y[i] - l.Y[i - 1], q = dx * dx + dy * dy, t = q < 1e-9 ? 0 : Math.Max(0, Math.Min(1, ((x - l.X[i - 1]) * dx + (y - l.Y[i - 1]) * dy) / q)), ex = x - l.X[i - 1] - t * dx, ey = y - l.Y[i - 1] - t * dy; if (ex * ex + ey * ey < h * h) return true; }
+            }
+            return false;
         }
 
         public bool InWater(double x, double y)

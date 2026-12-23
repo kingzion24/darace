@@ -14,6 +14,7 @@ namespace Darace.Sim
             ModelMaker On(string surface, double uv = 0.35) => on(surface, uv);
             if (n.StartsWith("fuel_")) { Fuel(On, n.Substring(5), w, d); return; }
             if (n.StartsWith("food_")) { Grill(On, n.Substring(5), w, d); return; }
+            if (n.StartsWith("works_")) { Site(On, n.Substring(6), w, d); return; }
             switch (n)
             {
                 case "landmark_askaricentre": AskariCentre(On, w, d); break;
@@ -29,6 +30,7 @@ namespace Darace.Sim
                 case "landmark_eaclc": Eaclc(On, w, d); break;
                 case "landmark_mlimani": Mlimani(On, w, d); break;
                 case "landmark_mwenge": Mwenge(On, w, d); break;
+                case "landmark_oldstation": OldStation(On, w, d); break;
                 case "landmark_stpeter": StPeter(On, w, d); break;
                 case "landmark_nyerere": Bridge(On, w, d - 7.2, gap); break;
                 case "landmark_toll": Toll(On, d, gap); break;
@@ -212,6 +214,47 @@ namespace Darace.Sim
             var p = on("paint", 0); const uint c = 0x2D62A8D0, r = 0xD8482ED0; foreach (int e in new[] { -1, 1 }) { foreach (double y in new[] { -5.0, 5.0 }) p.Slab(y, e * 5, 0.45, 0.45, 0, 26, c); p.Box(-5, 5, 0.35, 9, 9.9, c, x: e * 5); p.Bar(-5, e * 5, 9.5, 5, e * 5, 25.5, 0.25, c); p.Box(-14, 30, 0.4, 25.5, 26.8, r, x: e * 1.6); p.Bar(0, e * 1.6, 41, 22, e * 1.6, 27, 0.14, r); p.Bar(0, e * 1.6, 41, -12, e * 1.6, 27, 0.14, r); p.Bar(5, e * 5, 26, 0, e * 1.6, 41, 0.35, c); p.Bar(-5, e * 5, 26, 0, e * 1.6, 41, 0.35, c); }
             foreach (double y in new[] { -5.0, 5.0 }) p.Box(y - 0.4, y + 0.4, 5, 24.6, 25.8, c); for (int i = 0; i < 9; i++) p.Slab(-13 + i * 5.2, 0, 0.12, 1.6, 25.9, 26.3, r); p.Box(-12, -6, 2.4, 26.8, 30, 0xE8E6DED0); p.Box(8, 10.5, 1.2, 23, 25.4, 0xE8E6DED0);
         }
+
+        /// <summary>The old Central Line station: a long cream house of two floors with an arcade below, a tiled roof and a taller middle. A guess at its shape, not a copy.</summary>
+        static void OldStation(Func<string, double, ModelMaker> on, double w, double d)
+        {
+            const uint wall = 0xEFE2C4E0, trim = 0xF6F1E4E0, shade = 0x3A2E26FF, wood = 0x5B3A24FF; var p = on("paint", 0); double f = w - 2.2, mid = d * 0.24;
+            on("concrete", 0.3).Box(-w, w + 0.4, d + 0.4, 0, 0.35, Stone); p.Box(-w + 0.4, f, d - 0.3, 0.35, 7.4, wall); p.Box(f, w, d - 0.3, 3.9, 4.25, trim); p.Box(w - 0.14, w, d - 0.3, 4.25, 5.0, trim);
+            int n = Math.Max(4, (int)(d / 1.7)); double bay = (d - 0.3) * 2 / n; for (int i = 0; i <= n; i++) p.Slab(w - 0.22, -d + 0.3 + i * bay, 0.2, 0.24, 0.35, 3.9, trim);
+            for (int i = 0; i < n; i++) { double x = -d + 0.3 + (i + 0.5) * bay; Arch(p, x, f + 0.03, 0.4, 3.2, bay * 0.27, i % 3 == 1 ? wood : shade); p.Slab(f + 0.03, x, 0.05, bay * 0.3, 4.9, 6.7, trim); p.Slab(f + 0.06, x, 0.05, bay * 0.23, 5.0, 6.6, Pane); }
+            foreach (int e in new[] { -1, 1 }) for (int i = 0; i < 4; i++) foreach (double z in new[] { 1.5, 4.9 }) { double y = -w + 1.6 + i * (f + w - 2.4) / 3; p.Slab(y, e * (d - 0.29), 0.55, 0.04, z, z + 1.8, trim); p.Slab(y, e * (d - 0.26), 0.43, 0.04, z + 0.1, z + 1.7, Pane); }
+            var t = on("tiles", 0.25); p.Box(-w + 0.1, f + 0.5, d + 0.1, 7.4, 7.6, trim);
+            // the roof slopes to the front and the back
+            Facet(t, new[] { -d - 0.4, f + 0.9, 7.55 }, new[] { d + 0.4, f + 0.9, 7.55 }, new[] { d - 1.8, (f - w) / 2, 10.2 }, new[] { -d + 1.8, (f - w) / 2, 10.2 }, Clay); Facet(t, new[] { d + 0.4, -w - 0.2, 7.55 }, new[] { -d - 0.4, -w - 0.2, 7.55 }, new[] { -d + 1.8, (f - w) / 2, 10.2 }, new[] { d - 1.8, (f - w) / 2, 10.2 }, Clay);
+            foreach (int e in new[] { -1, 1 }) Facet(t, new[] { e * (d + 0.4), e > 0 ? f + 0.9 : -w - 0.2, 7.55 }, new[] { e * (d + 0.4), e > 0 ? -w - 0.2 : f + 0.9, 7.55 }, new[] { e * (d - 1.8), (f - w) / 2, 10.2 }, new[] { e * (d - 1.8), (f - w) / 2, 10.2 }, Clay);
+            p.Box(f - 1.6, f + 0.35, mid, 0.35, 9.6, wall); p.Box(f - 1.7, f + 0.5, mid + 0.15, 9.6, 9.95, trim); p.Rod(0, f + 0.36, 8.5, 0, f + 0.42, 8.5, 0.72, 0.72, trim, 20, true); p.Bar(f + 0.45, 0, 8.5, f + 0.45, 0, 9.05, 0.04, Dark); p.Bar(f + 0.45, 0, 8.5, f + 0.45, 0.32, 8.35, 0.04, Dark);
+        }
+
+        // ---- building sites: the new bridge at Jangwani, the road works at Kimara ----
+        static void Site(Func<string, double, ModelMaker> on, string kind, double w, double d)
+        {
+            const uint yellow = 0xF0AE1CE0, black = 0x23221FFF, raw = 0xBDB7ABFF, rust = 0x7A4A32FF, orange = 0xE8622AE0, earth = 0xFFF0E0FF; var p = on("paint", 0);
+            void Heap(double y, double x, double r, double h) => on("soil", 0.25).Rod(x, y, -0.1, x, y, h, r, r * 0.16, earth, 11, true);
+            switch (kind)
+            {
+                case "pier": { var c = on("concrete", 0.3); foreach (int e in new[] { -1, 1 }) c.Rod(e * 2.7, 0, -0.5, e * 2.7, 0, 6.2, 0.75, 0.75, raw, 14); c.Box(-1.1, 1.1, d, 6.1, 7.5, raw); c.Box(-1.8, 1.8, 4.2, -0.4, 0.5, raw); for (int i = -4; i <= 4; i++) foreach (int e in new[] { -1, 1 }) p.Bar(e * 0.7, i * 1.05, 7.4, e * 0.7, i * 1.05, 8.6, 0.05, rust); break; }
+                case "deck": { var c = on("concrete", 0.3); c.Box(-0.4, w, d * 0.55, 7.5, 8.6, raw); c.Box(-0.4, w, d, 8.6, 9.0, raw); for (int i = -5; i <= 5; i++) p.Bar(w, i * d / 5.6, 8.8, w + 1.3, i * d / 5.6, 8.8, 0.05, rust); foreach (int e in new[] { -1, 1 }) { for (double y = 0; y <= w; y += 2.4) p.Slab(y, e * (d - 0.15), 0.05, 0.05, 9, 10.1, orange); p.Box(0, w, 0.04, 10.0, 10.1, orange, x: e * (d - 0.15)); } break; }
+                case "crane":
+                {
+                    foreach (int a in new[] { -1, 1 }) foreach (int e in new[] { -1, 1 }) p.Slab(a * 0.7, e * 0.7, 0.1, 0.1, 0, 25, yellow); for (int i = 0; i < 12; i++) foreach (int e in new[] { -1, 1 }) { double z = i * 2.05; p.Bar(-0.7, e * 0.7, z, 0.7, e * 0.7, z + 2.05, 0.06, yellow); p.Bar(e * 0.7, 0.7, z, e * 0.7, -0.7, z + 2.05, 0.06, yellow); }
+                    on("concrete", 0.3).Box(-1.6, 1.6, 1.6, -0.3, 0.7, raw); p.Box(-1, 1.1, 0.9, 24.6, 26.6, yellow); p.Box(0.2, 1.2, 0.95, 24.9, 26.3, Pane); p.Slab(0, 0, 0.12, 0.12, 26.6, 30, yellow); foreach (int e in new[] { -1, 1 }) p.Box(-8, 21, 0.09, 26.6, 26.8, yellow, x: e * 0.55); p.Box(-8, 21, 0.08, 27.7, 27.85, yellow);
+                    for (int i = 0; i < 14; i++) foreach (int e in new[] { -1, 1 }) p.Bar(-8 + i * 2.07, e * 0.55, 26.7, -7 + i * 2.07, 0, 27.8, 0.05, yellow); p.Bar(0, 0, 30, 16, 0, 27.8, 0.05, black); p.Bar(0, 0, 30, -7.5, 0, 27.8, 0.05, black); p.Box(-8, -5.8, 0.8, 24.6, 26.6, raw); p.Bar(13, 0, 26.6, 13, 0, 13, 0.03, black); p.Slab(13, 0, 0.25, 0.25, 12.4, 13, yellow); break;
+                }
+                case "digger":
+                    foreach (int e in new[] { -1, 1 }) p.Box(-1.7, 1.7, 0.32, 0.05, 0.85, black, x: e * 1.05); p.Box(-1.8, 1.3, 1.25, 0.95, 2.0, yellow); p.Box(-1.8, -0.5, 1.2, 2.0, 2.5, yellow); p.Box(0, 1.35, 0.5, 2.0, 3.25, Pane, x: 0.65); p.Box(-0.05, 1.4, 0.55, 3.25, 3.4, yellow, x: 0.65);
+                    p.Bar(1.1, -0.35, 1.8, 3.4, -0.35, 4.3, 0.24, yellow); p.Bar(3.4, -0.35, 4.3, 4.9, -0.35, 1.9, 0.18, yellow); p.Box(4.3, 5.2, 0.6, 0.9, 1.9, black, x: -0.35); Heap(6.4, -0.3, 1.5, 0.9); break;
+                case "roller": p.Rod(-1, 1.5, 0.75, 1, 1.5, 0.75, 0.75, 0.75, 0x6E6E6AFF, 18, true); p.Box(-1.9, 0.6, 0.95, 0.6, 1.6, yellow); foreach (int e in new[] { -1, 1 }) { p.Rod(e * 0.75, -1.2, 0.65, e * 1.1, -1.2, 0.65, 0.65, 0.65, black, 14, true); p.Box(0.5, 1.7, 0.06, 0.7, 0.95, yellow, x: e * 1.06); p.Slab(-0.9, e * 0.8, 0.05, 0.05, 1.6, 2.9, black); p.Slab(0.4, e * 0.8, 0.05, 0.05, 1.6, 2.9, black); } p.Box(-1.1, 0.6, 1, 2.9, 3.0, yellow); break;
+                case "heap": Heap(-0.8, -0.3, 2.3, 1.6); Heap(1.6, 0.6, 1.7, 1.1); Heap(2.8, -0.7, 1.2, 0.7); break;
+                case "pipes": { var c = on("concrete", 0.3); for (int i = 0; i < 3; i++) c.Rod(-1.1 + i * 1.1, -1.8, 0.5, -1.1 + i * 1.1, 1.8, 0.5, 0.5, 0.5, raw, 14, true); for (int i = 0; i < 2; i++) c.Rod(-0.55 + i * 1.1, -1.8, 1.4, -0.55 + i * 1.1, 1.8, 1.4, 0.5, 0.5, raw, 14, true); foreach (int e in new[] { -1, 1 }) for (int k = 0; k < 2; k++) { p.Rod(e * 1.5, 2.6 + k, 0, e * 1.5, 2.6 + k, 0.75, 0.22, 0.04, orange, 9); } break; }
+                default: p.Box(-2.8, 2.8, 1.2, 0.2, 2.7, 0x2F6FA8E0); p.Box(-2.85, 2.85, 1.25, 2.7, 2.82, trimmed); p.Box(1.0, 1.9, 1.22, 0.3, 2.2, 0xE8E4DAE0); p.Box(-2.0, -0.6, 1.22, 1.2, 2.1, Pane); break;
+            }
+        }
+        const uint trimmed = 0xDAD6CCE0;
 
         // ---- petrol stations ----
         static void Fuel(Func<string, double, ModelMaker> on, string kind, double w, double d)

@@ -152,6 +152,21 @@ const MWENDOKASI = /^(Kilwa Road|Gerezani Street|Morogoro Road|Nyerere Road|Mfug
   }
   buses.push(...made); console.log('bus lanes added', Math.round(made.reduce((s, b) => s + b.p.length * 6, 0)), 'm');
 }
+// Road works on Morogoro Road between Kimara Mwisho and Stop Over (told by the user, 23 December 2026; the exact ends are an estimate): the lanes to town are dug up,
+// and everybody going to town drives on the bus lane beside them. So that side of the road becomes one lane, moved over onto the bus lane, and the old lanes are drawn as earth.
+const DUG = [39.1480, 39.1650].map(x => P([x, 0])[0]), TAPER = 45;
+{
+  const [W, E] = DUG, in1 = p => p[0] > W && p[0] < E, toTown = w => w.one && w.p.at(-1)[0] > w.p[0][0], lane = buses.filter(b => toTown(b) && b.p.some(in1)).map(b => b.p), old = ways.filter(w => w.n === 'Morogoro Road' && w.c === 'trunk' && toTown(w) && w.p.some(in1));
+  const moved = p => { let best = 40, q = p; for (const l of lane) { const [d, v] = nearestOn(p, l); if (d < best) { best = d; const u = (p[0] - v[2][0]) * v[0] + (p[1] - v[2][1]) * v[1]; q = [v[2][0] + v[0] * u, v[2][1] + v[1] * u]; } } const t = Math.max(0, Math.min(1, (p[0] - W) / TAPER, (E - p[0]) / TAPER)), k = t * t * (3 - 2 * t); return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
+  if (old.length && lane.length) {
+    const lines = old.map(w => w.p), others = ways.filter(w => !old.includes(w)), fresh = [];
+    for (const w of old) { let run = []; const flush = on => { if (run.length > 1) fresh.push(on ? { ...w, ln: 1, hw: LANE / 2 + EDGE, p: run } : { ...w, p: run }); }; const f = []; for (let i = 1; i < w.p.length; i++) { const a = w.p[i - 1], b = w.p[i]; f.push(a); const cuts = [W, E].filter(x => a[0] < x && b[0] > x).map(x => [x, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])]); const parts = [a, ...cuts, b]; for (let k = 1; k < parts.length; k++) f.push(...resample([parts[k - 1], parts[k]], 6).slice(1)); }
+      f.push(w.p.at(-1)); let on = null; for (const p of f) { const now = p[0] >= W && p[0] <= E, edge = p[0] === W || p[0] === E, q = now ? moved(p) : p; if (on === null) on = now && !edge; if (edge && run.length) { run.push(q); flush(on); run = [q]; on = !on; continue; } if (edge) on = p[0] === W; run.push(q); } flush(on); }
+    for (const w of others) for (const end of [0, 1]) { const p = end ? w.p.at(-1) : w.p[0], before = end ? w.p.at(-2) : w.p[1]; if (!in1(p) || !lines.some(l => lineDist(p, l) < 1)) continue; const q = moved(p); if (dist(p, q) < 0.6) continue; if (dist(before, q) < dist(before, p)) { if (end) w.p[w.p.length - 1] = q; else w.p[0] = q; } else if (end) w.p.push(q); else w.p.unshift(q); }
+    ways = [...others, ...fresh]; buses = buses.flatMap(b => { if (!toTown(b) || !b.p.some(in1)) return [b]; const out = []; let run = []; for (const p of resample(b.p, 4)) if (in1(p)) { if (run.length > 1) out.push({ ...b, p: run }); run = []; } else run.push(p); if (run.length > 1) out.push({ ...b, p: run }); return out; });
+    console.log('road works', fresh.map(w => w.ln + ':' + Math.round(len(w.p))).join(' '));
+  }
+}
 const strips = join([...ways, ...buses]), meeting = [];
 
 // Squeezed to half size, roads that run side by side overlap. Push them apart until the two directions, the bus
@@ -161,7 +176,7 @@ const SAY = { Corner: 'Kona', Butcher: 'Bucha', Korogwe: 'Kimara Korogwe', 'Ubun
 const CALLED = [[39.28202, -6.84893, 'Jitegemee'], [39.28362, -6.84403, 'Polisi Ufundi'], [39.28563, -6.83804, 'Mivinjeni'], [39.28643, -6.83209, 'Bendera Tatu'], [39.28509, -6.83058, 'Bandari'], [39.23546, -6.79946, 'Manzese'],
   [39.27023, -6.91349, 'Zakhem'], [39.26975, -6.90736, 'Maturubai'], [39.26937, -6.90240, 'Kizuiani'], [39.26791, -6.89588, 'Mbagala Sabasaba'], [39.26808, -6.89142, 'Mission'], [39.26859, -6.88420, 'Mtoni Mtongani'], [39.27065, -6.87610, 'Msikitini'], [39.27447, -6.86918, 'Kwa Aziz Ali']];   // the last three go against the open map
 // Likely, but nobody has confirmed them. To undo one, take its line out. No name: there is no station there.
-const LIKELY = [[39.27789, -6.86071], [39.17260, -6.78718], [39.26415, -6.80969], [39.2639, -6.8253, 'Ilala Boma'], [39.25804, -6.82174, 'Msimbazi Center'], [39.25633, -6.80955, 'Magomeni Mikumi'], [39.2703, -6.8351, 'VETA'], [39.2804, -6.8184, 'Peacock'], [39.28180, -6.81471, 'CBE'], [39.28294, -6.81368], [39.28382, -6.81290], [39.2781, -6.8286, 'Kamata'], [39.25081, -6.84151, 'Sigara'], [39.24930, -6.83081, 'Buguruni Malapa']];
+const LIKELY = [[39.27717, -6.85061, 'JKT Mgulani'], [39.27347, -6.84533, 'DUCE'], [39.27211, -6.83855], [39.26074, -6.82365], [39.25462, -6.81309], [39.26783, -6.83022], [39.2672, -6.8289], [39.27789, -6.86071], [39.17260, -6.78718], [39.26415, -6.80969], [39.2639, -6.8253, 'Ilala Boma'], [39.25804, -6.82174, 'Msimbazi Center'], [39.25633, -6.80955, 'Magomeni Mikumi'], [39.2703, -6.8351, 'VETA'], [39.2804, -6.8184, 'Peacock'], [39.28180, -6.81471, 'CBE'], [39.28294, -6.81368], [39.28382, -6.81290], [39.2781, -6.8286, 'Kamata'], [39.25081, -6.84151, 'Sigara'], [39.24930, -6.83081, 'Buguruni Malapa']];
 const LAST = P([39.1652, 0])[0];   // the bus lanes go on to Mbezi, the stations end at Kimara Mwisho
 const stations = town.stations.map(s => { const [ux, uy] = turned(s[3], s[4]), [x, y] = T([s[1], s[2]]); return { n: SAY[s[0]] || s[0], x, y, ux, uy, w: Math.max(9, s[5] / 10 * SCALE), d: 1.5 }; })
   .filter(s => fromSpine([s.x, s.y]) < FAR && strips.some(b => { if (b.c !== 'busway') return false; const [d, v] = nearestOn([s.x, s.y], b.p); return d < 7 || d < 16 && Math.abs(v[0] * s.ux + v[1] * s.uy) > 0.95; }));
@@ -288,6 +303,9 @@ const heightAt = p => { const g = ground, x = Math.max(0, Math.min(g.cols - 1.00
 // ---- bridges: how high each road runs above the ground --------------------------------------------------
 // A road that crosses another on a higher floor climbs over it, and what is joined to it climbs along. Small culverts stay flat.
 const FLOOR = 5.8, RAMP = 0.085;
+// Rivers. Where a race crosses one on a real bridge, the road rises a little so that the water passes under it. Longitude, latitude, name on the sign.
+const rivers = town.rivers.map(([n, big, l]) => ({ n, hw: /Msimbazi|Kizinga/.test(n) ? 3.6 : big ? 2.1 : 1.2, p: Array.from({ length: l.length / 2 }, (_, i) => T([l[2 * i], l[2 * i + 1]])) })).filter(r => r.p.some(p => fromSpine(p) < 190));
+const CROSSINGS = [[39.28138, -6.79621, 'Selander Bridge'], [39.2653, -6.8106, 'Mto Msimbazi'], [39.2704, -6.8126, ''], [39.2557, -6.8184, 'Mto Msimbazi'], [39.2691, -6.8817, 'Mto Kizinga'], [39.2689, -6.8829, 'Mto Kizinga'], [39.2167, -6.7360, 'Lugalo'], [39.2262, -6.7602, 'Mlalakuwa'], [39.2405, -6.7475, 'Mlalakuwa'], [39.2283, -6.8212, 'Mto Tenge'], [39.2398, -6.8178, 'Mto Kibangu'], [39.23241, -6.72758, 'Malecela Bridge'], [39.2291, -6.7119, ''], [39.2197, -6.7017, 'Africana Bridge'], [39.2093, -6.7104, ''], [39.2428, -6.7900, "Mto Ng'ombe"], [39.2365, -6.8295, 'Mto Msimbazi']].map(([x, y, n]) => ({ n, p: P([x, y]), at: [] }));
 {
   const all = strips.filter(s => s.full), info = new Map(all.map(s => { const f = resample(s.p, 6), S = [0]; for (let i = 1; i < f.length; i++) S.push(S[i - 1] + dist(f[i - 1], f[i])); return [s, { f, S, h: f.map(() => 0), links: f.map(() => []), floor: f.map(p => { let b = 0; for (let i = 0; i < s.full.length; i++) if (dist(s.full[i], p) < dist(s.full[b], p)) b = i; return s.floor[b]; }) }]; }));
   const spot = (s, p) => { const f = info.get(s).f; let b = 0; for (let i = 0; i < f.length; i++) if (dist(f[i], p) < dist(f[b], p)) b = i; return b; };
@@ -302,6 +320,7 @@ const FLOOR = 5.8, RAMP = 0.085;
           if (/service|residential|unclassified/.test(o.c) || o.n && o.n === s.n && level === 1) continue; const top = Math.max(e.h[j], e.h[j - 1]) + FLOOR; for (const w of [-1, 1]) for (let k = w < 0 ? i - 1 : i; q.f[k] && lineDist(q.f[k], e.f.slice(Math.max(0, j - 6), j + 6)) < s.hw + o.hw + 1; k += w) need.push([s, k, top]); need.push([s, i, top], [s, i - 1, top]); console.log('floor', level, s.n || s.c, 'over', o.n || o.c, 'at', q.f[i].map(Math.round).join(), 'up', top.toFixed(1));
         } }
       if (level === 1 && / Bridge$/.test(s.n)) { const w = q.f.map((p, i) => wet(p) ? i : -1).filter(i => i >= 0); if (w.length > 8) for (const i of w) need.push([s, i, s.n === 'Nyerere Bridge' ? 7 : 3]); } }
+    if (level === 1) for (const c of CROSSINGS) for (const s of all) { const q = info.get(s); for (let i = 1; i < q.f.length; i++) { if (dist(q.f[i], c.p) > 42) continue; for (const v of rivers) for (let j = 1; j < v.p.length; j++) if (inside(q.f[i - 1], q.f[i], v.p[j - 1], v.p[j])) { for (let k = 0; k < q.f.length; k++) if (dist(q.f[k], q.f[i]) < 40 && lineDist(q.f[k], v.p) < v.hw + 4) need.push([s, k, 1.8]); need.push([s, i, 1.8], [s, i - 1, 1.8]); c.at.push([s, q.f[i]]); } } }
     for (const [s, i, h] of need.sort((a, b) => b[2] - a[2])) if (info.get(s).h[i] < h - 0.05) raise(s, i, h);
   }
   // where a raised road is still beside one it has left: is there room?
@@ -314,7 +333,15 @@ const FLOOR = 5.8, RAMP = 0.085;
   for (const r of routes) { let up = 0, down = 0, steep = 0; const f = resample(r.p, 20), z = f.map(heightAt); for (let i = 1; i < z.length; i++) { const d = z[i] - z[i - 1]; if (d > 0) up += d; else down -= d; steep = Math.max(steep, Math.abs(d) / 20); } console.log('hills', r.name, 'up', Math.round(up), 'down', Math.round(down), 'steepest', (steep * 100).toFixed(1) + '%'); }
 }
 
+console.log('river bridges', CROSSINGS.filter(c => c.at.length).map(c => (c.n || '?') + ' ' + c.at.length).join(', '), '| none:', CROSSINGS.filter(c => !c.at.length && fromSpine(c.p) < 60).map(c => c.n || '?').join(', '));
 const onBridge = p => strips.some(s => s.high && lineDist(p, s.p) < s.hw + 3 && s.lift(p) > 0.05);
+
+// the lanes that are dug up, on the left of the lane that carries the traffic now
+const TORN = 3 * LANE / 2, torn = strips.filter(s => s.n === 'Morogoro Road' && s.c === 'trunk' && s.ln === 1).map(s => { const f = resample(s.p, 5), k = Math.round(TAPER / 5); return offset(f.slice(k, -k), -(s.hw + 1.2 + TORN)); }).filter(l => l.length > 3);
+// places where nothing can be built: water, and the road works
+const riverCells = new Map(); for (const r of rivers) for (const p of resample(r.p, 3)) put(riverCells, p[0], p[1], [p, r.hw]); for (const l of torn) for (const p of resample(l, 3)) put(riverCells, p[0], p[1], [p, TORN + 0.5]);
+const spots = CROSSINGS.flatMap(c => c.at.map(q => q[1])); for (const s of strips) if (s.lift) for (const p of resample(s.p, 3)) if (spots.some(q => dist(p, q) < 75) && s.lift(p) > 0.02) put(riverCells, p[0], p[1], [p, s.hw + 2.6]);   // no house squeezed against a bridge
+const soaked = p => { for (const [q, w] of around(riverCells, p[0], p[1])) if (dist(p, q) < w + 1) return true; return wet(p); };
 
 // ---- the real buildings ------------------------------------------------------------------------------------
 const pts = b => { const o = [], n = Math.max(1, Math.ceil(b.w / 5)), m = Math.max(1, Math.ceil(b.d / 5)); for (let i = -n; i <= n; i++) for (let j = -m; j <= m; j++) if (Math.abs(i) === n || Math.abs(j) === m) o.push([b.x + b.ux * b.w * i / n - b.uy * b.d * j / m, b.y + b.uy * b.w * i / n + b.ux * b.d * j / m]); return o; };
@@ -345,7 +372,7 @@ const landmarks = MONUMENTS.map(m => { let t = [0, -1]; if (m.n === 'landmark_as
 const LAND = [['landmark_stjoseph', [39.28792, -6.8192], 15, 7.5, 'long'], ['landmark_azania', [39.29120, -6.81760], 13, 7, 'long'], ['landmark_uhuru', [39.27955, -6.81845], 2.6, 2.6], ['landmark_kariakoo', [39.27490, -6.81966], 15, 10], ['landmark_stadium', [39.27385, -6.85365], 66, 54],
   ['landmark_askaricentre', [39.28915, -6.81625], 6, 9, 'wide'], ['landmark_mkapatowers', [39.28794, -6.81536], 5.5, 6.5, 'wide'], ['landmark_pssf', [39.28572, -6.82088], 6, 7, 'wide'], ['landmark_pssf', [39.28604, -6.82124], 6, 7, 'wide'], ['landmark_tpa', [39.28643, -6.82213], 7, 9, 'wide'], ['landmark_jubilee', [39.28922, -6.81383], 7, 9, 'wide'],
   ['landmark_sgr', [39.28298, -6.82496], 15, 17, 'wide'], ['landmark_tazara', [39.24518, -6.84605], 8, 24, 'wide'], ['landmark_airport', [39.2134, -6.8620], 16, 46, 'wide'], ['landmark_millennium', [39.24440, -6.77530], 11, 13, 'wide'], ['landmark_magufuli', [39.10818, -6.78517], 13, 30, 'wide'], ['landmark_stpeter', [39.27537, -6.77964], 11, 6, 'long'],
-  ['landmark_eaclc', [39.2112, -6.79171], 25, 49, 'wide', [39.2105, -6.7934]], ['landmark_mlimani', [39.21926, -6.77282], 27, 80, 'wide', [39.2219, -6.7742]], ['landmark_mwenge', [39.23017, -6.76599], 15, 30, 'wide']];
+  ['landmark_eaclc', [39.2112, -6.79171], 25, 49, 'wide', [39.2105, -6.7934]], ['landmark_mlimani', [39.21926, -6.77282], 27, 80, 'wide', [39.2219, -6.7742]], ['landmark_mwenge', [39.23017, -6.76599], 15, 30, 'wide'], ['landmark_oldstation', [39.284558, -6.822714], 7, 13, 'wide']];
 // who has a restaurant or a shop in Mlimani City, along its front: the open map has them all at the same spot
 const MALL = [['KFC', 0xC8102E], ['Marrybrown', 0xD2232A], ['Subway', 0x00793A], ['Samaki Samaki', 0x15508C], ['Century Cinemax', 0x23262B], ['Mr Price', 0xB3161D], ['Vodacom', 0xE60000], ['Airtel', 0xD71920], ['Yas', 0x1B2A6B]];
 // ---- the big bridge ----
@@ -374,15 +401,24 @@ for (let [n, at, w, d, long, face] of LAND) {
     let best; for (const [fx, fy] of [[b.ux, b.uy], [-b.ux, -b.uy], [-b.uy, b.ux], [b.uy, -b.ux]]) for (let e = 6; e < (face ? 160 : 70); e += 3) { const [g, r] = road1([b.x + fx * e, b.y + fy * e]); if (g > 0 || !r) continue; const l = face && dist(P(face), c), score = e + (minor(r[3].c) ? 25 : 0) + (face ? 200 * (1 - ((P(face)[0] - c[0]) * fx + (P(face)[1] - c[1]) * fy) / l) : 0); if (!best || score < best.score) best = { score, fx, fy }; break; }
     if (best) { b.ux = best.fx; b.uy = best.fy; } tx = b.ux; ty = b.uy; const home = { ...b }; let spot;
     // the nearest place with room, a little smaller if it must be
-    for (const size of [1, 0.88, 0.76, 0.66]) for (let r = 0; r <= 12 && !spot; r += 1.5) for (let k = 0; k < (r ? 16 : 1) && !spot; k++) { const t = { ...home, x: home.x + Math.cos(k * Math.PI / 8) * r, y: home.y + Math.sin(k * Math.PI / 8) * r, w: w * size, d: d * size }; if (free(t, 0, -4) && !pts(t).some(p => roadGap(p) < 1.6 || wet(p)) && roadGap([t.x, t.y]) > Math.min(t.w, t.d)) spot = t; }
+    for (const size of [1, 0.88, 0.76, 0.66]) for (let r = 0; r <= 12 && !spot; r += 1.5) for (let k = 0; k < (r ? 16 : 1) && !spot; k++) { const t = { ...home, x: home.x + Math.cos(k * Math.PI / 8) * r, y: home.y + Math.sin(k * Math.PI / 8) * r, w: w * size, d: d * size }; if (free(t, 0, -4) && !pts(t).some(p => roadGap(p) < 1.6 || soaked(p)) && roadGap([t.x, t.y]) > Math.min(t.w, t.d)) spot = t; }
     if (!spot) { console.log(n, 'has no room'); continue; } b = spot; w = b.w; d = b.d;
   }
   for (const o of old) o.gone = true; for (const o of raw) if (!o.gone && hit(b, o, 0)) o.gone = true; console.log(n, Math.round(b.x), Math.round(b.y), 'gap', Math.min(...pts(b).map(roadGap)).toFixed(1));
   stand(b); landmarks.push({ n, x: b.x, y: b.y, tx, ty, w, d }); if (/mlimani|eaclc/.test(n)) { yards.push({ x: b.x, y: b.y, ux: tx, uy: ty, w, d }); console.log(n, 'real houses in front', raw.filter(q => !q.gone && inYard([q.x, q.y])).map(q => `${Math.round(q.w * 2)}x${Math.round(q.d * 2)} f${q.f}`).join(', ')); }
   // the names people read on the front: words, height above the ground, how far in front, letter size in hundredths
-  const say = { landmark_sgr: ['STESHENI YA SGR', 4.6, 1.2, 55], landmark_tazara: ['TAZARA DAR ES SALAAM', 13.6, 0.3, 60], landmark_airport: ['JULIUS NYERERE INTERNATIONAL AIRPORT', 9.4, 2.6, 60], landmark_magufuli: ['MAGUFULI BUS TERMINAL', 6.4, 0.5, 60], landmark_askaricentre: ['ASKARI CENTRE', 3.75, 0.35, 15], landmark_eaclc: ['EACLC', 16.2, 1.1, 190], landmark_mlimani: ['MLIMANI CITY', 11.2, 1.1, 150], landmark_mwenge: ['KITUO CHA MABASI MWENGE', 7.3, 0.4, 60] }[n];
+  const say = { landmark_sgr: ['STESHENI YA SGR', 4.6, 1.2, 55], landmark_tazara: ['TAZARA DAR ES SALAAM', 13.6, 0.3, 60], landmark_airport: ['JULIUS NYERERE INTERNATIONAL AIRPORT', 9.4, 2.6, 60], landmark_magufuli: ['MAGUFULI BUS TERMINAL', 6.4, 0.5, 60], landmark_askaricentre: ['ASKARI CENTRE', 3.75, 0.35, 15], landmark_eaclc: ['EACLC', 16.2, 1.1, 190], landmark_mlimani: ['MLIMANI CITY', 11.2, 1.1, 150], landmark_mwenge: ['KITUO CHA MABASI MWENGE', 7.3, 0.4, 60], landmark_oldstation: ['CENTRAL RAILWAY STATION', 5.15, 0.5, 42] }[n];
   if (say) named.push({ n: say[0], x: b.x + tx * (w + say[2]), y: b.y + ty * (w + say[2]), tx: -tx, ty: -ty, z: say[1], w: d * 0.8, d: say[3] / 10 });
   if (n === 'landmark_mlimani') MALL.forEach(([shop, c], i) => { const o = (i - (MALL.length - 1) / 2 + (i < MALL.length / 2 - 0.5 ? -0.7 : 0.7)) * d * 0.19; named.push({ n: shop, x: b.x + tx * (w + 0.12) - ty * o, y: b.y + ty * (w + 0.12) + tx * o, tx: -tx, ty: -ty, z: 5.6, w: d * 0.09, d: 6, c }); });
+}
+
+// ---- building sites: the new bridge at Jangwani, on the line of the old road, and the road works at Kimara ----
+const site = (n, p, t, w, d, h = 3) => { const b = { x: p[0], y: p[1], ux: t[0], uy: t[1], w, d, h, k: NONE, own: -8 }; if (pts(b).some(q => roadGap(q) < 1.2)) return false; for (const o of raw) if (!o.gone && hit(b, o, 0.4)) o.gone = true; if (h) stand(b); landmarks.push({ n, x: p[0], y: p[1], tx: t[0], ty: t[1], w, d }); return true; };
+{
+  const line = resample([[39.26495, -6.80995], [39.26570, -6.81022], [39.26742, -6.81085], [39.26932, -6.81153], [39.27050, -6.81196], [39.27212, -6.81253]].map(P), 20); let built = 0;
+  if (fromSpine(line[line.length >> 1]) < 200) line.forEach((p, i) => { const t = along(line, i); if (!site('works_pier', p, t, 1.2, 5, 8)) return; if (built++ < 5 && line[i + 1]) landmarks.push({ n: 'works_deck', x: p[0], y: p[1], tx: t[0], ty: t[1], w: 20.4, d: 5.4 }); if (i % 5 === 3) site('works_crane', [p[0] + t[1] * 11, p[1] - t[0] * 11], t, 1.6, 1.6, 20); if (i % 3 === 1) site(['works_digger', 'works_heap', 'works_huts'][i / 3 % 3 | 0], [p[0] - t[1] * 11, p[1] + t[0] * 11], t, 3, 2.4); });
+  let n = 0; for (const l of torn) { const f = resample(l, 34); for (let i = 1; i < f.length - 1; i++) { const t = along(f, i), g = seedOf(i * 7 + 2) * 3 - 1.5; if (site(['works_digger', 'works_heap', 'works_roller', 'works_pipes'][i % 4], [f[i][0] - t[1] * g, f[i][1] + t[0] * g], t, 3, 1.7)) n++; } }
+  console.log('building sites: piers', built, 'machines at Kimara', n);
 }
 
 // petrol stations: a roof over the pumps in the colours of the company, a small shop, and a price board by the road
@@ -393,7 +429,7 @@ for (const [name, c] of pumps) {
   const [, v] = nearestOn(c, [best.g[0], best.g[1]]), side = Math.sign(-(c[0] - v[2][0]) * v[1] + (c[1] - v[2][1]) * v[0]) || 1, out = [-v[1] * side, v[0] * side], e = Math.max(0, Math.min(dist(v[2], v[3]), (c[0] - v[2][0]) * v[0] + (c[1] - v[2][1]) * v[1])); let done = false;
   for (const step of [0, 6, -6, 12, -12, 18, -18]) for (const size of [1, 0.8]) for (const more of [2.4, 5]) {
     if (done) continue; const w = 6.2 * size, d = 8 * size, o = best.g[2] + more + w, b = { x: v[2][0] + v[0] * (e + step) + out[0] * o, y: v[2][1] + v[1] * (e + step) + out[1] * o, ux: -out[0], uy: -out[1], w, d, h: 5, k: NONE, own: -7 };
-    if (pts(b).some(p => roadGap(p) < 1.7 || wet(p)) || !free(b, 0.5, -7)) continue; done = true; const [, kind, brand] = BRANDS.find(x => x[0].test(name)) || [0, 'other', name.replace(/ ?(petrol|petro|filling|fuel|service|gas)? ?(station)$/i, '').slice(0, 18) || 'Petrol'];
+    if (pts(b).some(p => roadGap(p) < 1.7 || soaked(p)) || !free(b, 0.5, -7)) continue; done = true; const [, kind, brand] = BRANDS.find(x => x[0].test(name)) || [0, 'other', name.replace(/ ?(petrol|petro|filling|fuel|service|gas)? ?(station)$/i, '').slice(0, 18) || 'Petrol'];
     for (const q of raw) if (!q.gone && hit(b, q, 0.4)) q.gone = true; stand(b); landmarks.push({ n: 'fuel_' + kind, x: b.x, y: b.y, tx: b.ux, ty: b.uy, w, d }); named.push({ n: brand, x: b.x + b.ux * (w + 0.22), y: b.y + b.uy * (w + 0.22), tx: -b.ux, ty: -b.uy, z: 4.45, w: d * 0.8 }); fuel++;
   }
 }
@@ -411,7 +447,7 @@ let grills = 0; for (const q of known) if (q.food && !raw.some(b => !b.gone && (
   const c = q.p; let best; for (const g of around(segs, c[0], c[1], 2)) if (g[3].c !== 'busway' && !/link/.test(g[3].c)) { const d = segDist(c, g[0], g[1]) - g[2]; if (!best || d < best.d) best = { d, g }; } if (!best || best.d > 34) continue;
   const [, v] = nearestOn(c, [best.g[0], best.g[1]]), side = Math.sign(-(c[0] - v[2][0]) * v[1] + (c[1] - v[2][1]) * v[0]) || 1, out = [-v[1] * side, v[0] * side], e = Math.max(0, Math.min(dist(v[2], v[3]), (c[0] - v[2][0]) * v[0] + (c[1] - v[2][1]) * v[1]));
   spot: for (const step of [0, 5, -5, 10, -10, 15, -15]) for (const size of [1, 0.8]) for (const more of [2.4, 5]) {
-    const w = 5 * size, d = 6.5 * size, o = best.g[2] + more + w, b = { x: v[2][0] + v[0] * (e + step) + out[0] * o, y: v[2][1] + v[1] * (e + step) + out[1] * o, ux: -out[0], uy: -out[1], w, d, h: 5, k: NONE, own: -7 }; if (pts(b).some(p => roadGap(p) < 1.7 || wet(p)) || !free(b, 0.5, -7)) continue;
+    const w = 5 * size, d = 6.5 * size, o = best.g[2] + more + w, b = { x: v[2][0] + v[0] * (e + step) + out[0] * o, y: v[2][1] + v[1] * (e + step) + out[1] * o, ux: -out[0], uy: -out[1], w, d, h: 5, k: NONE, own: -7 }; if (pts(b).some(p => roadGap(p) < 1.7 || soaked(p)) || !free(b, 0.5, -7)) continue;
     for (const o of raw) if (!o.gone && hit(b, o, 0.4)) o.gone = true; stand(b); landmarks.push({ n: 'food_' + q.n.toLowerCase().replace(/ /g, ''), x: b.x, y: b.y, tx: b.ux, ty: b.uy, w, d }); named.push({ n: q.n, x: b.x + b.ux * (w - 0.9), y: b.y + b.uy * (w - 0.9), tx: -b.ux, ty: -b.uy, z: 4.35, w: d * 0.8, d: 5, c: q.c }); for (const e of [1, -1]) named.push({ n: q.n, x: b.x - b.uy * (d + 0.3) * e, y: b.y + b.ux * (d + 0.3) * e, tx: b.uy * e, ty: -b.ux * e, z: 4.35, w: w * 0.7, d: 5, c: q.c }); q.done = true; grills++; break spot;
   }
 }
@@ -437,7 +473,7 @@ for (const b of order) {
     }
     if (ok) break;
   }
-  if (!ok || pts(b).some(p => wet(p))) { dropped++; continue; }
+  if (!ok || pts(b).some(p => soaked(p))) { dropped++; continue; }
   stand(b);
   if (name && !done.has(b.own) && b.gap < 24 && (k !== HOUSE || /shop|hotel|bar|pharm|bank|hospital|police/i.test(name[0])) && name[0].length < 34 && !/toilet|residen|school|house$|guest/i.test(name[0])) {
     done.set(b.own, 1); let best = null; for (const [nx, ny, w, dp] of [[-b.uy, b.ux, b.w, b.d], [b.uy, -b.ux, b.w, b.d], [b.ux, b.uy, b.d, b.w], [-b.ux, -b.uy, b.d, b.w]]) { const g = roadGap([b.x + nx * (dp + 1), b.y + ny * (dp + 1)]); if (!best || g < best.g) best = { g, nx, ny, w, dp }; }
@@ -472,7 +508,7 @@ for (const b of order) {
 const BACK = 20, DEEP = 95; let real = 0, madeUp = 0;
 const wideGap = b => { let m = 99; for (const g of around(segs, b.x, b.y, 4)) m = Math.min(m, segDist([b.x, b.y], g[0], g[1]) - g[2]); return m; };
 const placeBack = (b, f, h) => {
-  if (!free(b, 0.5, -9) || pts(b).some(p => roadGap(p) < 2.2 || wet(p))) return false;
+  if (!free(b, 0.5, -9) || pts(b).some(p => roadGap(p) < 2.2 || soaked(p))) return false;
   b.h = f > 1 ? 3.6 + 3.2 * (f - 1) : 3 + h * 1.1; b.k = BACK + (f > 1 ? Math.floor(h * 40) % 4 : HOUSE); b.own = -9; stand(b); return true;
 };
 for (const b of raw) if (b.gap >= 26) b.gap = wideGap(b);
@@ -492,9 +528,9 @@ function seedOf(i) { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Ma
 { const c = {}; for (const b of buildings) c[b.k] = (c[b.k] || 0) + 1; console.log('buildings', buildings.length, 'no room for', dropped, c, 'names', named.length); }
 
 // ---- the real trees; which are mangoes and which are palms is a guess. Stalls and boats are made up. ----
-const coast = p => { const x = Math.floor(p[0] / 100), y = Math.floor(p[1] / 100); let m = 100; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of sands.get(x + i + ',' + (y + j)) || []) m = Math.min(m, dist(p, q)); return m; }, sands = new Map(), okTree = (t, g) => roadGap(t) > g && !wet(t);
+const coast = p => { const x = Math.floor(p[0] / 100), y = Math.floor(p[1] / 100); let m = 100; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of sands.get(x + i + ',' + (y + j)) || []) m = Math.min(m, dist(p, q)); return m; }, sands = new Map(), okTree = (t, g) => roadGap(t) > g && !soaked(t);
 for (const p of resample([...water[0], water[0][0]], 5)) { const k = Math.floor(p[0] / 100) + ',' + Math.floor(p[1] / 100); (sands.get(k) || sands.set(k, []).get(k)).push(p); }
-for (const v of town.trees) { const t = T(v); if (fromSpine(t) > 150) continue; const g = roadGap(t); if (g > 60) continue; if (g > 1.8 && !wet(t)) trees.push([...t, R(1.9, 3.7), rnd() < (coast(t) < 60 ? 0.8 : 0.28) ? 1 : 0]); }
+for (const v of town.trees) { const t = T(v); if (fromSpine(t) > 150) continue; const g = roadGap(t); if (g > 60) continue; if (g > 1.8 && !soaked(t)) trees.push([...t, R(1.9, 3.7), rnd() < (coast(t) < 60 ? 0.8 : 0.28) ? 1 : 0]); }
 for (const s of strips) if (s.c !== 'busway') for (const side of [-1, 1]) { const line = resample(s.p, 2); for (let i = 3; i < line.length - 2; i += Math.floor(R(8, minor(s.c) ? 34 : 18))) { const u = along(line, i), o = side * (s.hw + 3.5), t = [line[i][0] - u[1] * o, line[i][1] + u[0] * o]; if (okTree(t, 1.7) && fromSpine(t) < 60) trees.push([...t, R(1.2, 1.6), rnd() < 0.5 ? 2 : 3]); } }
 // the map has few trees, the city has many: shade along the streets and between the houses
 const treeCells = new Map(); for (const t of trees) put(treeCells, t[0], t[1], t);
@@ -510,7 +546,8 @@ const clear = trees.filter(t => { if (dist(t, routes[0].p[0]) < 26) return false
 // ---- road conditions: pothole stretches, placed by distance along a route -----
 const at = (r, km) => { const f = resample(r.p, 2), i = Math.min(f.length - 3, Math.round(km * 1000 * SCALE / 2)); const a = f[i], b = f[i + 2], L = dist(a, b); return { p: a, t: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] }; };
 const blocks = [];
-for (const s of strips) if (s.c === 'busway' && s.p.some(jangwani)) { const f = resample(s.p, 2.1); for (let i = 1; i < f.length - 1; i++) { const u = along(f, i), o = s.hw + 0.2, p = [f[i][0] + u[1] * o, f[i][1] - u[0] * o]; if (jangwani(p) && strips.every(q => q === s || q.c === 'busway' && lineDist(p, q.p) > q.hw + 0.1 || q.c !== 'busway' && lineDist(p, q.p) > q.hw - 0.5)) blocks.push([p[0], p[1], u[0] * 100, u[1] * 100]); } }
+for (const s of strips) if (s.c === 'busway' && s.p.some(jangwani)) { const f = resample(s.p, 2.1); for (let i = 1; i < f.length - 1; i++) { const u = along(f, i), o = s.hw + 0.2, p = [f[i][0] + u[1] * o, f[i][1] - u[0] * o]; if (jangwani(p) && strips.every(q => q === s || q.c === 'busway' && lineDist(p, q.p) > q.hw + 0.1 || q.c !== 'busway' && lineDist(p, q.p) > q.hw - 0.5) && !onBridge(p)) blocks.push([p[0], p[1], u[0] * 100, u[1] * 100]); } }
+for (const l of torn) { const f = resample(offset(l, TORN + 0.75), 3.1); for (let i = 0; i < f.length; i++) { const u = along(f, i); if (roadGap(f[i]) > 0.05) blocks.push([...f[i], u[0] * 100, u[1] * 100]); } }
 console.log('concrete blocks', blocks.length);
 const holes = [];
 // each way has a few bad stretches, on the smaller roads if it has any: the big ones are kept well
@@ -543,7 +580,7 @@ const left = [];
 }
 
 // ---- street signs where two differently named streets meet, on the corner --------------------------
-const signs = [];
+const signs = []; for (const c of CROSSINGS) if (c.n && c.at.length) { const [s, m] = c.at.find(([s]) => /trunk|primary|secondary/.test(s.c)) || c.at[0], f = resample(s.p, 2), i = f.reduce((b, p, k) => dist(p, m) < dist(f[b], m) ? k : b, 0); for (let k = Math.max(1, i - 20); k > 1; k--) { const t = along(f, k), q = [f[k][0] + t[1] * (s.hw + 1.4), f[k][1] - t[0] * (s.hw + 1.4)]; if (s.lift?.(f[k]) > 0.05 || roadGap(q) < 0.3) continue; signs.push({ n: c.n, q, t }); break; } }
 for (const [i, a] of strips.entries()) if (a.n && a.c !== 'service') for (const b of strips.slice(i + 1)) if (b.n && b.n !== a.n && b.c !== 'service') {
   let hit; for (const p of resample(a.p, 3)) { const d = lineDist(p, b.p); if (d < 2.5 && (!hit || d < hit.d)) hit = { d, p }; } if (!hit) continue;
   for (const [s, o] of [[a, b], [b, a]]) {
@@ -561,7 +598,7 @@ const map = {
   ground: { ...ground, x: I(ground.x), y: I(ground.y), step: I(ground.step) },
   routes: races.map(r => ({ id: r.id, from: r.from, to: r.to, ways: routes.filter(q => q.race === r).map(q => ({ name: q.name, km: Math.round(len(q.p) / SCALE / 100) / 10, secs: Math.round(q.time), p: flat(rdp(q.p, 0.3)) })) })),
   buildings: buildings.flatMap(b => [I(b.x), I(b.y), Math.round(b.ux * 1000), Math.round(b.uy * 1000), I(b.w), I(b.d), I(b.h), b.k]),
-  trees: clear.flatMap(t => [I(t[0]), I(t[1]), I(t[2]), t[3]]), water: flat(water[0]),
+  trees: clear.flatMap(t => [I(t[0]), I(t[1]), I(t[2]), t[3]]), water: flat(water[0]), rivers: rivers.map(v => ({ hw: I(v.hw), p: flat(rdp(v.p, 0.3)) })), works: torn.map(l => ({ hw: I(TORN), p: flat(rdp(l, 0.2)) })),
   blocks: blocks.flatMap(b => b.map(I)), holes: holes.flatMap(h => h.map(I)), police: police.flatMap(h => h.map(I)),
   landmarks: landmarks.map(l => ({ n: l.n, x: I(l.x), y: I(l.y), tx: Math.round(l.tx * 1000), ty: Math.round(l.ty * 1000), w: I(l.w), d: I(l.d) })), left,
   stops: stations.filter(z => z.gap).map(z => ({ n: z.n, x: I(z.x), y: I(z.y), tx: Math.round(z.ux * 1000), ty: Math.round(z.uy * 1000), w: I(z.w), d: I(z.d) })),

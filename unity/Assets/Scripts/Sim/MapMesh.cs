@@ -100,25 +100,31 @@ namespace Darace.Sim
             const double Step = 4, Thick = 0.75; const uint pale = 0xC9C6BDFF, grey = 0xA9A69DFF, top = 0xDCD9D0FF; var m = new MeshLists(new Footing(w)); var c = solid.On("concrete");
             for (int i = 0; i < w.Strips.Length; i++)
             {
-                var s = w.Strips[i]; if (s.Up == null) continue; double h = s.Half + (s.Class == "busway" ? 0.45 : 0.9); bool was = false; double wz = 0; var edge = new double[4]; var free = new bool[2]; var parapet = new[] { -1, -1 }; int n = (int)Math.Ceiling(s.Line.Length / Step), a = 0;
+                var s = w.Strips[i]; if (s.Up == null) continue; double h = s.Half + (s.Class == "busway" ? 0.45 : 0.9); bool was = false; double wz = 0; var edge = new double[4]; var free = new bool[2]; var parapet = new[] { -1, -1 }; bool wasOpen = false; int n = (int)Math.Ceiling(s.Line.Length / Step), a = 0;
                 for (int k = 0; k <= n; k++)
                 {
                     double d = Math.Min(s.Line.Length, k * Step), z = s.LiftAt(d); s.Line.Sample(d, out var x, out var y, out var tx, out var ty); { s.Line.Sample(Math.Min(s.Line.Length, d + 1.5), out _, out _, out var ax, out var ay); s.Line.Sample(Math.Max(0, d - 1.5), out _, out _, out var bx, out var by); double l = Math.Sqrt((ax + bx) * (ax + bx) + (ay + by) * (ay + by)); if (l > 0.1) { tx = (ax + bx) / l; ty = (ay + by) / l; } }
                     if (z < 0.05) { was = false; continue; } int v = m.Vert(x - ty * h, y + tx * h, z, (x - ty * h) / 4, (y + tx * h) / 4, 0xF4F1E8FF); m.Vert(x + ty * h, y - tx * h, z, (x + ty * h) / 4, (y - tx * h) / 4, 0xF4F1E8FF); if (was) m.Quad(a, v, v + 1, a + 1); a = v;
                     var now = new[] { x - ty * h, y + tx * h, x + ty * h, y - tx * h }; var open = new bool[2]; for (int e = 0; e < 2; e++) { double o = e == 0 ? 1 : -1, qx = x - ty * o * (h + 0.7), qy = y + tx * o * (h + 0.7); open[e] = w.RoadGapExcept(qx, qy, i, z) > 0.35; }
                     int Q(double px, double py, double pz, double u, uint col) => c.Vert(px, py, pz, u * 0.3, pz * 0.3, col);
+                    bool isOpen = z > Open || z > 1.2 && w.OverRiver(x, y); // over a river the bridge is open underneath, also a low one
                     if (was)
                     {
-                        bool high = z > Open && wz > Open; if (high) { int q = Q(edge[0], edge[1], wz - Thick, 0, grey); Q(now[0], now[1], z - Thick, Step, grey); Q(now[2], now[3], z - Thick, Step + 9, grey); Q(edge[2], edge[3], wz - Thick, 9, grey); c.Quad(q, q + 1, q + 2, q + 3); }
-                        else if (z > Open || wz > Open) { double qz = Math.Min(z, wz) - 0.05; var at = z > wz ? edge : now; int q = Q(at[0], at[1], -0.3, 0, pale); Q(at[0], at[1], qz - 0.02, 0, pale); Q(at[2], at[3], qz - 0.02, 2 * h, pale); Q(at[2], at[3], -0.3, 2 * h, pale); c.Quad(q, q + 1, q + 2, q + 3); }
+                        bool high = isOpen && wasOpen; if (high) { int q = Q(edge[0], edge[1], wz - Thick, 0, grey); Q(now[0], now[1], z - Thick, Step, grey); Q(now[2], now[3], z - Thick, Step + 9, grey); Q(edge[2], edge[3], wz - Thick, 9, grey); c.Quad(q, q + 1, q + 2, q + 3); }
+                        else if (isOpen || wasOpen) { double qz = (isOpen ? wz : z) - 0.05; var at = isOpen ? edge : now; int q = Q(at[0], at[1], -0.3, 0, pale); Q(at[0], at[1], qz - 0.02, 0, pale); Q(at[2], at[3], qz - 0.02, 2 * h, pale); Q(at[2], at[3], -0.3, 2 * h, pale); c.Quad(q, q + 1, q + 2, q + 3); }
                         for (int e = 0; e < 2; e++)
                         {
-                            if (!open[e] || !free[e]) continue; double o = e == 0 ? 1 : -1, ix = -ty * -o * 0.28, iy = tx * -o * 0.28, d0 = d - Step; double ax = edge[2 * e], ay = edge[2 * e + 1], bx = now[2 * e], by = now[2 * e + 1], la = high ? wz - Thick : -0.3, lb = high ? z - Thick : -0.3;
+                            if (!open[e] || !free[e]) continue; double o = e == 0 ? 1 : -1, ix = -ty * -o * 0.28, iy = tx * -o * 0.28, d0 = d - Step; double ax = edge[2 * e], ay = edge[2 * e + 1], bx = now[2 * e], by = now[2 * e + 1], la = high ? wz - Thick : -0.3, lb = high ? z - Thick : -0.3; double tall = high && z <= Open && wz <= Open ? 0.14 : 0.95;
                             void Face(double px, double py, double z0, double z1, double qx, double qy, double z2, double z3, uint col) { int q = Q(px, py, z0, d0, col); Q(px, py, z1, d0, col); Q(qx, qy, z3, d, col); Q(qx, qy, z2, d, col); c.Quad(q, q + 1, q + 2, q + 3); }
-                            Face(ax, ay, la, wz + 0.95, bx, by, lb, z + 0.95, pale); Face(ax + ix, ay + iy, wz, wz + 0.95, bx + ix, by + iy, z, z + 0.95, pale); int t = Q(ax, ay, wz + 0.95, d0, top); Q(ax + ix, ay + iy, wz + 0.95, d0, top); Q(bx + ix, by + iy, z + 0.95, d, top); Q(bx, by, z + 0.95, d, top); c.Quad(t, t + 1, t + 2, t + 3);
+                            Face(ax, ay, la, wz + tall, bx, by, lb, z + tall, pale); Face(ax + ix, ay + iy, wz, wz + tall, bx + ix, by + iy, z, z + tall, pale); int t = Q(ax, ay, wz + tall, d0, top); Q(ax + ix, ay + iy, wz + tall, d0, top); Q(bx + ix, by + iy, z + tall, d, top); Q(bx, by, z + tall, d, top); c.Quad(t, t + 1, t + 2, t + 3);
+                            if (tall < 0.5)
+                            {   // over a river: rails you can look through, down to the water
+                                double lx = bx - ax, ly = by - ay, run = Math.Sqrt(lx * lx + ly * ly); if (run < 0.1) continue; var rail = new ModelMaker(solid.On("paint")).Place(ax + ix / 2, ay + iy / 2, lx / run, ly / run); const uint white = 0xEDEBE4E0;
+                                for (int k2 = 0; k2 < 2; k2++) { double at = run * k2 / 2, zz = wz + (z - wz) * k2 / 2; rail.Slab(at, 0, 0.09, 0.09, zz, zz + 1.05, white); } foreach (double up in new[] { 0.45, 0.75, 1.05 }) rail.Bar(0, 0, wz + up, run, 0, z + up, 0.045, white);
+                            }
                         }
                     }
-                    was = true; wz = z; edge = now; free = open;
+                    was = true; wasOpen = isOpen; wz = z; edge = now; free = open;
                 }
             }
             foreach (var q in Columns(w)) { double h = q.Half; var p = new ModelMaker(c) { Uv = 0.3 }.Place(q.X, q.Y, q.Tx, q.Ty); p.Rod(0, 0, -0.4, 0, 0, q.Top - 1.3, 0.62, 0.62, pale, 12); p.Box(-0.7, 0.7, h * 0.5, q.Top - 1.35, q.Top - Thick + 0.02, pale, tw: h * 0.85); }
@@ -217,6 +223,22 @@ namespace Darace.Sim
         }
         public static MeshLists Beam(double halfL, double halfW) { var m = new MeshLists(); for (int k = 0; k < 2; k++) m.Rect(0, -halfL - 5.5 - k * 2, 0, -1, 6 + k * 3, halfW + 1 + k, 0.04, 0xA0907AFF); return m; }
 
+        /// <summary>A band that lies on the ground along a line: a river, its banks, or a road that is dug up.</summary>
+        static void Band(World w, MeshLists m, Polyline l, double half, double tile, uint col)
+        {
+            int n = (int)Math.Ceiling(l.Length / 4), across = 2, before = -1; for (int i = 0; i <= n; i++)
+            {
+                double d = l.Length * i / n; l.Sample(d, out var x, out var y, out _, out _); l.Sample(Math.Max(0, d - 3), out var ax, out var ay, out _, out _); l.Sample(Math.Min(l.Length, d + 3), out var bx, out var by, out _, out _); double tx = bx - ax, ty = by - ay, k = Math.Max(1e-6, Math.Sqrt(tx * tx + ty * ty)); tx /= k; ty /= k;
+                double wide = half * (0.95 + 0.07 * Math.Sin(i * 1.7 + l.X[0])); int row = m.Count; for (int c = 0; c <= across; c++) { double o = -wide + 2 * wide * c / across, px = x - ty * o, py = y + tx * o; m.Vert(px, py, 0, px / tile, py / tile, col); }
+                if (before >= 0) for (int c = 0; c < across; c++) m.Quad(before + c, before + c + 1, row + c + 1, row + c); before = row;
+            }
+        }
+        /// <summary>The rivers, or with banks the bare earth beside them and the lanes that are dug up.</summary>
+        public static MeshLists Rivers(World w, bool banks, bool flat = false)
+        {
+            var m = new MeshLists(flat ? null : new Footing(w)); foreach (var r in w.Rivers) Band(w, m, r.Line, r.Half + (banks ? 1.4 : 0), 5, banks ? 0xD8CDB8FF : 0xFFFFFFFF);
+            if (banks) foreach (var q in w.Data.works ?? new BandData[0]) Band(w, m, new Polyline(q.p), q.hw / 10.0, 5, 0xFFF4E8FF); return m;
+        }
         public static MeshLists Water(World w)
         {
             var m = new MeshLists(); var X = w.Shore.X; var Y = w.Shore.Y; int n = X.Length; for (int i = 0; i < n; i++) m.Vert(X[i], Y[i], 0, X[i] / 16, Y[i] / 16, 0xFFFFFFFF);

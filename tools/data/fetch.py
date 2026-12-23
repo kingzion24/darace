@@ -228,6 +228,14 @@ print(len(known), 'places')
 def rings(g): return [g['coordinates']] if g['type'] == 'Polygon' else g['coordinates'] if g['type'] == 'MultiPolygon' else []
 sea = unary_union([Polygon([metres(c) for c in p[0]], [[metres(c) for c in h] for h in p[1:]]).buffer(0) for w in layer('theme=base/type=water', 'names.primary as name, subtype, class') if w['subtype'] == 'ocean' for p in rings(w['g'])])
 sea = sea.intersection(box(*metres((WEST, SOUTH)), *metres((EAST + .02, NORTH + .015)))); parts = list(sea.geoms) if hasattr(sea, 'geoms') else [sea]; parts.sort(key=lambda p: -p.area); print('sea', [round(p.area) for p in parts[:5]])
+# rivers and streams near the races, for the water under the bridges
+near_ways = ways.buffer(330); rivers = []
+for w in layer('theme=base/type=water', 'names.primary as name, subtype, class'):
+    if w['class'] not in ('river', 'stream') or w['g']['type'] != 'LineString': continue
+    line = LineString([metres(c) for c in w['g']['coordinates']]).intersection(near_ways)
+    for part in getattr(line, 'geoms', [line]):
+        if part.geom_type == 'LineString' and part.length > 20: rivers.append([w['name'] or '', int(w['class'] == 'river'), [v for c in part.simplify(1.5).coords for v in degrees(*c)]])
+rivers.sort(key=lambda r: (r[0], r[2])); print(len(rivers), 'pieces of river')
 sea = [[list(degrees(*c)) for c in parts[0].simplify(3).exterior.coords[:-1]]]
 trees = [degrees(*metres(t['g']['coordinates'])) for t in layer('theme=base/type=land', 'subtype, class, names.primary as name') if t['class'] == 'tree' and t['g']['type'] == 'Point']
 trees = [list(t) for t in trees if within(town, (t[0] / 1e6, t[1] / 1e6))]
@@ -239,4 +247,4 @@ for s in layer('theme=base/type=infrastructure', 'names.primary as name, subtype
     if q and 15 < q[0][4] * 2 < 190 and q[0][5] * 2 < 14: stations.append([s['name'] or '', *degrees(q[0][0], q[0][1]), round(q[0][2] * 1000), round(q[0][3] * 1000), round(q[0][4] * 10), round(q[0][5] * 10)])
 print(len(trees), 'trees', len(stations), 'long platforms', [s[0] for s in stations])
 with open(os.path.join(data, 'dar-town.json'), 'w') as f:
-    f.write('{"source":"Overture Maps, OpenStreetMap contributors and others, ODbL; places: Overture Maps, CDLA Permissive 2.0; heights: Google Open Buildings 2.5D Temporal, CC BY 4.0",\n' + ',\n'.join(f'"{k}":[\n' + ',\n'.join(json.dumps(r, ensure_ascii=False, separators=(',', ':')) for r in v) + ']' for k, v in (('buildings', rows), ('named', named), ('sea', sea), ('trees', trees), ('stations', stations), ('stops', stops), ('places', known))) + '}\n')
+    f.write('{"source":"Overture Maps, OpenStreetMap contributors and others, ODbL; places: Overture Maps, CDLA Permissive 2.0; heights: Google Open Buildings 2.5D Temporal, CC BY 4.0",\n' + ',\n'.join(f'"{k}":[\n' + ',\n'.join(json.dumps(r, ensure_ascii=False, separators=(',', ':')) for r in v) + ']' for k, v in (('buildings', rows), ('named', named), ('sea', sea), ('trees', trees), ('stations', stations), ('stops', stops), ('places', known), ('rivers', rivers))) + '}\n')
