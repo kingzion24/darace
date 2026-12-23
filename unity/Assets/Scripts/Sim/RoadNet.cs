@@ -11,7 +11,7 @@ namespace Darace.Sim
         public struct Joint { public int A, B; public double SA, SB; }
         public readonly List<Joint>[] Joints; readonly World w;
         /// <summary>One way to go on at the end of a street. Straight is 1 for straight on, 0 for a right angle.</summary>
-        public struct Exit { public int Strip, Dir; public double S, Straight; }
+        public struct Exit { public int Strip, Dir; public double S, Straight, Right; } // Right: 1 for a right angle to the right, -1 to the left
         /// <summary>Where a car can go at the end of strip i: [i, 0] driving along it, [i, 1] driving against it.</summary>
         public readonly Exit[][] Exits;
         /// <summary>A side street a car can turn into on the way: where it leaves, and how often cars do. As many leave as come in, so no road fills up.</summary>
@@ -23,7 +23,7 @@ namespace Darace.Sim
 
         public RoadNet(World world)
         {
-            w = world; int n = w.Strips.Length; Joints = new List<Joint>[n]; for (int i = 0; i < n; i++) Joints[i] = new List<Joint>(); var seen = new HashSet<long>();
+            w = world; int n = w.Strips.Length; bends = new double[n][]; for (int i = 0; i < n; i++) bends[i] = Bends(w.Strips[i].Line); Joints = new List<Joint>[n]; for (int i = 0; i < n; i++) Joints[i] = new List<Joint>(); var seen = new HashSet<long>();
             foreach (var cell in w.RoadCells)
             {
                 if (cell == null) continue;
@@ -46,6 +46,24 @@ namespace Darace.Sim
         }
         /// <summary>A roundabout: a street that ends where it began.</summary>
         bool Ring(int i) { var l = w.Strips[i].Line; int n = l.X.Length - 1; double dx = l.X[0] - l.X[n], dy = l.Y[0] - l.Y[n]; return l.Length > 20 && dx * dx + dy * dy < 9; }
+        /// <summary>A point in a lane, seen by a driver going in direction dir: right is metres to the right of the road's middle. Round a bend the lane bends too, without a step.</summary>
+        public void Lane(int strip, int dir, double s, double right, out double x, out double y, out double tx, out double ty)
+        {
+            var l = w.Strips[strip].Line; var S = l.S; int a = 0, b = S.Length - 1; while (b - a > 1) { int m = (a + b) >> 1; if (S[m] <= s) a = m; else b = m; }
+            double q = Math.Max(1e-9, S[b] - S[a]), t = Math.Max(0, Math.Min(1, (s - S[a]) / q)), over = s < 0 ? s : s > l.Length ? s - l.Length : 0; var n = bends[strip];
+            tx = n[2 * a] + (n[2 * b] - n[2 * a]) * t; ty = n[2 * a + 1] + (n[2 * b + 1] - n[2 * a + 1]) * t; q = dir / Math.Max(1e-9, Math.Sqrt(tx * tx + ty * ty)); tx *= q; ty *= q;
+            x = l.X[a] + (l.X[b] - l.X[a]) * t + tx * over * dir - ty * right; y = l.Y[a] + (l.Y[b] - l.Y[a]) * t + ty * over * dir + tx * right;
+        }
+        readonly double[][] bends; // which way each road runs at each of its points, halfway between the piece before and the piece after
+        static double[] Bends(Polyline l)
+        {
+            int n = l.X.Length; var o = new double[2 * n]; for (int i = 0; i < n; i++)
+            {
+                double x = 0, y = 0; for (int k = Math.Max(1, i); k <= Math.Min(n - 1, i + 1); k++) { double dx = l.X[k] - l.X[k - 1], dy = l.Y[k] - l.Y[k - 1], q = Math.Sqrt(dx * dx + dy * dy); if (q > 1e-9) { x += dx / q; y += dy / q; } }
+                double m = Math.Sqrt(x * x + y * y); if (m < 1e-6) { x = 1; y = 0; m = 1; } o[2 * i] = x / m; o[2 * i + 1] = y / m;
+            }
+            return o;
+        }
         bool Bus(int i) => w.Strips[i].Class == "busway";
         List<int> Around(double x, double y) { var o = new List<int>(); foreach (int v in w.RoadsNear(x, y)) if (!o.Contains(v >> 12)) o.Add(v >> 12); return o; }
         void Add(int i, double si, int j, double sj)
@@ -92,7 +110,16 @@ namespace Darace.Sim
             {
                 if (q.B == i || q.SA < 9 || q.SA > l.Length - 9) continue; var to = w.Strips[q.B]; double len = to.Line.Length; if (len < 14 || Flow(q.B) <= 0) continue; int d = q.SB < 9 ? 1 : q.SB > len - 9 && !to.OneWay ? -1 : 0; if (d == 0) continue; // only streets that begin here
                 l.Sample(q.SA, out _, out _, out var hx, out var hy); to.Line.Sample(q.SB + d * 5, out _, out _, out var tx, out var ty); if ((hx * tx + hy * ty) * dir * d < -0.6) continue; double share = Flow(q.B) / Flow(i) / (w.Strips[i].OneWay ? 1 : 2);
-                o.Add(new Off { S = q.SA, Chance = Math.Min(0.6, share), To = new Exit { Strip = q.B, Dir = d, S = q.SB } });
+                o.Add(new Off { S = q.SA, Chance = Math.Min(0.6, share), To = new Exit { Strip = q.B, Dir = d, S = q.SB, Straight = (hx * tx + hy * ty) * dir * d, Right = (hx * ty - hy * tx) * dir * d } });
+            }
+            if (w.Strips[i].OneWay && FindExits(i, dir).Length == 0)
+            {   // no way on at the end: everyone takes the last street before it
+                Off last = default; double at = -1; foreach (var q in Joints[i])
+                {
+                    if (q.B == i || q.SA < Math.Max(9, l.Length - 60) || q.SA <= at || w.Strips[q.B].Line.Length - q.SB < 14 || Flow(q.B) <= 0) continue; l.Sample(q.SA, out _, out _, out var hx, out var hy); w.Strips[q.B].Line.Sample(q.SB + 5, out _, out _, out var tx, out var ty); double dot = hx * tx + hy * ty; if (dot < -0.5) continue;
+                    at = q.SA; last = new Off { S = at, Chance = 1, To = new Exit { Strip = q.B, Dir = 1, S = q.SB, Straight = dot, Right = hx * ty - hy * tx } };
+                }
+                if (at >= 0) { o.RemoveAll(q => q.S >= at); o.Add(last); }
             }
             o.Sort((a, b) => a.S != b.S ? (a.S.CompareTo(b.S) * dir) : a.To.Strip.CompareTo(b.To.Strip)); return o.ToArray();
         }
@@ -105,7 +132,15 @@ namespace Darace.Sim
                 for (int d = 1; d >= -1; d -= 2)
                 {
                     if (d < 0 && to.OneWay) continue; double left = d > 0 ? to.Line.Length - q.SB : q.SB; if (left < Math.Min(14, to.Line.Length * 0.6)) continue;
-                    to.Line.Sample(q.SB + d * 4, out _, out _, out var tx, out var ty); double dot = (tx * hx + ty * hy) * d; if (dot > -0.6) o.Add(new Exit { Strip = q.B, Dir = d, S = q.SB, Straight = dot });
+                    to.Line.Sample(q.SB + d * 4, out _, out _, out var tx, out var ty); double dot = (tx * hx + ty * hy) * d; if (dot > -0.6) o.Add(new Exit { Strip = q.B, Dir = d, S = q.SB, Straight = dot, Right = (hx * ty - hy * tx) * d });
+                }
+            }
+            if (o.Count == 0 && w.Strips[i].OneWay && Gap(w.Strips[i].Class) > 0)
+            {   // where a divided road leaves the map, cars turn round into the other side
+                l.Sample(end, out var x, out var y, out _, out _); double best = 26 * 26; for (int j = 0; j < w.Strips.Length; j++)
+                {
+                    var to = w.Strips[j]; if (j == i || !to.OneWay || Bus(i) != Bus(j) || to.Line.Length < 20 || Gap(to.Class) <= 0 || Math.Abs(to.LiftAt(0) - w.Strips[i].LiftAt(end)) > 1) continue; to.Line.Sample(0, out var px, out var py, out _, out _); double ex = px - x, ey = py - y, far = ex * ex + ey * ey, right = hx * ey - hy * ex; if (far >= best || right < -1) continue;
+                    to.Line.Sample(4, out _, out _, out var tx, out var ty); double dot = tx * hx + ty * hy; if (dot > 0.3) continue; best = far; o.Clear(); o.Add(new Exit { Strip = j, Dir = 1, S = 0, Straight = dot, Right = 1 });
                 }
             }
             return o.ToArray();

@@ -44,7 +44,7 @@ class Program
             var sw = Stopwatch.StartNew(); int again = Replay.Verify(w, route, v, best.b); Check(again == best.t, $"{id} replays to the same tick ({sw.ElapsedMilliseconds} ms)");
             Check(Replay.Verify(w, route, (v + 1) % 3, best.b) != best.t, id + " replay does not count for another vehicle");
         }
-        Police(w); Crashes(w); Pedals(w); Cars(w); Guides(w); Hills(w); Flyovers(w); Beside(w); Mwendokasi(w);
+        Police(w); Crashes(w); Pedals(w); Cars(w); Steering(w); Guides(w); Hills(w); Flyovers(w); Beside(w); Mwendokasi(w);
         Check(Replay.Verify(w, 0, 0, new byte[] { 255, 255, 255, 255, 255, 255 }) == -1, "garbage replay is refused");
         Check(Replay.Verify(w, 0, 0, new byte[] { 80 }) == -1, "unfinished replay is refused");
     }
@@ -101,7 +101,30 @@ class Program
             Say($"      {VehicleSpec.All[v].Id}: 54 km/h in {go / 60.0:0.0}s, half speed {roll / 60.0:0.0}s after letting go, stopped {stop / 60.0:0.0}s after braking, reverse {-back * 3.6:0} km/h"); Check(go < 300 && roll < 400 && stop < 60 && still && back < -4 && r.Speed > 2, VehicleSpec.All[v].Id + " goes, rolls out, stops, stays stopped, reverses and goes again");
         }
     }
-    /// <summary>Cars never jump, and only ever come into view far away.</summary>
+    /// <summary>The town's cars roll on their wheels: the back ones never slide sideways, no car turns on the spot, few drive through each other, nobody runs a red light, and at a junction they let the player through.</summary>
+    static void Steering(World w)
+    {
+        int turning = 0, slides = 0, spins = 0, red = 0, yields = 0, hits = 0; long pairs = 0, all = 0; var gaps = new List<double>(); for (int way = 0; way < 3; way++)
+        {
+            var r = new Race(w, 0, way); var bot = new Bot(r, way); var was = new Dictionary<TrafficCar, (double x, double y, double hx, double hy, double s, int strip)>(); var let = new Dictionary<TrafficCar, (int since, double gap)>();
+            for (int t = 0; t < 60 * 120 && !r.Finished; t++)
+            {
+                r.Step(bot.Next()); var now = new Dictionary<TrafficCar, (double, double, double, double, double, int)>(); foreach (var c in r.Active)
+                {
+                    var k = TrafficKind.All[c.Kind]; now[c] = (c.X, c.Y, c.Hx, c.Hy, c.S, c.Strip); double a = Math.Max(0, Math.Abs((r.X - c.X) * c.Hx + (r.Y - c.Y) * c.Hy) - k.HalfL), b = Math.Max(0, Math.Abs(-(r.X - c.X) * c.Hy + (r.Y - c.Y) * c.Hx) - k.HalfW), gap = Math.Sqrt(a * a + b * b) - r.V.Radius;
+                    if (c.Yields && !let.ContainsKey(c)) { let[c] = (t, 1e9); yields++; } if (let.TryGetValue(c, out var q)) { let[c] = (q.since, Math.Min(q.gap, gap)); if (c.Stun > 0 || t - q.since > 180) { if (c.Stun > 0) hits++; let.Remove(c); } else if (!c.Yields && (c.X - r.X) * r.Hx + (c.Y - r.Y) * r.Hy < -5) { gaps.Add(let[c].gap); let.Remove(c); } }
+                    if (c.Stun > 0 || c.Loose || !was.TryGetValue(c, out var o) || Math.Abs(c.Push) > 0.1 || Math.Abs(c.OffX) + Math.Abs(c.OffY) > 0.3) continue;
+                    if (o.strip == c.Strip && c.ActiveTick == r.Tick && c.Now > 1 && c.Far < 150 * 150) foreach (var l in w.LightsOn[c.Strip]) if (l.Dir == c.Dir && !c.Curving && World.Red(l, r.Tick) && World.Red(l, r.Tick - 60) && (l.S - o.s) * c.Dir > 0 && (l.S - c.S) * c.Dir <= 0) red++;
+                    double turn = Math.Abs(o.hx * c.Hy - o.hy * c.Hx) * Race.Hz; if (turn < 0.2) continue; turning++; double back = 0.62 * k.HalfL, mx = c.X - c.Hx * back - o.x + o.hx * back, my = c.Y - c.Hy * back - o.y + o.hy * back; if (Math.Abs(-mx * c.Hy + my * c.Hx) * Race.Hz > 0.3) slides++; if ((c.X - o.x) * (c.X - o.x) + (c.Y - o.y) * (c.Y - o.y) < 1e-8) spins++;
+                }
+                was = now; if (t % 60 != 0) continue; all += r.Active.Count; for (int i = 0; i < r.Active.Count; i++) for (int j = i + 1; j < r.Active.Count; j++)
+                { var a = r.Active[i]; var b = r.Active[j]; double dx = a.X - b.X, dy = a.Y - b.Y; if (dx * dx + dy * dy < 1.5 && !Race.Apart(a.Level, b.Level)) pairs++; }
+            }
+        }
+        gaps.Sort(); double mid = gaps.Count > 0 ? gaps[gaps.Count / 2] : 0; Say($"      {turning} times a car was seen turning: {slides} slid sideways, {spins} turned on the spot; {pairs * 100.0 / all:0.0} in 100 cars inside another; {red} ran a red light; {yields} let the player through, {hits} were hit, half of them passed within {mid:0.0} m");
+        Check(turning > 500 && slides < turning * 0.01 && spins == 0, "traffic steers with the front wheels"); Check(pairs < all * 0.02, "cars keep apart"); Check(red <= 2, "traffic stops at red"); Check(yields > 10 && hits < yields * 0.25 && mid < 8, "traffic lets the player through, closely");
+    }
+    /// <summary>Cars never jump, and only ever come into view far away. Behind the player they may leave at the edge of the map.</summary>
     static void Cars(World w)
     {
         double jump = 0, near = 1e9; int links = 0, most = 0, seen = 0; for (int way = 0; way < 3; way++)
@@ -116,7 +139,7 @@ class Program
                     now[c] = (c.X, c.Y, c.Strip); double d = Math.Sqrt((c.X - r.X) * (c.X - r.X) + (c.Y - r.Y) * (c.Y - r.Y)); if (t < 2) continue; if (!was.TryGetValue(c, out var o)) { near = Math.Min(near, d); seen++; continue; }
                     if (o.Item3 != c.Strip) links++; jump = Math.Max(jump, Math.Sqrt((c.X - o.Item1) * (c.X - o.Item1) + (c.Y - o.Item2) * (c.Y - o.Item2)));
                 }
-                foreach (var c in was) if (!now.ContainsKey(c.Key)) near = Math.Min(near, Math.Sqrt((c.Value.Item1 - r.X) * (c.Value.Item1 - r.X) + (c.Value.Item2 - r.Y) * (c.Value.Item2 - r.Y))); was = now;
+                foreach (var c in was) if (!now.ContainsKey(c.Key) && (c.Value.Item1 - r.X) * r.Hx + (c.Value.Item2 - r.Y) * r.Hy > -75) near = Math.Min(near, Math.Sqrt((c.Value.Item1 - r.X) * (c.Value.Item1 - r.X) + (c.Value.Item2 - r.Y) * (c.Value.Item2 - r.Y))); was = now;
             }
         }
         Say($"      {seen} cars came into view, none closer than {near:0} m; {links} drove on into another street; biggest step {jump:0.00} m; at most {most} around"); Check(near > 200 && jump < 1.2 && links > 20, "cars come and go far away and never jump");
