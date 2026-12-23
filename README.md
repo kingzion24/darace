@@ -49,6 +49,7 @@ The scene looks empty until you press Play, because the code builds the town. Ph
 | --- | --- |
 | Left / Right (or A / D) | steer |
 | Down (or S) | brake |
+| Tap brake while turning hard | drift; hold the turn to keep sliding, straighten up to come out |
 
 The vehicle accelerates by itself. On a phone, hold the buttons on screen.
 
@@ -86,13 +87,16 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | --- | --- |
 | Names, colours, where the camera sits, number of ghosts | `unity/Assets/Scripts/Game/Config.cs` |
 | How vehicles drive | `VehicleSpec` in `unity/Assets/Scripts/Sim/Race.cs` |
+| Weight, drifting, suspension | the lines with `RollK`, `Spring` and `DriftTurn` in the same place; how far the body leans on screen is `LeanBy` in `unity/Assets/Scripts/Game/RaceView.cs` |
+| Speed bumps | `World.cs`, where `humps` is filled |
+| Time of day | `unity/Assets/Scripts/Sim/Daylight.cs` has the colours for each hour. To look at one hour, set `Hour` in `Config.cs` |
 | Vehicles | `unity/Assets/Resources/Models`: a shape (`.bytes`) and two pictures each. To swap one, change its line in `tools/models/build.mjs`, then `npm install` and `npm run models` |
 | Landmarks and mwendokasi stations | `unity/Assets/Scripts/Sim/Landmarks.cs` |
 | Trees, stalls, boats, cones | `unity/Assets/Scripts/Sim/Models.cs` |
 | People: clothes, poses, faces | `unity/Assets/Scripts/Sim/People.cs` |
 | Walls, roofs, balconies, wires, awnings | `unity/Assets/Scripts/Sim/TownMesh.cs` |
 | Photo surfaces: road, soil, walls, shop signs, leaves, sky | pictures in `unity/Assets/Resources/Surfaces`. To make them again from the scans: `python3 tools/textures/build.py <folder>` |
-| Sun, haze, shadow distance | `unity/Assets/Scripts/Game/Config.cs`, and the shaders in `unity/Assets/Resources/Shaders` |
+| Shadow distance, how far you see | `unity/Assets/Scripts/Game/Config.cs`, and the shaders in `unity/Assets/Resources/Shaders` |
 | How sharp pictures are on the web, and so the download size | `ForPhones` in `unity/Assets/Editor/DaraceBuild.cs` |
 | Buttons, logo, signs | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
 | Traffic police: how far they see, where they look, what they stop you for | `Look`, `Sees` and `Police` in `unity/Assets/Scripts/Sim/Race.cs` |
@@ -107,6 +111,8 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
 - `tools/build-map.mjs` searches the road network for three ways between the two places, times them, and suggests the middle one.
 - Traffic police look up the road, down the road, and away for a while. Going the wrong way, using the mwendokasi lane, speeding past them or hitting a car costs a 3 second stop, but only if they see it. Buildings, buses and trucks hide you.
+- The weight of a vehicle moves over in a corner and forward under braking, and the tyres hold less until it has settled: slowly in a daladala, at once on a bodaboda. A bajaji thrown about lifts a wheel. A drift turns sharper but costs speed, and a long clean one gives a little back. Potholes, speed bumps, kerbs and rough ground bounce the vehicle, and light wheels grip less.
+- The sky follows the real clock in Dar, so everyone in a live race sees the same sun, sunset or night. After dark the windows, shops, street lamps and headlights come on. It changes only the picture, never the race.
 - On the map screen, each person counts once for each road they finished on.
 - The camera rides low behind the vehicle. Trees and people are built only when you come near them, to keep phones fast.
 - `art/topdown` holds the first, top-down drawings of the vehicles and town. The game no longer loads them; use them for posters and posts.
@@ -119,7 +125,7 @@ Checks: `dotnet run -c Release --project sim-tests` drives every race with every
 
 Real, from the open map of Dar: the roads and street names, where the mwendokasi lanes and stations are, the outlines and names of the buildings, the coastline, and the trees. The number of lanes is real where someone has mapped it (250 stretches of road). Elsewhere it follows the kind of road: two each way on divided roads, one each way on streets.
 
-Not real: how each building looks, and its height where the map does not say (tall buildings mostly have a real floor count). Shop signs, stalls, boats, potholes and police spots are made up. Landmarks stand in the right place and are modelled by hand from memory and written descriptions, not from photos, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
+Not real: how each building looks, and its height where the map does not say (tall buildings mostly have a real floor count). Shop signs, stalls, boats, potholes, speed bumps and police spots are made up. The sun is where it really is at that minute; clouds and moon are not. Landmarks stand in the right place and are modelled by hand from memory and written descriptions, not from photos, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
 
 Distances are drawn at half size so that a race takes about four minutes, but vehicles and lanes are full size. So buildings shrink, and some small ones are left out where there is no room.
 

@@ -20,7 +20,7 @@ Shader "Darace/Layer"
             {
                 float metres = length(i.away); float3 view = -i.away / metres, d = tex2D(_Detail, i.uv).rgb, n = Bend(float3(0, 0, -1), d.xy * 2 - 1, i.away, i.uv);
                 float4 c = tex2D(_MainTex, i.uv); c.rgb = lerp(c.rgb, tex2D(_MainTex, i.uv.yx * 0.23 + 0.37).rgb, _Mix); c *= i.color; c.rgb *= _Tint.rgb;
-                return float4(Finish(Light(c.rgb, d.b, n, view, Shade(i, metres), 0), metres), c.a);
+                return float4(Finish(Light(c.rgb, d.b, n, view, Shade(i, metres), 0, metres), metres), c.a);
             }
             ENDCG
         }

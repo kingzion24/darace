@@ -25,30 +25,43 @@ namespace Darace
     public class RaceView : MonoBehaviour
     {
         class Puff { public SpriteRenderer R; public float Age, Life; public Vector3 V; public float Grow, Alpha, Spin; public bool Flat, Smoke; }
-        Race race; Camera cam; Transform body; MeshFilter shape; SpriteRenderer shadow; TextMesh slogan; MaterialPropertyBlock tint; Vector2 prev, prevDir, now, dir; float shake, jolt, back; Vector2 camPos, camDir;
+        Race race; Camera cam; Transform body; MeshFilter shape; MeshRenderer skin; SpriteRenderer shadow; TextMesh slogan; MaterialPropertyBlock tint; Vector2 prev, prevDir, now, dir; float shake, back, tip; Vector4 sway, swayBefore; Vector2 flow; GameObject lamps, stopLamps; Vector2 camPos, camDir;
         readonly List<MeshFilter> cars = new List<MeshFilter>(); readonly List<SpriteRenderer> shades = new List<SpriteRenderer>(); readonly List<Puff> puffs = new List<Puff>(); readonly Dictionary<int, MeshFilter> police = new Dictionary<int, MeshFilter>(); Mesh watching, stopping; int nextPuff; float dustT, exhaustT;
-        public readonly List<Rival> Rivals = new List<Rival>(); public Vector2 Position => now; public Vector2 Heading => dir;
+        class CarLamps { public MeshFilter Glow, Beam; } readonly List<CarLamps> carLamps = new List<CarLamps>(); static readonly Dictionary<string, Mesh> lampMeshes = new Dictionary<string, Mesh>();
+        public readonly List<Rival> Rivals = new List<Rival>(); public Vector2 Position => now; public Vector2 Heading => dir; public bool Braking;
 
         public void Init(Camera c) { cam = c; }
         public void Begin(Race r)
         {
             race = r; foreach (var g in Rivals) Drop(g); Rivals.Clear();
-            if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "shadow", -10); shape = Solid(); body = shape.transform; slogan = TownView.Label(body, "", 0.075f, Config.Sun, -3.13f, 1.21f); }
-            Art.Wear(shape, r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; back = Config.CameraBack[Kind]; jolt = 0; Snap(); prev = now; prevDir = dir; camPos = now; camDir = dir; shake = 0; foreach (var p in puffs) { p.Age = 99; p.R.enabled = false; }
+            if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "shadow", -10); shape = Solid(); body = shape.transform; skin = shape.GetComponent<MeshRenderer>(); slogan = TownView.Label(body, "", 0.075f, Config.Sun, -3.13f, 1.21f); }
+            Art.Wear(shape, r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; back = Config.CameraBack[Kind]; tip = 0; Snap(); prev = now; prevDir = dir; swayBefore = sway; flow = dir;
+            if (lamps) Destroy(lamps); if (stopLamps) Destroy(stopLamps); double hl = r.V.Half, hw = r.V.Radius; bool one = r.V.Id == "boda"; lamps = Glow(body, LampMesh(r.V.Id + " lights", () => MapMesh.Lights(hl, hw, one, false)), "glow").gameObject; stopLamps = Glow(body, LampMesh(r.V.Id + " brake", () => MapMesh.Lights(hl, hw, one, true)), "glow").gameObject; stopLamps.SetActive(false); camPos = now; camDir = dir; shake = 0; foreach (var p in puffs) { p.Age = 99; p.R.enabled = false; }
         }
         int Kind => System.Array.IndexOf(VehicleSpec.All, race.V);
         MeshFilter Solid() => Art.Solid(transform, "Vehicle", null, Art.Surface("paint")).GetComponent<MeshFilter>();
         static Quaternion Facing(Vector2 d) => Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90);
-        void Snap() { now = new Vector2((float)race.X, (float)-race.Y); dir = new Vector2((float)race.Hx, (float)-race.Hy); }
+        static Mesh LampMesh(string name, System.Func<MeshLists> make) => lampMeshes.TryGetValue(name, out var m) && m ? m : lampMeshes[name] = Art.ToMesh(make());
+        static MeshFilter Glow(Transform on, Mesh m, string kind) => Art.Show(on, "Lights", m, Art.Surface(kind), 1).GetComponent<MeshFilter>();
+        /// <summary>Head and tail lights, and the patch of light on the road ahead.</summary>
+        static CarLamps Lamps(Transform on, string name, double halfL, double halfW, bool one, CarLamps old = null)
+        {
+            var glow = LampMesh(name + " lights", () => MapMesh.Lights(halfL, halfW, one, false)); var beam = LampMesh(name + " beam", () => MapMesh.Beam(halfL, one ? 0.5 : halfW));
+            if (old == null) return new CarLamps { Glow = Glow(on, glow, "glow"), Beam = Glow(on, beam, "pool") }; if (old.Glow.sharedMesh != glow) { old.Glow.sharedMesh = glow; old.Beam.sharedMesh = beam; } return old;
+        }
+        /// <summary>How far each body leans in a hard corner and dips when braking, as slopes: daladala, bodaboda, bajaji. The bodaboda leans over as a whole instead.</summary>
+        static readonly float[] LeanBy = { 0.11f, 0, 0.13f }, DipBy = { 0.055f, 0.08f, 0.08f };
+        void Snap() { int k = Kind; sway = new Vector4((float)race.Roll * LeanBy[k], (float)race.Pitch * DipBy[k], (float)race.Z, (float)race.Roll); flow = race.Speed > 4 ? new Vector2((float)race.Vx, (float)-race.Vy).normalized : new Vector2((float)race.Hx, (float)-race.Hy); now = new Vector2((float)race.X, (float)-race.Y); dir = new Vector2((float)race.Hx, (float)-race.Hy); }
         public void AfterStep()
         {
-            prev = now; prevDir = dir; Snap(); if ((now - prev).sqrMagnitude > 25) { prev = now; camPos = now; }
+            prev = now; prevDir = dir; swayBefore = sway; Snap(); if ((now - prev).sqrMagnitude > 25) { prev = now; camPos = now; }
             if (race.Sliding) for (int s = -1; s <= 1; s += 2) { var side = new Vector2(-dir.y, dir.x) * (float)race.V.Radius * 0.75f * s - dir * (float)race.V.Reach; { Fx("skid", now + side, Vector2.zero, 6f, 0, 0.7f, -50, dir); if (race.Tick % 5 == 0 && race.OnRoad) Fx("dust", now + side, Random.insideUnitCircle * 0.8f - dir * 1.5f, 1.1f, 2.4f, 0.28f, 4, Vector2.up, new Color(0.86f, 0.86f, 0.88f)); } }
             foreach (var e in race.Events)
             {
                 var p = new Vector2((float)e.X, (float)-e.Y); float w = (float)e.Power;
                 if (e.Kind == EventKind.Crash) { shake = Mathf.Max(shake, w); for (int i = 0; i < 9; i++) { var fly = Random.insideUnitCircle * 9; Fx("spark", p, fly, Random.Range(0.2f, 0.45f), -0.6f, 1, 20, new Vector2(Vector2.Dot(fly, new Vector2(dir.y, -dir.x)), 3)); } for (int i = 0; i < 3; i++) Fx("dust", p, Random.insideUnitCircle * 2, 0.9f, 2.2f, 0.4f, 19, Vector2.up, new Color(0.72f, 0.66f, 0.58f)); }
-                if (e.Kind == EventKind.Pothole) { shake = Mathf.Max(shake, w * 0.6f); jolt = 1; for (int i = 0; i < 3; i++) Fx("dust", p, Random.insideUnitCircle * 3, 0.8f, 2, 0.6f, 5, Vector2.up, new Color(0.66f, 0.54f, 0.41f)); }
+                if (e.Kind == EventKind.Pothole) { shake = Mathf.Max(shake, w * 0.6f); for (int i = 0; i < 3; i++) Fx("dust", p, Random.insideUnitCircle * 3, 0.8f, 2, 0.6f, 5, Vector2.up, new Color(0.66f, 0.54f, 0.41f)); }
+                if (e.Kind == EventKind.Bump) { shake = Mathf.Max(shake, w * 0.4f); for (int i = 0; i < 2; i++) Fx("dust", now - dir * (float)race.V.Reach, Random.insideUnitCircle * 2, 0.6f, 1.6f, 0.35f, 5, Vector2.up, new Color(0.66f, 0.54f, 0.41f)); }
                 if (e.Kind == EventKind.Splash) for (int i = 0; i < 8; i++) Fx("dust", p, Random.insideUnitCircle * 6, 1, 2, 0.6f, 19, Vector2.up, new Color(0.8f, 0.88f, 0.9f));
             }
         }
@@ -56,7 +69,7 @@ namespace Darace
         void Fx(string sprite, Vector2 p, Vector2 v, float life, float grow, float alpha, int order, Vector2 face, Color? tint = null)
         {
             if (puffs.Count < 220) puffs.Add(new Puff { R = Art.Stamp(transform, sprite, order) });
-            var q = puffs[nextPuff++ % puffs.Count]; q.R.enabled = true; q.R.sprite = Art.Get(sprite); q.R.sortingOrder = order; q.R.color = tint ?? Color.white; q.Age = 0; q.Life = life; q.V = v; q.Grow = grow; q.Alpha = alpha;
+            var q = puffs[nextPuff++ % puffs.Count]; q.R.enabled = true; q.R.sprite = Art.Get(sprite); q.R.sortingOrder = order; var c = tint ?? Color.white; float lit = sprite == "dust" ? 1 - 0.8f * TownView.Dark : 1; q.R.color = new Color(c.r * lit, c.g * lit, c.b * lit); q.Age = 0; q.Life = life; q.V = v; q.Grow = grow; q.Alpha = alpha;
             q.Flat = sprite == "skid"; q.Smoke = sprite == "dust"; q.Spin = sprite == "dust" ? Random.value * 360 : Mathf.Atan2(face.y, face.x) * Mathf.Rad2Deg - 90; q.R.transform.localPosition = new Vector3(p.x, p.y, q.Flat ? 0 : -0.3f); if (!q.Flat) q.V.z = -v.magnitude * 0.35f; q.R.transform.localScale = Vector3.one * (sprite == "dust" ? 0.35f : 1); q.R.transform.localRotation = q.Flat ? Quaternion.Euler(0, 0, q.Spin) : cam.transform.rotation;
         }
 
@@ -64,10 +77,14 @@ namespace Darace
         public void Draw(float a, float dt, bool cinematic)
         {
             if (race == null) return;
-            Vector2 p = Vector2.Lerp(prev, now, a), d = Vector2.Lerp(prevDir, dir, a).normalized; float speed = (float)race.Speed, steer = (float)race.Steer;
-            // lean into turns on two wheels, sway outwards on more
-            jolt = Mathf.Max(0, jolt - dt * 3); var rot = Facing(d); float lean = race.V.Id == "boda" ? -steer * 24 * Mathf.Clamp01(speed / 12) : steer * 3 * Mathf.Clamp01(speed / 20);
-            body.localPosition = new Vector3(p.x, p.y, -Mathf.Abs(Mathf.Sin(jolt * 9)) * jolt * 0.35f); body.localRotation = rot * Quaternion.Euler(0, 0, race.Sliding ? -steer * 12 : -steer * 3) * Quaternion.Euler(Mathf.Sin(jolt * 9) * jolt * 5, lean, 0);
+            Vector2 p = Vector2.Lerp(prev, now, a), d = Vector2.Lerp(prevDir, dir, a).normalized; float speed = (float)race.Speed; var s4 = Vector4.Lerp(swayBefore, sway, a);
+            // the body moves on its springs over the wheels; the bodaboda leans into the turn as a whole, and a bajaji thrown about lifts a wheel
+            var rot = Facing(d); tip = Mathf.MoveTowards(tip, race.Tipping ? Mathf.Sign((float)race.Roll) * 10 : 0, dt * (race.Tipping ? 45 : 30)); float lean = race.V.Id == "boda" ? -s4.w * 30 * Mathf.Clamp01(speed / 8) : tip;
+            body.localPosition = new Vector3(p.x, p.y, -Mathf.Abs(Mathf.Sin(tip * Mathf.Deg2Rad)) * (float)race.V.Radius); body.localRotation = rot * Quaternion.Euler(0, lean, 0);
+            tint.Clear(); tint.SetVector("_Sway", new Vector4(s4.x, s4.y, s4.z)); skin.SetPropertyBlock(tint); tint.Clear();
+            var words = slogan.transform; float high = 1.21f - 0.45f; words.localPosition = new Vector3(-s4.x * high, -3.13f - s4.y * high, -(1.21f + s4.z - 3.13f * s4.y)); words.localRotation = Quaternion.AngleAxis(-Mathf.Atan(s4.x) * Mathf.Rad2Deg, Vector3.up) * Quaternion.LookRotation(Vector3.up, Art.Up);
+            float dark = TownView.Dark; if (lamps.activeSelf != dark > 0.01f) lamps.SetActive(dark > 0.01f); bool stopping = Braking || race.Held > 0; if (stopLamps.activeSelf != stopping) stopLamps.SetActive(stopping);
+            Shader.SetGlobalVector("_DaraceBeam", new Vector4(p.x + d.x * (float)race.V.Half, p.y + d.y * (float)race.V.Half, -0.9f, dark * 2.4f)); Shader.SetGlobalVector("_DaraceBeamDir", new Vector3(d.x, d.y, 0.05f).normalized);
             Shade(shadow, p, rot, (float)race.V.Half, (float)race.V.Radius);
 
             int n = 0;
@@ -76,6 +93,7 @@ namespace Darace
                 if (n == cars.Count) { cars.Add(Solid()); shades.Add(Art.Stamp(transform, "shadow", -10)); }
                 var k = TrafficKind.All[c.Kind]; var r = cars[n]; var s = shades[n]; if (!r.gameObject.activeSelf) r.gameObject.SetActive(true); s.enabled = true; float late = (c.Stun > 0 ? 0 : (float)c.Speed) * (1 - a) / Race.Hz;
                 var q = new Vector2((float)(c.X - c.Hx * late), (float)-(c.Y - c.Hy * late)); Art.Wear(r, k.Sprite); r.transform.localPosition = q; r.transform.localRotation = Art.Facing(c.Hx, c.Hy) * Quaternion.Euler(0, 0, -(float)c.SideV * 2);
+                if (dark > 0.01f) { if (carLamps.Count <= n) carLamps.Add(null); carLamps[n] = Lamps(r.transform, k.Sprite, k.HalfL, k.HalfW, k.Sprite == "traffic_boda", carLamps[n]); }
                 Shade(s, q, r.transform.localRotation, (float)k.HalfL, (float)k.HalfW); n++;
             }
             for (int i = n; i < cars.Count; i++) { cars[i].gameObject.SetActive(false); shades[i].enabled = false; }
@@ -120,7 +138,8 @@ namespace Darace
         /// <summary>The camera rides low behind the vehicle and swings round after it.</summary>
         void MoveCamera(Vector2 p, Vector2 d, float speed, float dt, bool cinematic)
         {
-            camPos = Vector2.Lerp(camPos, p, 1 - Mathf.Exp(-dt * 18)); camDir = Vector2.Lerp(camDir, d, 1 - Mathf.Exp(-dt * (cinematic ? 1.5f : 5f))); camDir = camDir.sqrMagnitude < 0.01f ? d : camDir.normalized;
+            camPos = Vector2.Lerp(camPos, p, 1 - Mathf.Exp(-dt * 18)); if (race.Drifting) d = Vector2.Lerp(d, flow, 0.55f).normalized; // look where it is going, so you see it slide
+            camDir = Vector2.Lerp(camDir, d, 1 - Mathf.Exp(-dt * (cinematic ? 1.5f : 5f))); camDir = camDir.sqrMagnitude < 0.01f ? d : camDir.normalized;
             float want = Config.CameraBack[Kind], up = Config.CameraUp[Kind]; if (cinematic) { want *= 1.3f; up *= 1.5f; }
             float free = 3; while (free < want && !Inside(camPos - camDir * (free + 1), up)) free += 0.5f; free = Mathf.Min(free, want); // come closer rather than go through a wall
             back = free < back ? Mathf.Lerp(back, free, 1 - Mathf.Exp(-dt * 20)) : Mathf.Lerp(back, free, 1 - Mathf.Exp(-dt * 3));

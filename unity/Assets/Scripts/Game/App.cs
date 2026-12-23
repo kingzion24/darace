@@ -79,6 +79,7 @@ namespace Darace
                 }
             }
             float secs = race.Tick / (float)Race.Hz; foreach (var g in view.Rivals) if (g.Live) g.Glide(dt, 0.25f); else g.Play(mode == Mode.Racing ? secs + clock : secs, ghostHz);
+            view.Braking = (input & Sim.Input.Brake) != 0; Sound.Skid(mode == Mode.Racing && race.Drifting && race.OnRoad ? Mathf.Clamp01((float)race.Speed / 25) : 0);
             view.Draw(mode == Mode.Waiting || mode == Mode.Done ? 1 : Mathf.Clamp01(clock * Race.Hz), dt, mode == Mode.Menu); Sound.Engine(Mathf.Clamp01((float)(race.Speed / race.V.Top)), VehicleIndex, mode == Mode.Racing || mode == Mode.Waiting);
             if (mode == Mode.Waiting || mode == Mode.Racing) { placeT += dt; if (placeT > 1f / 3) { placeT = 0; shownPlace = Place(); if (mode == Mode.Racing) CheckOut(); } if (mode == Mode.Done) return; hud.Tick(race, view, input, shownPlace, view.Rivals.Count + 1); }
         }
@@ -111,6 +112,8 @@ namespace Darace
                 {
                     case EventKind.Crash: Sound.Crash((float)e.Power); Web.Buzz(20 + (int)(e.Power * 60)); break;
                     case EventKind.Pothole: Sound.Thud(); Web.Buzz(25); break;
+                    case EventKind.Bump: Sound.Bump((float)e.Power); Web.Buzz(12); break;
+                    case EventKind.Drift: Sound.Whoosh(); break;
                     case EventKind.Slip: Sound.Whoosh(); break;
                     case EventKind.Splash: Sound.Splash(); hud.Say("SPLASH!", "That is the sea", 1.5f); break;
                     case EventKind.Busted: Sound.Whistle(); Web.Buzz(200); hud.Say("SIMAMA!", race.Caught == Offence.WrongWay ? "He saw you go the wrong way" : race.Caught == Offence.BusLane ? "He saw you in the mwendokasi lane" : race.Caught == Offence.Crash ? "He saw you hit that car" : "He saw you speeding", 3.2f); break;

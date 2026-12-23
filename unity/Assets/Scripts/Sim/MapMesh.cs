@@ -72,6 +72,38 @@ namespace Darace.Sim
             return m;
         }
 
+        /// <summary>Speed humps: a low rounded ridge across the street, painted in stripes.</summary>
+        public static MeshLists Humps(World w)
+        {
+            var m = new MeshLists(); foreach (var h in w.Humps)
+            {
+                int blocks = Math.Max(4, (int)(h.Half * 2 / 0.8)); double half = h.Half - 0.15, wide = 2 * half / blocks;
+                for (int b = 0; b < blocks; b++)
+                {
+                    uint col = b % 2 == 0 ? 0xF0ECE0FFu : 0x3A3A3CFFu; int last = -1; for (int k = 0; k <= 6; k++)
+                    {
+                        double t = k / 6.0 * 2 - 1, up = 0.11 * (1 - t * t), slope = 0.22 * t, l = Math.Sqrt(1 + slope * slope), x = h.X + h.Tx * t, y = h.Y + h.Ty * t, a = -half + b * wide; int v = m.Vert(x - h.Ty * a, y + h.Tx * a, up, a, t, col); m.Vert(x - h.Ty * (a + wide), y + h.Tx * (a + wide), up, a + wide, t, col);
+                        for (int e = 0; e < 2; e++) { m.Nrm.Add((float)(h.Tx * slope / l)); m.Nrm.Add((float)(-h.Ty * slope / l)); m.Nrm.Add((float)(-1 / l)); }
+                        if (last >= 0) m.Quad(last, last + 1, v + 1, v); last = v;
+                    }
+                }
+            }
+            return m;
+        }
+
+        /// <summary>A vehicle's lights as glowing spots, in its own space: x right, y forward. Brake lights alone, or head and tail lights with a patch of light on the road.</summary>
+        public static MeshLists Lights(double halfL, double halfW, bool single, bool brake)
+        {
+            var m = new MeshLists(); void Spot(double x, double y, double z, double r, uint col) { int a = m.Vert(x - r, -y, z - r, 0, 0, col); m.Vert(x + r, -y, z - r, 1, 0, col); m.Vert(x + r, -y, z + r, 1, 1, col); m.Vert(x - r, -y, z + r, 0, 1, col); m.Quad(a, a + 1, a + 2, a + 3); }
+            double low = halfW > 1.1 ? 0.95 : 0.75; for (int e = single ? 0 : -1; e <= (single ? 0 : 1); e += 2)
+            {
+                double x = e * (halfW - 0.22); if (brake) { Spot(x, -halfL - 0.06, low, 0.42, 0xFF301800); Spot(x, -halfL - 0.07, low, 0.15, 0xFFB09000); continue; }
+                Spot(x, -halfL - 0.05, low, 0.3, 0xC01208FF); Spot(x, -halfL - 0.06, low, 0.1, 0xFF6040FF); Spot(x, halfL + 0.05, low, 0.6, 0xB0A080FF); Spot(x, halfL + 0.06, low, 0.17, 0xFFFFF0FF);
+            }
+            return m;
+        }
+        public static MeshLists Beam(double halfL, double halfW) { var m = new MeshLists(); for (int k = 0; k < 2; k++) m.Rect(0, -halfL - 5.5 - k * 2, 0, -1, 6 + k * 3, halfW + 1 + k, 0.04, 0xA0907AFF); return m; }
+
         public static MeshLists Water(World w)
         {
             var m = new MeshLists(); var X = w.Shore.X; var Y = w.Shore.Y; int n = X.Length; for (int i = 0; i < n; i++) m.Vert(X[i], Y[i], 0, X[i] / 16, Y[i] / 16, 0xFFFFFFFF);

@@ -76,6 +76,7 @@ namespace Darace.Sim
             {
                 int n = (k + 1) % 4; double x0 = c[2 * k], y0 = c[2 * k + 1], dx = c[2 * n] - x0, dy = c[2 * n + 1] - y0, l = Math.Sqrt(dx * dx + dy * dy); dx /= l; dy /= l; int bays = Bays(l); double bay = l / bays; // (dy, -dx) points out of the wall
                 if (w.RoadGap(x0 + dx * l / 2 + dy * 2, y0 + dy * l / 2 - dx * 2, out _) > 11) continue; // nobody sees the back yards
+                if (b.Style <= 4 && Rnd(seed * 11 + k) < 0.75) s.On("pool").Rect(x0 + dx * l / 2 + dy * 1.6, y0 + dy * l / 2 - dx * 1.6, dx, dy, l * 0.55, 3.4, 0.05, 0xC08850FF); // light falling out of the shops after dark
                 if ((b.Style == 0 || b.Style == 2) && l > 5)
                 {
                     int floors = Floors(b); double high = (b.H - Ground) / floors; for (int f = 0; f < floors && f < 6; f++) for (int i = 0; i < bays; i++)
@@ -122,6 +123,11 @@ namespace Darace.Sim
                 {
                     var m = On(s, big ? "concrete" : "bark", px, py, hx, hy, 0.5); m.Rod(0, 0, 0, 0, 0, 8.6, 0.17, 0.11, big ? 0xD8D4CAFFu : 0xFFFFFFFFu, 8); m.Box(-0.06, 0.06, 1.0, 7.9, 8.05, 0xA08A70FF);
                     var p = On(s, "paint", px, py, hx, hy); if (big) { p.Bar(0, 0, 7.2, 0, -sd * 2.2, 8.0, 0.05, 0x8C9296C0u); p.Box(-0.14, 0.14, 0.42, 7.93, 8.05, 0xC9CDD0B0, x: -sd * 2.5); } else if (seed % 5 == 0) p.Rod(0.35, 0, 6.2, 0.35, 0, 7.3, 0.3, 0.3, 0x7F888CC0, 10, true);
+                    if (big)
+                    {   // the lamp and the light under it, after dark
+                        double lx = px + hy * sd * 2.5, ly = py - hx * sd * 2.5; foreach (double wide in new[] { 1, 0.7 }) s.On("pool").Rect(px + hy * sd * 4.5, py - hx * sd * 4.5, hx, hy, 15 * wide, 9.5 * wide, 0.05, 0xB88A50FF); var g = s.On("glow"); g.Rect(lx, ly, hx, hy, 0.7, 0.7, 7.9, 0xFFC880FF);
+                        for (int e = 0; e < 2; e++) { double ax = (e == 0 ? hx : -hy) * 0.9, ay = (e == 0 ? hy : hx) * 0.9; int v = g.Vert(lx - ax, ly - ay, 7.05, 0, 0, 0xE09040FF); g.Vert(lx + ax, ly + ay, 7.05, 1, 0, 0xE09040FF); g.Vert(lx + ax, ly + ay, 8.85, 1, 1, 0xE09040FF); g.Vert(lx - ax, ly - ay, 8.85, 0, 1, 0xE09040FF); g.Quad(v, v + 1, v + 2, v + 3); }
+                    }
                     if (from == null) return; double ex = from[0] - px, ey = from[1] - py; for (int k = -1; k <= 1; k++) { double sx = -hy * k * 0.9, sy = hx * k * 0.9; Wire(s, px + sx, py + sy, 8.1, px + ex + sx, py + ey + sy, 8.1, 0.7); } Wire(s, px, py, 6.7, px + ex, py + ey, 6.7, 1.0);
                 });
             }

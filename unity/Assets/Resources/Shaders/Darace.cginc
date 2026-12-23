@@ -8,6 +8,8 @@
 float4 _DaraceHaze, _DaraceHazeRange;   // colour; x: where haze starts, y: 1 / its length
 float4 _DaraceSun, _DaraceSunDir;       // colour; direction towards the sun
 float4 _DaraceFromSky, _DaraceFromSide, _DaraceFromGround;
+float4 _DaraceSkyTint, _DaraceNight;      // colour of the sky picture now; x: lamps on, y: stars, zw: how far the picture is turned to put its sun in place
+float4 _DaraceBeam, _DaraceBeamDir;       // the player's headlight: place, strength; direction
 float _DaraceShadowEnd;                 // shadows fade out before this many metres
 UNITY_DECLARE_TEXCUBE(_DaraceSky);                // the sky, from sharp to blurry in its smaller copies
 sampler2D _MainTex, _Detail; float4 _MainTex_ST, _Tint;
@@ -41,13 +43,24 @@ float3 Bend(float3 n, float2 bump, float3 p, float2 uv)
     return normalize(t * (bump.x * k) + u * (bump.y * k) + n * sqrt(saturate(1 - dot(bump, bump))));
 }
 
-float3 Light(float3 colour, float rough, float3 n, float3 view, float shade, float wrap)
+// turns a direction so that the sun in the sky picture stands where the sun is now
+float3 Turned(float3 d) { return float3(d.x * _DaraceNight.z - d.y * _DaraceNight.w, d.y * _DaraceNight.z + d.x * _DaraceNight.w, d.z); }
+
+float3 Beam(float3 n, float3 view, float metres)
+{
+    float3 p = _WorldSpaceCameraPos - view * metres - _DaraceBeam.xyz; float along = dot(p, _DaraceBeamDir.xyz), side = length(p - _DaraceBeamDir.xyz * along);
+    float cone = saturate(1.25 - side / (1 + max(along, 0) * 0.45)), k = cone * cone * saturate(along * 0.5) / (1 + along * along * 0.0012);
+    return float3(1, 0.9, 0.72) * (_DaraceBeam.w * k * (0.4 + 0.6 * saturate(-dot(n, normalize(p)))));
+}
+
+float3 Light(float3 colour, float rough, float3 n, float3 view, float shade, float wrap, float metres)
 {
     float3 l = _DaraceSunDir.xyz; float nl = saturate(dot(n, l) * (1 - wrap) + wrap), nv = saturate(dot(n, view)), up = -n.z; // up is -z in this world
     float3 around = up > 0 ? lerp(_DaraceFromSide.rgb, _DaraceFromSky.rgb, up) : lerp(_DaraceFromSide.rgb, _DaraceFromGround.rgb, -up);
     float3 h = normalize(l + view); float nh = saturate(dot(n, h)), lh = saturate(dot(l, h)), r = max(rough * rough, 0.01), d = nh * nh * (r * r - 1) + 1.0001;
     float glint = min(r * r / (max(0.1, lh * lh) * (r + 0.5) * d * d * 4) * 0.04, 12);
-    float edge = 0.04 + max(1 - rough - 0.04, 0) * pow(1 - nv, 5); float3 mirror = UNITY_SAMPLE_TEXCUBE_LOD(_DaraceSky, reflect(-view, n), rough * 6).rgb;
+    float edge = 0.04 + max(1 - rough - 0.04, 0) * pow(1 - nv, 5); float3 mirror = UNITY_SAMPLE_TEXCUBE_LOD(_DaraceSky, Turned(reflect(-view, n)), rough * 6).rgb * _DaraceSkyTint.rgb;
+    if (_DaraceBeam.w > 0) around += Beam(n, view, metres);
     return colour * (around + _DaraceSun.rgb * nl * shade) + _DaraceSun.rgb * glint * nl * shade + mirror * edge * (1 - rough * 0.5);
 }
 float Shade(Pixel i, float metres) { return lerp(SHADOW_ATTENUATION(i), 1, saturate((metres / _DaraceShadowEnd - 0.8) * 5)); }

@@ -25,7 +25,7 @@ class Program
             var sw = Stopwatch.StartNew(); int again = Replay.Verify(w, route, v, best.b); Check(again == best.t, $"{id} replays to the same tick ({sw.ElapsedMilliseconds} ms)");
             Check(Replay.Verify(w, route, (v + 1) % 3, best.b) != best.t, id + " replay does not count for another vehicle");
         }
-        Police(w);
+        Police(w); Handling(); Sky();
         Check(Replay.Verify(w, 0, 0, new byte[] { 255, 255, 255, 255, 255, 255 }) == -1, "garbage replay is refused");
         Check(Replay.Verify(w, 0, 0, new byte[] { 80 }) == -1, "unfinished replay is refused");
         return bad == 0 ? 0 : 1;
@@ -51,5 +51,33 @@ class Program
         Console.WriteLine($"      {w.Police.Length} police, {oneWay} on one-way roads. Wrong way: seen {wrongSeen}, got away {wrongMissed}. Fast: seen {fastSeen}, got away {fastMissed}. Stop {shortest:0.00} to {longest:0.00}s");
         Check(wrongSeen > 0 && wrongMissed > 0, "wrong way is stopped when seen and not when unseen"); Check(fastSeen > 0 && fastMissed > 0, "speeding is stopped when seen and not when unseen");
         Check(politeStopped == 0, "driving under 50 is never stopped for speeding"); Check(twice == 0, "nobody is stopped twice in one go"); Check(shortest > 2.9 && longest < 3.1, "a stop takes 3 seconds");
+    }
+
+    /// <summary>The sun over Dar on known days.</summary>
+    static void Sky()
+    {
+        double Height(int month, int day, double dar) => Daylight.At(new DateTime(2026, month, day).AddHours(dar - 3)).SunHeight;
+        double Sets(int month, int day) { double h = 17; while (Height(month, day, h) > -0.83) h += 1 / 60.0; return h; }
+        double dec = Sets(12, 23), jun = Sets(6, 21); Console.WriteLine($"      Sunset in Dar: {(int)dec}:{(int)(dec % 1 * 60):00} in December, {(int)jun}:{(int)(jun % 1 * 60):00} in June");
+        Check(Math.Abs(dec - 18.6) < 0.15 && Math.Abs(jun - 18.25) < 0.15 && Height(12, 23, 12) > 65, "the sun over Dar follows the clock");
+        Check(Daylight.At(new DateTime(2026, 12, 23, 18, 0, 0)).Lamps == 1 && Daylight.At(new DateTime(2026, 12, 23, 9, 0, 0)).Lamps == 0, "lamps are on at nine at night and off at noon");
+    }
+
+    /// <summary>Each vehicle on one endless wide road: how it leans, drifts and bounces.</summary>
+    static void Handling()
+    {
+        var w = new World(new MapData { names = new[] { "Test" }, roads = new[] { new RoadData { c = "trunk", hw = 9000, one = 0, ln = 2, p = new[] { 0, 0, 40000, 0 } } }, buildings = new int[0], trees = new int[0], water = new[] { 90000, 90000, 90010, 90000, 90010, 90010 }, holes = new[] { 6000, 0, 15 }, police = new int[0], left = new int[0], places = new PlaceData[0], landmarks = new SpotData[0], stops = new SpotData[0], named = new SpotData[0], signs = new SignData[0],
+            routes = new[] { new RouteData { id = "t", from = "a", to = "b", ways = new[] { new WayData { name = "t", km = 4, secs = 99, p = new[] { 0, 0, 40000, 0 } } } } } });
+        double[] Turn(int v, Func<int, Input> hands, int ticks, Action<Race> each = null)
+        { var r = new Race(w, 0, v, false) { X = 1000, Vx = VehicleSpec.All[v].Top * 0.9 }; double hx = r.Hx, hy = r.Hy, sum = 0; for (int t = 0; t < ticks; t++) { r.Step(hands(t)); sum += (hx * r.Hy - hy * r.Hx) * 57.3; hx = r.Hx; hy = r.Hy; each?.Invoke(r); } return new[] { sum, r.Speed, r.Boost }; }
+        var late = new double[3]; for (int v = 0; v < 3; v++)
+        {
+            double lean = 0, up = 0, slide = 0; int settle = 0; bool tip = false; var grip = Turn(v, t => Input.Right, 90, r => lean = Math.Max(lean, r.Roll)); Turn(v, t => t < 60 ? Input.Right : Input.Left, 180, r => { tip |= r.Tipping; if (r.Roll > 0 && r.Tick > 60) settle++; }); late[v] = settle / 60.0;
+            var drift = Turn(v, t => t < 90 ? Input.Right | (t >= 12 && t < 24 ? Input.Brake : 0) : Input.None, 105, r => slide = Math.Max(slide, Math.Abs(-r.Vx * r.Hy + r.Vy * r.Hx)));
+            int calm = 0; var hole = new Race(w, 0, v, false) { X = 560, Vx = 25 }; for (int t = 0; t < 240; t++) { hole.Step(Input.None); up = Math.Max(up, Math.Abs(hole.Z)); if (Math.Abs(hole.Z) > 0.01) calm = t; }
+            Console.WriteLine($"      {VehicleSpec.All[v].Id}: 1.5s turn {grip[0]:0} degrees at {grip[1]:0} m/s, drifting {drift[0]:0} degrees at {drift[1]:0} m/s sliding {slide:0.0} m/s, boost {drift[2]:0.0}. Lean {lean:0.00}, changes side in {late[v]:0.00}s{(tip ? ", lifts a wheel" : "")}. Pothole bounce {up * 100:0} cm, calm after {calm / 60.0:0.0}s");
+            Check(drift[0] > grip[0] * 1.1 && drift[1] < grip[1] + 1 && drift[2] > 0, VehicleSpec.All[v].Id + " drifts round tighter than it steers, and is paid back for it"); Check(up > 0.02 && calm < 200, VehicleSpec.All[v].Id + " bounces and settles"); Check(tip == (v == 2), VehicleSpec.All[v].Id + (v == 2 ? " can lift a wheel" : " keeps its wheels down"));
+        }
+        Check(late[1] < late[2] && late[2] < late[0], "weight moves over quickest on the boda and slowest in the daladala");
     }
 }

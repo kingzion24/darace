@@ -20,9 +20,9 @@ namespace Darace
         public const int Ghosts = 60;
 
         public static readonly Color Ink = Hex(0x14182B), Cream = Hex(0xFFF6DC), Sun = Hex(0xFFC52E), Red = Hex(0xE8452C), Sea = Hex(0x17868F), Sand = Hex(0xD9B98A), Green = Hex(0x1F9D6B), Blue = Hex(0x2A6FD1);
-        // The light, measured from the photographed sky (see tools/textures). Linear colours: red, green, blue.
-        public static readonly Vector3 SunLight = new Vector3(1.34f, 1.24f, 1.07f), Haze = new Vector3(0.545f, 0.586f, 0.711f), FromSky = new Vector3(0.381f, 0.447f, 0.657f), FromSide = new Vector3(0.342f, 0.365f, 0.466f), FromGround = new Vector3(0.218f, 0.174f, 0.132f);
-        public const float SunTurn = 34.2f, SunHeight = 47.9f; // degrees: clockwise from north, and above the horizon
+        /// <summary>The sky follows the clock in Dar. To look at another hour, put it here, e.g. 18.4 for sunset or 21 for night. -1 is the real time. The colours are in Sim/Daylight.cs.</summary>
+        public static float Hour = -1;
+        public const float SunTurn = 34.2f;           // where the sun is in the photographed sky: degrees clockwise from north
         public const float Shadows = 90f;             // how far away shadows are drawn (metres)
         static Color Hex(int v) => new Color((v >> 16 & 255) / 255f, (v >> 8 & 255) / 255f, (v & 255) / 255f);
         public static string Clock(int ms) => $"{ms / 60000}:{ms / 1000 % 60:00}.{ms / 10 % 100:00}";

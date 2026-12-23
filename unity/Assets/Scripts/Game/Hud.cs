@@ -37,6 +37,7 @@ namespace Darace
             var p = Clear("Menu", false); Ui.Picture(p, "logo", Top, 0, -110, 800, 431); var by = Ui.Label(p, "Powered by " + Config.Studio, 40, Cream, Top, 0, -545, 900, 56); Ui.Shadow(by);
             Ui.Button(p, app.Sound.Muted ? "Sound off" : "Sound on", 24, Cream, Ink, TR, -30, -30, 170, 74, () => { app.Sound.Toggle(); Menu(board); });
 
+            var time = Ui.Label(p, Daylight.Clock(TownView.Now).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " in Dar", 34, Cream, TL, 34, -38, 260, 60, TextAnchor.MiddleLeft); Ui.Shadow(time);
             string leader = board == null ? "Scores are offline right now" : board.today.Length > 0 ? $"Leader today: {board.today[0].name}  {Config.Clock(board.today[0].ms)}" : "No leader yet today. Be the first!";
             var lead = Ui.Panel(p, Low, 0, 1010, 1000, 92, Config.Sun); Ui.Label(lead.transform, leader, 42, Ink, Mid, -70, 0, 780, 70, TextAnchor.MiddleLeft); Ui.Label(lead.transform, "See all", 36, Ink, new Vector2(1, 0.5f), -34, 0, 150, 60, TextAnchor.MiddleRight); Ui.Click(lead.rectTransform, app.OpenBoard);
 

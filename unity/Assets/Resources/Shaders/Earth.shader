@@ -19,7 +19,7 @@ Shader "Darace/Earth"
             {
                 float metres = length(i.away); float3 view = -i.away / metres, d = tex2D(_Detail, i.uv).rgb, n = Bend(float3(0, 0, -1), d.xy * 2 - 1, i.away, i.uv);
                 float3 c = lerp(tex2D(_MainTex, i.uv).rgb, tex2D(_MainTex, i.uv.yx * 0.17 + 0.37).rgb, 0.5);
-                return float4(Finish(Light(c, d.b, n, view, Shade(i, metres), 0), metres), 1);
+                return float4(Finish(Light(c, d.b, n, view, Shade(i, metres), 0, metres), metres), 1);
             }
             ENDCG
         }

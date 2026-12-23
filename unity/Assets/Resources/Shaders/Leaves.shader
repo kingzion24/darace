@@ -18,7 +18,7 @@ Shader "Darace/Leaves"
             float4 Frag(Pixel i) : SV_Target
             {
                 float4 c = tex2D(_MainTex, i.uv); clip(c.a - 0.45); float metres = length(i.away);
-                return float4(Finish(Light(c.rgb * i.color.rgb, 0.75, normalize(i.normal), -i.away / metres, Shade(i, metres), 0.25), metres), 1);
+                return float4(Finish(Light(c.rgb * i.color.rgb, 0.75, normalize(i.normal), -i.away / metres, Shade(i, metres), 0.25, metres), metres), 1);
             }
             ENDCG
         }

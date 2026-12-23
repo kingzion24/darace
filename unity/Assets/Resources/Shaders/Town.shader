@@ -1,7 +1,12 @@
 // Walls, roofs, bark: a photo of the surface, and a second picture with its direction (red, green) and roughness (blue).
 Shader "Darace/Town"
 {
-    Properties { _MainTex ("Surface", 2D) = "white" {} [NoScaleOffset] _Detail ("Direction and roughness", 2D) = "bump" {} }
+    Properties
+    {
+        _MainTex ("Surface", 2D) = "white" {} [NoScaleOffset] _Detail ("Direction and roughness", 2D) = "bump" {}
+        _Lit ("Lights at night: 1 windows, 2 shops", Float) = 0
+        _Sway ("A vehicle's body on its springs: roll, pitch, height", Vector) = (0,0,0,0)
+    }
     SubShader
     {
         Tags { "Queue" = "Geometry" "RenderType" = "Opaque" "IgnoreProjector" = "True" }
@@ -11,15 +16,27 @@ Shader "Darace/Town"
             Tags { "LightMode" = "ForwardBase" }
             CGPROGRAM
             #pragma target 3.0
-            #pragma vertex Vert
+            #pragma vertex TownVert
             #pragma fragment Frag
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #include "Darace.cginc"
+            float _Lit; float4 _Sway;
+            #include "Sway.cginc"
+            Pixel TownVert(Point v) { v.vertex.xyz = Sprung(v.vertex.xyz, _Sway); return Vert(v); }
+            // some rooms have a lamp on; open shops light up their shelves, and the signs above them
+            float3 Lamps(float2 uv, float3 c, float rough, float seed)
+            {
+                float2 room = floor(uv * 4); float who = frac(sin(dot(room, float2(12.9898, 78.233)) + floor(seed * 60 + 0.5) * 7.31) * 43758.5453), warm = frac(who * 17.3);
+                if (_Lit < 1.5) return step(who, 0.42) * (1 - smoothstep(0.12, 0.24, rough)) * lerp(float3(0.95, 0.5, 0.17), float3(0.6, 0.72, 0.8), step(0.72, warm)) * (0.35 + 0.5 * warm);
+                float v = frac(uv.y * 2) * 0.5, u = frac(uv.x * 4); float door = step(v, 0.192) * step(0.012, v) * step(abs(u - 0.5), 0.41) * step(0.55, rough), sign = step(0.21, v) * step(v, 0.275);
+                return door * (c * float3(5, 3.9, 2.4) + float3(0.09, 0.06, 0.025)) + sign * c * 0.55;
+            }
             float4 Frag(Pixel i) : SV_Target
             {
                 float metres = length(i.away); float3 view = -i.away / metres, n = normalize(i.normal); if (dot(n, view) < 0) n = -n;
                 float3 d = tex2D(_Detail, i.uv).rgb; n = Bend(n, d.xy * 2 - 1, i.away, i.uv);
-                return float4(Finish(Light(tex2D(_MainTex, i.uv).rgb * i.color.rgb, d.b, n, view, Shade(i, metres), 0), metres), 1);
+                float3 c = tex2D(_MainTex, i.uv).rgb * i.color.rgb, o = Light(c, d.b, n, view, Shade(i, metres), 0, metres); if (_Lit * _DaraceNight.x > 0) o += _DaraceNight.x * Lamps(i.uv, c, d.b, i.color.r + i.color.b);
+                return float4(Finish(o, metres), 1);
             }
             ENDCG
         }
@@ -32,8 +49,10 @@ Shader "Darace/Town"
             #pragma fragment ShadowFrag
             #pragma multi_compile_shadowcaster
             #include "UnityCG.cginc"
+            float4 _Sway;
+            #include "Sway.cginc"
             struct Cast { V2F_SHADOW_CASTER; };
-            Cast ShadowVert(appdata_base v) { Cast o; TRANSFER_SHADOW_CASTER_NORMALOFFSET(o) return o; }
+            Cast ShadowVert(appdata_base v) { Cast o; v.vertex.xyz = Sprung(v.vertex.xyz, _Sway); TRANSFER_SHADOW_CASTER_NORMALOFFSET(o) return o; }
             float4 ShadowFrag(Cast i) : SV_Target { SHADOW_CASTER_FRAGMENT(i) }
             ENDCG
         }

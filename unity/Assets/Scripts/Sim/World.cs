@@ -64,14 +64,16 @@ namespace Darace.Sim
 
     /// <summary>A traffic policeman. X, Y is a spot on the road, T the way its traffic goes, and Px, Py where he stands at the kerb.</summary>
     public class PoliceZone { public double X, Y, Tx, Ty, Px, Py; }
+    /// <summary>A speed hump (tuta) across a street. T runs along the street, and Half is half the street's width.</summary>
+    public class Hump { public double X, Y, Tx, Ty, Half; }
     public class Pothole { public double X, Y, R; }
 
     public class World
     {
         public const double Cell = 16;
         public readonly MapData Data; public readonly Strip[] Strips; public readonly Building[] Buildings; public readonly Route[] Routes;
-        public readonly Polyline Shore; public readonly Pothole[] Holes; public readonly PoliceZone[] Police;
-        readonly double minX, minY; readonly int cols, rows; readonly List<int>[] roadCells, buildingCells, holeCells, leftCells;
+        public readonly Polyline Shore; public readonly Pothole[] Holes; public readonly Hump[] Humps; public readonly PoliceZone[] Police;
+        readonly double minX, minY; readonly int cols, rows; readonly List<int>[] roadCells, buildingCells, holeCells, leftCells, humpCells;
 
         public World(MapData d)
         {
@@ -112,6 +114,18 @@ namespace Darace.Sim
                 var h = Holes[i] = new Pothole { X = d.holes[3 * i] / 10.0, Y = d.holes[3 * i + 1] / 10.0, R = d.holes[3 * i + 2] / 10.0 };
                 Fill(holeCells, i, h.X - 3, h.Y - 3, h.X + 3, h.Y + 3);
             }
+            // speed humps on the smaller two-way streets, away from junctions
+            var humps = new List<Hump>(); humpCells = new List<int>[cols * rows];
+            for (int i = 0; i < Strips.Length; i++)
+            {
+                var s = Strips[i]; if (s.OneWay || s.Lanes > 2 || s.Class != "residential" && s.Class != "unclassified" && s.Class != "tertiary") continue;
+                for (double at = 45 + i % 5 * 9; at < s.Line.Length - 35; at += 150)
+                {
+                    s.Line.Sample(at, out var x, out var y, out var tx, out var ty); if (RoadGapExcept(x, y, i) < 7) continue;
+                    Fill(humpCells, humps.Count, x - s.Half - 1, y - s.Half - 1, x + s.Half + 1, y + s.Half + 1); humps.Add(new Hump { X = x, Y = y, Tx = tx, Ty = ty, Half = s.Half });
+                }
+            }
+            Humps = humps.ToArray();
             leftCells = new List<int>[cols * rows]; int step = 2 + Routes.Length; for (int i = 0; i < d.left.Length; i += step) Fill(leftCells, i, d.left[i] - 48, d.left[i + 1] - 48, d.left[i] + 48, d.left[i + 1] + 48);
             Police = new PoliceZone[d.police.Length / 4];
             for (int i = 0; i < Police.Length; i++)
@@ -167,6 +181,7 @@ namespace Darace.Sim
             return found;
         }
 
+        public List<int> HumpsNear(double x, double y) => At(humpCells, x, y);
         public List<int> HolesNear(double x, double y) => At(holeCells, x, y);
         public List<int> BuildingsNear(double x, double y) => At(buildingCells, x, y);
 

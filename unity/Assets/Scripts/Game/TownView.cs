@@ -11,7 +11,7 @@ namespace Darace
     {
         public const int MapLayer = 8;      // only the corner-map camera draws this layer
         class Sign { public Transform T; public SpriteRenderer Back; public TextMesh Name; public MeshRenderer NameDraw; }
-        Transform sky, street, sun; readonly List<Sign> signs = new List<Sign>(); readonly List<GameObject> names = new List<GameObject>(); int nextName; Dictionary<long, List<Action<SurfaceSet>>> plans; readonly Dictionary<long, Transform> built = new Dictionary<long, Transform>();
+        Transform sky, street; Light key; float nextHour; readonly List<Sign> signs = new List<Sign>(); readonly List<GameObject> names = new List<GameObject>(); int nextName; Dictionary<long, List<Action<SurfaceSet>>> plans; readonly Dictionary<long, Transform> built = new Dictionary<long, Transform>();
         /// <summary>How far away balconies, wires, trees and people are built (metres). Slow phones get less.</summary>
         float detail = 190;
 
@@ -20,7 +20,7 @@ namespace Darace
             Light(); if (Application.isMobilePlatform) Less(1); var g = new MeshLists(); const float s = 9000, t = 7; // one big sheet of ground
             g.Quad(g.Vert(-s, -s, 0, -s / t, -s / t, 0xFFFFFFFF), g.Vert(s, -s, 0, s / t, -s / t, 0xFFFFFFFF), g.Vert(s, s, 0, s / t, s / t, 0xFFFFFFFF), g.Vert(-s, s, 0, -s / t, s / t, 0xFFFFFFFF));
             Add("Ground", g, 0, "soil", Color.white, "Earth"); Add("Sea", MapMesh.Water(w), 1, "", Color.white, "Sea"); Add("Pavements", MapMesh.Roads(w, 1.5, MapMesh.Kerb), 2, "concrete", Color.white); Add("Roads", MapMesh.Roads(w, 0, MapMesh.Tarmac), 3, "road", Color.white);
-            Add("Markings", MapMesh.Markings(w), 4, "", Color.white); Add("Potholes", MapMesh.Holes(w), 5, "pothole", new Color(0.55f, 0.55f, 0.55f));
+            Add("Markings", MapMesh.Markings(w), 4, "", Color.white); Add("Potholes", MapMesh.Holes(w), 5, "pothole", new Color(0.55f, 0.55f, 0.55f)); Art.Solid(transform, "Speed humps", Art.ToMesh(MapMesh.Humps(w)), Art.Surface("concrete")).shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             var town = new GameObject("Buildings").transform; town.SetParent(transform, false); foreach (var block in TownMesh.Buildings(w).Values) foreach (var k in block) Art.Solid(town, k.Key, Art.ToMesh(k.Value), Art.Surface(k.Key));
             street = new GameObject("Close by").transform; street.SetParent(transform, false); plans = TownMesh.Details(w); StartCoroutine(Furnish());
@@ -59,15 +59,14 @@ namespace Darace
 
         void Add(string name, MeshLists m, int place, string surface, Color tint, string shader = "Layer") { if (m.Count > 0) Art.Show(transform, name, Art.ToMesh(m), Art.Layer(place, surface, tint, shader), 0).receiveShadows = true; }
 
-        /// <summary>One sun with real shadows. Light from the sky and the mirror images in glass come from the same photo.</summary>
+        /// <summary>One sun with real shadows. Light from the sky and the mirror images in glass come from the same photo, coloured for the hour.</summary>
         void Light()
         {
-            float turn = Config.SunTurn * Mathf.Deg2Rad, height = Config.SunHeight * Mathf.Deg2Rad; var to = new Vector3(Mathf.Sin(turn) * Mathf.Cos(height), Mathf.Cos(turn) * Mathf.Cos(height), -Mathf.Sin(height));
-            var l = new GameObject("Sun").AddComponent<Light>(); sun = l.transform; sun.SetParent(transform, false); sun.rotation = Quaternion.LookRotation(-to, Vector3.up); l.type = LightType.Directional; l.shadows = LightShadows.Soft; l.shadowStrength = 1; l.shadowBias = 0.04f; l.shadowNormalBias = 0.15f;
+            key = new GameObject("Sun").AddComponent<Light>(); key.transform.SetParent(transform, false); key.type = LightType.Directional; key.shadows = LightShadows.Soft; key.shadowStrength = 1; key.shadowBias = 0.04f; key.shadowNormalBias = 0.15f;
             QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowResolution = ShadowResolution.High; QualitySettings.shadowCascades = 2; QualitySettings.shadowProjection = ShadowProjection.StableFit; QualitySettings.shadowDistance = Config.Shadows; QualitySettings.anisotropicFiltering = AnisotropicFiltering.Enable;
             RenderSettings.skybox = null; RenderSettings.fog = false; RenderSettings.reflectionIntensity = 0;
-            Shader.SetGlobalVector("_DaraceSun", Config.SunLight); Shader.SetGlobalVector("_DaraceSunDir", to); Shader.SetGlobalVector("_DaraceHaze", Config.Haze); Shader.SetGlobalVector("_DaraceHazeRange", new Vector4(Config.SeeFrom, 1 / (Config.SeeTo - Config.SeeFrom), 0, 0)); Shader.SetGlobalFloat("_DaraceShadowEnd", Config.Shadows);
-            Shader.SetGlobalVector("_DaraceFromSky", Config.FromSky); Shader.SetGlobalVector("_DaraceFromSide", Config.FromSide); Shader.SetGlobalVector("_DaraceFromGround", Config.FromGround);
+            Shader.SetGlobalVector("_DaraceHazeRange", new Vector4(Config.SeeFrom, 1 / (Config.SeeTo - Config.SeeFrom), 0, 0)); Shader.SetGlobalFloat("_DaraceShadowEnd", Config.Shadows);
+            SetHour();
 
             const int size = 64; var cube = new Cubemap(size, TextureFormat.RGBAHalf, true) { name = "Sky mirror", filterMode = FilterMode.Trilinear }; var data = Resources.Load<TextAsset>("Surfaces/sky").bytes; int at = 0;
             for (int m = 0; m < 7; m++) for (int f = 0; f < 6; f++) { cube.SetPixelData(data, m, (CubemapFace)f, at); at += (size >> m) * (size >> m) * 8; } cube.Apply(false, true); Shader.SetGlobalTexture("_DaraceSky", cube);
@@ -75,6 +74,19 @@ namespace Darace
             var ball = new MeshLists(); const int seg = 32, rings = 16; for (int r = 0; r <= rings; r++) for (int i = 0; i <= seg; i++) { double a = r * Math.PI / rings, b = i * 2 * Math.PI / seg; ball.Vert(Math.Sin(a) * Math.Cos(b) * 400, Math.Sin(a) * Math.Sin(b) * 400, Math.Cos(a) * 400, 0, 0, 0xFFFFFFFF); }
             for (int r = 0; r < rings; r++) for (int i = 0; i < seg; i++) { int a = r * (seg + 1) + i; ball.Quad(a, a + 1, a + seg + 2, a + seg + 1); }
             var look = new Material(Resources.Load<Shader>("Shaders/Sky")) { mainTexture = Resources.Load<Texture2D>("Surfaces/skydome") }; sky = Art.Show(transform, "Sky", Art.ToMesh(ball), look, 0).transform;
+        }
+
+        /// <summary>What the clock in Dar says, or the hour set in Config.</summary>
+        public static DateTime Now { get { var utc = DateTime.UtcNow; return Config.Hour < 0 ? utc : utc.Date.AddHours(Config.Hour - 3); } }
+        /// <summary>How dark it is: 0 by day, 1 when the lamps are on.</summary>
+        public static float Dark { get; private set; }
+        /// <summary>Puts the sun, the sky and the lamps where they are in Dar right now. Everybody in a live race sees the same sky.</summary>
+        void SetHour()
+        {
+            var o = Daylight.At(Now); float turn = (float)o.KeyTurn * Mathf.Deg2Rad, height = (float)o.KeyHeight * Mathf.Deg2Rad, moved = (float)(o.SunTurn - Config.SunTurn) * Mathf.Deg2Rad; var to = new Vector3(Mathf.Sin(turn) * Mathf.Cos(height), Mathf.Cos(turn) * Mathf.Cos(height), -Mathf.Sin(height)); Dark = (float)o.Lamps;
+            key.transform.rotation = Quaternion.LookRotation(-to, Vector3.up); void Set(string name, double[] c, float w = 0) => Shader.SetGlobalVector(name, new Vector4((float)c[0], (float)c[1], (float)c[2], w));
+            Set("_DaraceSun", o.Key); Set("_DaraceHaze", o.Haze); Set("_DaraceFromSky", o.FromSky); Set("_DaraceFromSide", o.FromSide); Set("_DaraceFromGround", o.FromGround); Set("_DaraceSkyTint", o.Sky);
+            Shader.SetGlobalVector("_DaraceSunDir", new Vector4(to.x, to.y, to.z, Mathf.Sin(height))); Shader.SetGlobalVector("_DaraceNight", new Vector4(Dark, (float)o.Stars, Mathf.Cos(moved), Mathf.Sin(moved))); nextHour = Time.unscaledTime + 15;
         }
 
         /// <summary>Builds what is close to the camera a little at a time, nearest first, and clears away what is far behind.</summary>
@@ -114,7 +126,7 @@ namespace Darace
                 s.T.rotation = c.transform.rotation; int order = 600 - (int)(d * 4); s.Back.sortingOrder = order; s.NameDraw.sortingOrder = order + 1; float a = Mathf.Clamp01((130 - d) / 40); s.Back.color = s.Name.color = new Color(1, 1, 1, a);
             }
             for (int k = 0; k < 40 && names.Count > 0; k++) { var g = names[nextName++ % names.Count]; bool on = (p - g.transform.position).sqrMagnitude < 120 * 120; if (g.activeSelf != on) g.SetActive(on); } // a few at a time is enough
-            Watch(Time.unscaledDeltaTime);
+            if (Time.unscaledTime > nextHour) SetHour(); Watch(Time.unscaledDeltaTime);
         }
     }
 }
