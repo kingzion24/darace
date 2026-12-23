@@ -164,12 +164,12 @@ namespace Darace
         public void Results(int ms, RunReply reply, bool waiting, RoomReply room, Action share)
         {
             var p = Clear("Results", true); var r = app.Route; Ui.Label(p, $"You reached {r.To}", 60, Cream, Top, 0, -90, 1000, 90, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, Config.Clock(ms), 200, Config.Sun, Top, 0, -190, 1000, 230, TextAnchor.MiddleCenter, Art.Display);
-            string line = waiting ? "Checking your run..." : reply == null ? "No connection, so this time was not saved." : !string.IsNullOrEmpty(reply.error) ? reply.error : reply.todayRank == 1 ? "You lead Dar today!" : $"Number {reply.todayRank} today, {reply.allRank} of all time" + (reply.best ? ". Your best yet!" : ""); Ui.Label(p, line, 50, Cream, Top, 0, -430, 1000, 74);
+            string line = waiting ? "Checking your run..." : reply == null ? "Not saved yet. Check your connection and send it again." : !string.IsNullOrEmpty(reply.error) ? reply.error : reply.todayRank == 1 ? "You lead Dar today!" : $"Number {reply.todayRank} today, {reply.allRank} of all time" + (reply.best ? ". Your best yet!" : ""); Ui.Label(p, line, 50, Cream, Top, 0, -430, 1000, 74);
             var box = Ui.Panel(p, Top, 0, -540, 1000, 660, Cream).transform; bool live = room != null; Ui.Label(box, live ? "This race" : "Fastest today", 46, Ink, Top, 0, -24, 900, 64);
             if (live) { var list = new List<RoomPlayer>(room.players); foreach (var q in list) if (q.@out) q.ms = -1; list.Sort((a, b) => (a.ms > 0 ? a.ms : a.ms == 0 ? int.MaxValue - 1 : int.MaxValue).CompareTo(b.ms > 0 ? b.ms : b.ms == 0 ? int.MaxValue - 1 : int.MaxValue)); for (int i = 0; i < list.Count && i < 6; i++) Row(box, i, i + 1, list[i].name, list[i].vehicle, list[i].ms, list[i].id == room.you); }
             else if (reply != null && reply.today != null) for (int i = 0; i < reply.today.Length && i < 5; i++) { var e = reply.today[i]; Row(box, i, e.rank, e.name, e.vehicle, e.ms, e.me); }
             Ui.Button(p, "Share my time", 52, Config.Sea, Color.white, Low, 0, 390, 1000, 140, share); if (live) Ui.Button(p, "Back to our code", 52, Config.Red, Color.white, Low, 0, 230, 1000, 140, app.BackToLobby); else Ui.Button(p, "Again", 60, Config.Red, Color.white, Low, 0, 230, 1000, 140, app.StartSolo);
-            Ui.Button(p, "Menu", 38, Cream, Ink, Low, -255, 90, 490, 116, app.OpenMenu); Ui.Button(p, "Change name", 38, Cream, Ink, Low, 255, 90, 490, 116, app.ChangeName);
+            Ui.Button(p, "Menu", 38, Cream, Ink, Low, -255, 90, 490, 116, app.OpenMenu); if (!waiting && reply == null) Ui.Button(p, "Send again", 38, Config.Sun, Ink, Low, 255, 90, 490, 116, app.Submit); else Ui.Button(p, "Change name", 38, Cream, Ink, Low, 255, 90, 490, 116, app.ChangeName);
         }
         static void Row(Transform box, int i, int rank, string name, int vehicle, int ms, bool mine)
         {

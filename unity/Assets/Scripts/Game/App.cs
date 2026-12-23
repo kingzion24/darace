@@ -148,10 +148,11 @@ namespace Darace
         {
             mode = Mode.Done; lastMs = (int)(race.Tick * 1000L / Race.Hz); Sound.Go(); int v = visit; hud.Results(lastMs, null, true, inRoom ? roomNow : null, Share); WithName(() => { if (v == visit) Submit(); });
         }
-        void Submit()
+        /// <summary>Sends the race to the score server. Also the button "Send again" when that did not work.</summary>
+        public void Submit()
         {
             int v = visit; hud.Results(lastMs, lastReply, lastReply == null, inRoom ? roomNow : null, Share); var send = new RunSend { version = Race.Version, route = RouteIndex, vehicle = VehicleIndex, player = Api.Player, name = Api.Name, replay = Convert.ToBase64String(replay.ToBytes()), room = inRoom ? room : null };
-            StartCoroutine(Api.Post<RunReply>("api/run", send, r => { if (v != visit) return; lastReply = r; card = null; board = null; hud.Results(lastMs, r, false, inRoom ? roomNow : null, Share); }));
+            StartCoroutine(Api.Post<RunReply>("api/run", send, r => { if (v != visit) return; lastReply = r; card = null; board = null; hud.Results(lastMs, r, false, inRoom ? roomNow : null, Share); }, 60)); // the server drives the whole race again, and others may be waiting for that too
         }
         void Share()
         {

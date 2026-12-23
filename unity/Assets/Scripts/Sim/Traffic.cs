@@ -23,7 +23,9 @@ namespace Darace.Sim
     /// <summary>How the town's traffic drives.</summary>
     public partial class Race
     {
-        readonly List<TrafficCar> cars = new List<TrafficCar>();
+        readonly List<TrafficCar> cars = new List<TrafficCar>(), moving = new List<TrafficCar>(); bool began;
+        /// <summary>A car far from the player is moved on only once in so many ticks, that much further each time. Nobody sees it, and it is most of the work of a race for the server and the phone.</summary>
+        const int Rest = 8;
 
         void MakeTraffic(int strip, ref uint seed)
         {
@@ -126,10 +128,10 @@ namespace Darace.Sim
 
         void MoveTraffic()
         {
-            Active.Clear();
-            foreach (var c in cars)
+            moving.Clear(); moving.AddRange(Active); Active.Clear(); int first = Tick % Rest; for (int i = began ? first : 0; i < cars.Count; i += began ? Rest : 1) if (cars[i].ActiveTick < Tick - 1) moving.Add(cars[i]); began = true; // the ones near the player last time, and one in eight of all others
+            foreach (var c in moving)
             {
-                var road = World.Strips[c.Strip]; var l = road.Line; bool near = X > l.MinX - Range && X < l.MaxX + Range && Y > l.MinY - Range && Y < l.MaxY + Range; double tx = 0, ty = 0, x = 0, y = 0, far = 0;
+                bool rested = c.ActiveTick < Tick - 1; var road = World.Strips[c.Strip]; var l = road.Line; bool near = X > l.MinX - Range && X < l.MaxX + Range && Y > l.MinY - Range && Y < l.MaxY + Range; double tx = 0, ty = 0, x = 0, y = 0, far = 0;
                 if (near)
                 {
                     if (c.Curving) { Curve(c, Math.Min(1, c.U), out x, out y, out tx, out ty, out _); if (c.U >= 1) { double side = c.Swing; Enter(c, c.To.Strip, c.To.Dir, c.To.S + c.To.Dir * c.End, NewRow(c)); c.Side = side; road = World.Strips[c.Strip]; } }
@@ -141,7 +143,7 @@ namespace Darace.Sim
                     }
                     double dx = x - X, dy = y - Y; far = dx * dx + dy * dy; near = far < Range * Range;
                 }
-                if (!near) { if (c.Curving || c.Stun > 0) c.Stun = 0; c.Now = c.Speed; c.S += c.Dir * c.Speed * Dt; c.Passed = c.Yields = c.Built = false; Skip(c); continue; }
+                if (!near) { if (c.Curving || c.Stun > 0) c.Stun = 0; c.Now = c.Speed; c.S += c.Dir * c.Speed * Dt * (rested ? Rest : 1); c.Passed = c.Yields = c.Built = false; Skip(c); continue; }
                 if (c.ActiveTick < Tick - 1 && Tick > 1 && far > 225 * 225 && Taken(c)) { c.Side = 0; continue; } // it comes into view behind the car that is already there, not inside it
                 double lift = c.Curving ? c.LiftA + (c.LiftB - c.LiftA) * c.U : road.LiftAt(c.S); if (lift != 0 || c.Level != 0) c.Level = c.ActiveTick < Tick - 1 || Math.Abs(lift - c.Level) < 0.1 ? lift : c.Level + (lift - c.Level) * 0.15;
                 var k = TrafficKind.All[c.Kind]; double wheels = Wheels(k);

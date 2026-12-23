@@ -32,13 +32,13 @@ namespace Darace
         public static string Name { get => PlayerPrefs.GetString("name", ""); set { PlayerPrefs.SetString("name", value); PlayerPrefs.Save(); } }
 
         public static IEnumerator Get<T>(string path, Action<T> done) where T : class { using (var r = UnityWebRequest.Get(Root + path)) yield return Send(r, done); }
-        public static IEnumerator Post<T>(string path, object body, Action<T> done) where T : class
+        public static IEnumerator Post<T>(string path, object body, Action<T> done, int patience = 12) where T : class
         {
-            using (var r = new UnityWebRequest(Root + path, "POST")) { r.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonUtility.ToJson(body))); r.downloadHandler = new DownloadHandlerBuffer(); r.SetRequestHeader("Content-Type", "application/json"); yield return Send(r, done); }
+            using (var r = new UnityWebRequest(Root + path, "POST")) { r.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonUtility.ToJson(body))); r.downloadHandler = new DownloadHandlerBuffer(); r.SetRequestHeader("Content-Type", "application/json"); yield return Send(r, done, patience); }
         }
-        static IEnumerator Send<T>(UnityWebRequest r, Action<T> done) where T : class
+        static IEnumerator Send<T>(UnityWebRequest r, Action<T> done, int patience = 12) where T : class
         {
-            r.timeout = 12; yield return r.SendWebRequest(); T o = null; string t = r.downloadHandler != null ? r.downloadHandler.text : null;
+            r.timeout = patience; yield return r.SendWebRequest(); T o = null; string t = r.downloadHandler != null ? r.downloadHandler.text : null;
             if (r.result != UnityWebRequest.Result.ConnectionError && !string.IsNullOrEmpty(t) && t[0] == '{') try { o = JsonUtility.FromJson<T>(t); } catch (ArgumentException) { }
             done(o);
         }

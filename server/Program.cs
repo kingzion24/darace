@@ -50,7 +50,7 @@ List<object> Board(SqliteConnection c, int route, int vehicle, string day, strin
 }
 
 // Slows down abuse without punishing the many people who share one mobile network address.
-var hits = new ConcurrentDictionary<string, (long minute, int n)>(); var verifying = new SemaphoreSlim(2);
+var hits = new ConcurrentDictionary<string, (long minute, int n)>(); var verifying = new SemaphoreSlim(Math.Max(2, Environment.ProcessorCount - 1)); // races driven again at the same time; one core stays free for everything else
 bool TooMany(HttpContext x)
 {
     string ip = proxied && x.Request.Headers.TryGetValue("X-Forwarded-For", out var f) && f.Count > 0 ? f.ToString().Split(',')[^1].Trim() : x.Connection.RemoteIpAddress?.ToString() ?? "";
