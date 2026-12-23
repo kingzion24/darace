@@ -94,10 +94,12 @@ namespace Darace.Sim
             return m;
         }
 
+        /// <summary>How thick the slab of a bridge is.</summary>
+        public const double Thick = 0.75;
         /// <summary>Bridges and flyovers: the slab the road lies on, and in "solid" its sides, underside, parapets and columns.</summary>
         public static MeshLists Decks(World w, SurfaceSet solid)
         {
-            const double Step = 4, Thick = 0.75; const uint pale = 0xC9C6BDFF, grey = 0xA9A69DFF, top = 0xDCD9D0FF; var m = new MeshLists(new Footing(w)); var c = solid.On("concrete");
+            const double Step = 4; const uint pale = 0xC9C6BDFF, grey = 0xA9A69DFF, top = 0xDCD9D0FF; var m = new MeshLists(new Footing(w)); var c = solid.On("concrete");
             for (int i = 0; i < w.Strips.Length; i++)
             {
                 var s = w.Strips[i]; if (s.Up == null) continue; double h = s.Half + (s.Class == "busway" ? 0.45 : 0.9); bool was = false; double wz = 0; var edge = new double[4]; var free = new bool[2]; var parapet = new[] { -1, -1 }; bool wasOpen = false; int n = (int)Math.Ceiling(s.Line.Length / Step), a = 0;

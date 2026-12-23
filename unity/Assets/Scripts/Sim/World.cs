@@ -262,6 +262,12 @@ namespace Darace.Sim
             if (strip < 0 && any < 1e9 && level > Reach) { level = back; return Under(x, y, ref level, out strip); }
             level = on >= 0 && Strips[on].Up != null ? LiftOn(on, x, y, level) : to; return gap;
         }
+        /// <summary>How high above the ground the underside of a flyover over your head is, or 1000 under the open sky. For the camera only.</summary>
+        public double RoofAt(double x, double y, double level)
+        {
+            double low = 1000; foreach (int v in At(roadCells, x, y)) { if (Strips[v >> 12].Up == null) continue; double g = Piece(v, x, y, out double lift, out _, out _); if (g < 1.5 && lift > level + 3) low = Math.Min(low, lift - MapMesh.Thick); }
+            return low;
+        }
         /// <summary>How high one road runs above the ground at the place on it nearest to a point.</summary>
         public double LiftOn(int strip, double x, double y)
         {

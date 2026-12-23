@@ -25,7 +25,7 @@ namespace Darace
     public class RaceView : MonoBehaviour
     {
         class Puff { public SpriteRenderer R; public float Age, Life; public Vector3 V; public float Grow, Alpha, Spin; public bool Flat, Smoke; }
-        Race race; Camera cam; Transform body; MeshFilter shape; MeshRenderer skin; SpriteRenderer shadow; TextMesh slogan; MaterialPropertyBlock tint; Vector2 prev, prevDir, now, dir; float shake, back, tip; Vector4 sway, swayBefore; Vector2 flow; float level, levelBefore, height, grade; GameObject lamps, stopLamps; Transform crew; Vector3 loose, looseV; float shift, shiftWait; int gear; // loose: how far the driver's body is thrown sideways, forward and up
+        Race race; Camera cam; Transform body; MeshFilter shape; MeshRenderer skin; SpriteRenderer shadow; TextMesh slogan; MaterialPropertyBlock tint; Vector2 prev, prevDir, now, dir; float shake, back, tip, duck; Vector4 sway, swayBefore; Vector2 flow; float level, levelBefore, height, grade; GameObject lamps, stopLamps; Transform crew; Vector3 loose, looseV; float shift, shiftWait; int gear; // loose: how far the driver's body is thrown sideways, forward and up
         MeshFilter line; Vector2 camPos, camDir;
         readonly List<MeshFilter> cars = new List<MeshFilter>(); readonly List<SpriteRenderer> shades = new List<SpriteRenderer>(); readonly List<Puff> puffs = new List<Puff>(); readonly Dictionary<int, MeshFilter> police = new Dictionary<int, MeshFilter>(); Mesh watching, stopping; int nextPuff; float dustT, exhaustT;
         class CarLamps { public MeshFilter Glow, Beam; } readonly List<CarLamps> carLamps = new List<CarLamps>(); static readonly Dictionary<string, Mesh> lampMeshes = new Dictionary<string, Mesh>();
@@ -177,7 +177,9 @@ namespace Darace
             back = free < back ? Mathf.Lerp(back, free, 1 - Mathf.Exp(-dt * 20)) : Mathf.Lerp(back, free, 1 - Mathf.Exp(-dt * 3));
             shake = Mathf.Max(0, shake - dt * 2.4f); var jog = Random.insideUnitSphere * shake * shake * 0.5f; var at = camPos - camDir * back; var see = camPos + camDir * 9;
             // the camera takes only half of the slope, so that you see the road rise or fall away in front of you
-            float under = Mathf.Max(height - grade * back * 0.5f, Ground(at) - up + 1.2f); var pos = High(at, under + up) + jog; cam.transform.position = pos; cam.transform.rotation = Quaternion.LookRotation(High(see, height + grade * 9 * 0.5f + 1.6f) - pos, Art.Up);
+            float under = Mathf.Max(height - grade * back * 0.5f, Ground(at) - up + 1.2f); float over = 0; for (float t = -3; t <= back; t += 1.5f) { var q = camPos - camDir * t; over = Mathf.Max(over, under + up - (Ground(q) + (float)race.World.RoofAt(q.x, -q.y, race.Level) - 0.5f)); }
+            duck = Mathf.Lerp(duck, over, 1 - Mathf.Exp(-dt * (over > duck ? 14 : 4))); var pos = High(at, under + up - duck) + jog; // stoop under a flyover instead of going through it
+            cam.transform.position = pos; cam.transform.rotation = Quaternion.LookRotation(High(see, height + grade * 9 * 0.5f + 1.6f) - pos, Art.Up);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, Mathf.Clamp(2 * Mathf.Atan(0.36f / cam.aspect) * Mathf.Rad2Deg, 52, Config.CameraWide) + speed / 40 * 9 + (race.Boost > 0 ? 5 : 0), 1 - Mathf.Exp(-dt * 4));
         }
         // ---- the look round before the start ----
