@@ -69,8 +69,9 @@ namespace Darace.Sim
     public partial class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 23;
-        public const int Hz = 60, MaxTicks = Hz * 60 * 15;
+        public const int Version = 24;
+        /// <summary>Ticks in a second, and the longest a race can last: the game stops it there, and the score server takes nothing longer.</summary>
+        public const int Hz = 60, MaxTicks = Hz * 60 * 20;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
         public const double BackSpeed = 5, SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
         const double Dt = 1.0 / Hz, Range = 250, FinishRadius = 15;

@@ -32,23 +32,31 @@ class Program
             foreach (double care in new[] { 0.8, 0.9, 1.0, 1.1 })
             {
                 var r = new Race(w, route, v); var bot = new Bot(r) { Care = care }; var rec = new Replay(); int crash = 0, slip = 0, resc = 0; double top = 0;
-                while (!r.Finished && r.Tick < Race.MaxTicks) { var i = bot.Next(); rec.Add(i); r.Step(i); top = Math.Max(top, r.Speed); foreach (var e in r.Events) { if (e.Kind == EventKind.Crash) crash++; if (e.Kind == EventKind.Slip) slip++; if (e.Kind == EventKind.Rescue) { resc++; Say($"   rescue t={r.Tick} at {e.X:0},{e.Y:0}"); } } }
+                while (!r.Finished && r.Tick < Slowest) { var i = bot.Next(); rec.Add(i); r.Step(i); top = Math.Max(top, r.Speed); foreach (var e in r.Events) { if (e.Kind == EventKind.Crash) crash++; if (e.Kind == EventKind.Slip) slip++; if (e.Kind == EventKind.Rescue) { resc++; Say($"   rescue t={r.Tick} at {e.X:0},{e.Y:0}"); } } }
                 if (r.Finished && r.Tick < best.t) best = (r.Tick, rec.ToBytes(), crash, slip, resc, top);
             }
             string id = w.Routes[route].Id + "/" + VehicleSpec.All[v].Id;
-            Check(best.t < Race.MaxTicks, $"{id} finishes: {best.t / 60.0:0.00}s, {best.crash} crashes, {best.slip} slips, {best.resc} rescues, top {best.top:0} m/s, replay {best.b.Length} bytes");
-            for (int way = 1; way < 3; way++) { var r = new Race(w, route, v); var bot = new Bot(r, way) { Care = 0.9 }; while (!r.Finished && r.Tick < Race.MaxTicks) r.Step(bot.Next()); Check(r.Finished, $"{id} via {w.Routes[route].Ways[way].Name}: {r.Tick / 60.0:0.0}s"); }
-            var free = new Race(w, route, v, false); var fb = new Bot(free); while (!free.Finished && free.Tick < Race.MaxTicks) free.Step(fb.Next());
+            Check(best.t < Slowest, $"{id} finishes: {best.t / 60.0:0.00}s, {best.crash} crashes, {best.slip} slips, {best.resc} rescues, top {best.top:0} m/s, replay {best.b.Length} bytes");
+            for (int way = 1; way < 3; way++) { var r = new Race(w, route, v); var bot = new Bot(r, way) { Care = 0.9 }; while (!r.Finished && r.Tick < Slowest) r.Step(bot.Next()); Check(r.Finished, $"{id} via {w.Routes[route].Ways[way].Name}: {r.Tick / 60.0:0.0}s"); }
+            var free = new Race(w, route, v, false); var fb = new Bot(free); while (!free.Finished && free.Tick < Slowest) free.Step(fb.Next());
             Say($"      empty road: {free.Tick / 60.0:0.00}s");
             if (best.b.Length == 0) continue;
             var sw = Stopwatch.StartNew(); int again = Replay.Verify(server, route, v, best.b); Check(again == best.t, $"{id} replays to the same tick on the score server ({sw.ElapsedMilliseconds} ms)");
             Check(Replay.Verify(w, route, (v + 1) % 3, best.b) != best.t, id + " replay does not count for another vehicle");
         }
-        Swerving(w, server); Police(w); Crashes(w); Pedals(w); Cars(w); Jams(w); Steering(w); Guides(w); Hills(w); Flyovers(w); Beside(w); Mwendokasi(w);
+        Patience(w, server); Swerving(w, server); Police(w); Crashes(w); Pedals(w); Cars(w); Jams(w); Steering(w); Guides(w); Hills(w); Flyovers(w); Beside(w); Mwendokasi(w);
         Check(Replay.Verify(w, 0, 0, new byte[] { 255, 255, 255, 255, 255, 255 }) == -1, "garbage replay is refused");
         Check(Replay.Verify(w, 0, 0, new byte[] { 80 }) == -1, "unfinished replay is refused");
     }
 
+    /// <summary>The test driver should need far less than the longest a race can last.</summary>
+    const int Slowest = 15 * 60 * Race.Hz;
+    /// <summary>Somebody who stops for a long while on the way still gets a time, up to the longest a race can last.</summary>
+    static void Patience(World w, World server)
+    {
+        Replay Drive(int wait, out Race r) { r = new Race(w, 0, 1); var bot = new Bot(r) { Care = 0.9 }; var rec = new Replay(); while (!r.Finished && r.Tick < Race.MaxTicks) { var i = r.Tick < wait ? Input.None : bot.Next(); rec.Add(i); r.Step(i); } return rec; }
+        Drive(0, out var quick); var slow = Drive(Race.MaxTicks - quick.Tick - 90 * Race.Hz, out var late); Check(late.Finished && late.Tick > Slowest && Replay.Verify(server, 0, 1, slow.ToBytes()) == late.Tick, $"a race of {late.Tick / 3600.0:0.0} minutes gets its time from the score server");
+    }
     /// <summary>The score server leaves out the buildings nobody can hit. A driver who often leaves the road, among trees and houses, must get the same time from it.</summary>
     static void Swerving(World w, World server)
     {

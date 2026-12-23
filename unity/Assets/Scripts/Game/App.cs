@@ -89,7 +89,7 @@ namespace Darace
                 {
                     if (mode == Mode.Menu) { race.Step(bot.Next()); if (race.Finished || race.Tick > 60 * 90) { race = new Race(World, 0, VehicleIndex); bot = new Bot(race) { Care = 0.8 }; view.Begin(race); } }
                     else { replay.Add(input); race.Step(input); React(); }
-                    view.AfterStep(); if (mode == Mode.Racing && race.Finished) { Finish(); break; }
+                    view.AfterStep(); if (mode == Mode.Racing && race.Finished) { Finish(); break; } if (mode == Mode.Racing && race.Tick >= Race.MaxTicks - 120 * Race.Hz && TooLong()) break;
                 }
             }
             if (mode == Mode.Racing) { guideT += dt; if (guideT > 0.1f) { guideT = 0; Lead(); } idle = race.Speed < 1 && input == Sim.Input.None && race.Held <= 0 ? idle + dt : 0; if (idle > 2) { idle = 0; hud.Say("", Hint, 1.8f); } } else if (mode != Mode.Waiting) view.HideWay();
@@ -145,6 +145,12 @@ namespace Darace
                 }
         }
 
+        /// <summary>The longest a race can last: a warning two minutes before, then it is over, because the score server would not take it.</summary>
+        bool TooLong()
+        {
+            if (race.Tick == Race.MaxTicks - 120 * Race.Hz) hud.Say("2 MINUTES LEFT", "Then the race ends without a time", 4); if (race.Tick < Race.MaxTicks) return false;
+            mode = Mode.Done; isOut = inRoom; Sound.Whistle(); hud.GameOver($"You did not get there within {Race.MaxTicks / Race.Hz / 60} minutes.", inRoom); return true;
+        }
         void Finish()
         {
             mode = Mode.Done; lastMs = (int)(race.Tick * 1000L / Race.Hz); Sound.Go(); int v = visit; hud.Results(lastMs, null, true, inRoom ? roomNow : null, Share); void Send() { if (v == visit) Submit(); } WithName(Send, Send); // without a name the score server writes "Dereva"
