@@ -3,22 +3,23 @@ using System;
 namespace Darace.Sim
 {
     /// <summary>The places everyone in Dar knows, and the mwendokasi stations. Where they stand and which way they look comes from the map.</summary>
-    public static class Landmarks
+    public static partial class Landmarks
     {
         const uint White = 0xE4DFD3E0, Stone = 0xD8D0C0FF, Grey = 0xB4B0A8FF, Tile = 0xB0553AFF, Dark = 0x14181CFF, Pane = 0x1C2A3430, Gold = 0xD9A02C60, Steel = 0x8E959B70, Blue = 0x1D5FA840, Bronze = 0x5A4630A0;
 
-        public static void Build(SurfaceSet s, SpotData q)
+        public static void Build(SurfaceSet s, SpotData q, World town)
         {
             double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0; ModelMaker On(string surface, double uv = 0.35) => new ModelMaker(s.On(surface)) { Uv = uv }.Place(x, y, tx, ty);
             switch (q.n)
             {
-                case "landmark_askari": Askari(On("concrete"), On("paint", 0)); Models.Stand(s, "soldier", x, y, tx, ty, 3.3, Bronze); break;
+                case "landmark_askari": Askari(On("concrete"), On("paint", 0)); AskariGarden(s, x, y); Models.Stand(s, "soldier", x, y, tx, ty, 3.3, Bronze); break;
                 case "landmark_clocktower": ClockTower(On("paint", 0), On("paint", 0)); break;
                 case "landmark_stjoseph": StJoseph(On("paint", 0), On("iron", 0.33), On("paint", 0)); break;
                 case "landmark_azania": Azania(On("paint", 0), On("iron", 0.33), On("paint", 0)); break;
                 case "landmark_uhuru": Uhuru(On("paint", 0), On("paint", 0)); break;
                 case "landmark_kariakoo": Kariakoo(On("concrete"), On("shops", 1 / 12.8), On("paint", 0), q.w / 10.0, q.d / 10.0); break;
                 case "landmark_stadium": Stadium(On("concrete"), On("paint", 0), q.w / 10.0, q.d / 10.0); break;
+                default: Known((f, uv) => On(f, uv), q.n, q.w / 10.0, q.d / 10.0, (along, across) => town.RoadGap(x + tx * along - ty * across, y + ty * along + tx * across, out _)); break;
             }
         }
 
@@ -138,8 +139,8 @@ namespace Darace.Sim
         /// <summary>Where a building's own name goes on its front, how big the letters are, and half the size of the board behind them.</summary>
         public static void Name(SpotData q, out double x, out double y, out double z, out double tx, out double ty, out double size, out double wide, out double high)
         {
-            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), len = Math.Max(4, q.n.Length); tx = q.tx / l; ty = q.ty / l; size = Math.Max(0.06, Math.Min(0.15, (q.w / 5.0 - 0.6) / (2.7 * len))); wide = 1.35 * size * len + 0.2; high = 2.7 * size;
-            bool over = q.z > 36; z = over ? 3.76 + high : q.z / 10.0; double off = over ? 0.8 : 0; x = q.x / 10.0 - tx * off; y = q.y / 10.0 - ty * off;
+            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), len = Math.Max(4, q.n.Length); tx = q.tx / l; ty = q.ty / l; size = Math.Max(0.06, Math.Min(q.d > 0 ? q.d / 100.0 : 0.15, (q.w / 5.0 - 0.6) / (2.7 * len))); wide = 1.35 * size * len + 0.2; high = 2.7 * size;
+            bool over = q.z == 38; z = over ? 3.76 + high : q.z / 10.0; double off = over ? 0.8 : 0; x = q.x / 10.0 - tx * off; y = q.y / 10.0 - ty * off;
         }
         /// <summary>A mwendokasi station between the bus lanes: a raised platform with sliding doors, a long roof, and people waiting.</summary>
         public static void Station(SurfaceSet s, SpotData q)

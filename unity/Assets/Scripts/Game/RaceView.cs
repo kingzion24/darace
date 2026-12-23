@@ -145,6 +145,8 @@ namespace Darace
             Destroy(line.sharedMesh); line.sharedMesh = Art.ToMesh(l); line.gameObject.SetActive(l.Count > 0);
         }
 
+        /// <summary>Another town: its policemen stand somewhere else.</summary>
+        public void Forget() { foreach (var o in police.Values) if (o) Destroy(o.gameObject); police.Clear(); }
         /// <summary>The traffic police close by. They look up and down the road; whoever caught you turns to you with a hand up.</summary>
         void Watchers(Vector2 p, float dt)
         {

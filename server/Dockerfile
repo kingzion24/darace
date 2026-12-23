@@ -2,7 +2,7 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 COPY server server
 COPY unity/Assets/Scripts/Sim unity/Assets/Scripts/Sim
-COPY unity/Assets/Resources/map.json unity/Assets/Resources/map.json
+COPY unity/Assets/Resources/Maps unity/Assets/Resources/Maps
 RUN dotnet publish server/server.csproj -c Release -o /out
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0

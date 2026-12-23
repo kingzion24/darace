@@ -30,16 +30,19 @@ namespace Darace.Sim
         public const double Chunk = 256; const double Tile = 8;
 
         /// <summary>Every road, made wider by pad. With along, the picture follows the road instead of the compass, for paving.</summary>
-        public static MeshLists Roads(World w, double pad, Func<Strip, uint> colour, double tile = Tile, bool along = false)
+        public static MeshLists Roads(World w, double pad, Func<Strip, uint> colour, double tile = Tile, bool along = false, bool ends = true)
         {
-            var m = new MeshLists();
+            var m = new MeshLists(); int self = -1;
             foreach (var s in w.Strips)
             {
-                uint c = colour(s); if (c == 0) continue; double h = s.Half + pad; var l = s.Line;
+                self++; uint c = colour(s); if (c == 0) continue; double h = s.Half + pad; var l = s.Line;
                 for (int i = 0; i < l.X.Length; i++)
-                {
+                {   // rounds off the bends and, if asked, the ends
+                    bool end = i == 0 || i == l.X.Length - 1; if (end && !ends) continue;
+                    if (!end) { double ax = l.X[i] - l.X[i - 1], ay = l.Y[i] - l.Y[i - 1], bx = l.X[i + 1] - l.X[i], by = l.Y[i + 1] - l.Y[i]; if (ax * bx + ay * by > 0 && Math.Abs(ax * by - ay * bx) < 0.02 * (l.S[i] - l.S[i - 1]) * (l.S[i + 1] - l.S[i])) continue; }
                     int o = m.Vert(l.X[i], l.Y[i], 0, l.X[i] / tile, l.Y[i] / tile, c), n = 12;
-                    for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, x = l.X[i] + Math.Cos(a) * h, y = l.Y[i] + Math.Sin(a) * h; m.Vert(x, y, 0, x / tile, y / tile, c); }
+                    double wide = end && pad == 0 && w.RoadGapExcept(l.X[i], l.Y[i], self) < 1 ? h + 1.7 : h; // where streets meet the corners are cut, and no scrap of grass is left between the lanes
+                    for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, x = l.X[i] + Math.Cos(a) * wide, y = l.Y[i] + Math.Sin(a) * wide; m.Vert(x, y, 0, x / tile, y / tile, c); }
                     for (int k = 0; k < n; k++) { m.Tri.Add(o); m.Tri.Add(o + 1 + k); m.Tri.Add(o + 1 + (k + 1) % n); }
                     }
                 for (int i = 1; i < l.X.Length; i++)
@@ -50,6 +53,22 @@ namespace Darace.Sim
                 }
             }
             return m;
+        }
+
+        /// <summary>Cuts something as big as the town into squares, so that only what the camera sees is drawn.</summary>
+        public static List<MeshLists> Split(MeshLists m, double size = 384)
+        {
+            var o = new Dictionary<long, MeshLists>(); var list = new List<MeshLists>(); bool shaded = m.Nrm.Count > 0; var home = new int[m.Count]; var owner = new MeshLists[m.Count];
+            for (int t = 0; t < m.Tri.Count; t += 3)
+            {
+                double x = 0, y = 0; for (int k = 0; k < 3; k++) { x += m.Pos[3 * m.Tri[t + k]] / 3; y += m.Pos[3 * m.Tri[t + k] + 1] / 3; } long key = Models.Block(x, y, size); if (!o.TryGetValue(key, out var to)) { o[key] = to = new MeshLists(); list.Add(to); }
+                for (int k = 0; k < 3; k++)
+                {
+                    int v = m.Tri[t + k]; if (owner[v] != to) { owner[v] = to; home[v] = to.Count; for (int e = 0; e < 3; e++) { to.Pos.Add(m.Pos[3 * v + e]); if (shaded) to.Nrm.Add(m.Nrm[3 * v + e]); } to.Uv.Add(m.Uv[2 * v]); to.Uv.Add(m.Uv[2 * v + 1]); for (int e = 0; e < 4; e++) to.Col.Add(m.Col[4 * v + e]); }
+                    to.Tri.Add(home[v]);
+                }
+            }
+            return list;
         }
 
         /// <summary>Painted lines: dashes between lanes going the same way, a line down the middle of two-way roads, and edges on the wide ones.</summary>

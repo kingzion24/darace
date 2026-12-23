@@ -4,7 +4,8 @@ Start with the "Start here" section of @README.md. It explains the project, the 
 
 - The race code in `unity/Assets/Scripts/Sim` runs in the game and on the score server, and both must get the same result. Keep Unity code, `Math.Sin`, clocks and `System.Random` out of anything that affects a race.
 - After changing driving, traffic, police or the map: add 1 to `Race.Version` and run `dotnet run -c Release --project sim-tests`.
-- `unity/Assets/Resources/map.json` is generated. Change `tools/build-map.mjs`, then `npm run map`.
+- `unity/Assets/Resources/Maps` is generated: one town for each race. Change `tools/build-map.mjs`, then `npm run map`. The game loads only the race being driven; the server loads all.
+- Every race starts right beside a landmark everybody knows, with open space around it. People know a road by its buildings, so real buildings along the road matter more than new effects.
 - Everything on screen is built in code when you press Play. `Assets/Scenes/Main` is meant to look empty.
 - The kerb holds the player's vehicle on the road (`KeepOnRoad` in `Race.cs`). Buildings in the back rows (`Behind`) are only looked at: keep them cheap and out of the race.
 - Every new file under `unity/Assets` needs its `.meta` file.

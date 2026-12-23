@@ -8,7 +8,7 @@ Powered by Hareha Labs.
 
 New to the project, or Claude Code opening it for the first time? Read this part, then go to the section you need.
 
-**What it is.** A race lasts from one to about five minutes. Each race has three real roads to the finish. You pick one and the game guides you along it. It suggests only the middle one, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city, painted like an animated film.
+**What it is.** There are six races: from Posta, beside the Askari Monument, to Mbezi Beach, Mbezi Kimara, Mbagala, Ukonga and Kigamboni (over the Nyerere Bridge), and from Kariakoo market to Mbagala. A race lasts from four to about eight minutes. Each race has three real roads to the finish. You pick one and the game guides you along it. It suggests only the middle one, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city, painted like an animated film.
 
 **How it is made.** The game is a Unity 6 project, built for the web. A small .NET 8 server keeps the scores. One Docker container serves both.
 
@@ -16,9 +16,9 @@ New to the project, or Claude Code opening it for the first time? Read this part
 | --- | --- |
 | `unity/Assets/Scripts/Sim` | the race: driving, traffic, police, the map. No Unity code, because the server runs these files too |
 | `unity/Assets/Scripts/Game` | what you see and press: camera, screens, sound, sharing. `App.cs` is where it starts |
-| `unity/Assets/Resources` | models, painted surfaces, shaders, fonts and `map.json`, the finished town |
+| `unity/Assets/Resources` | models, painted surfaces, shaders, fonts, and `Maps`: one finished town for each race, and `races.json`, the list for the menu |
 | `server` | scores, ghosts and friend codes, all in `Program.cs` |
-| `data`, `tools` | the real map of Dar, and the scripts that turn it into `map.json`, pictures and models |
+| `data`, `tools` | the real map of Dar, and the scripts that turn it into `Maps`, pictures and models |
 | `sim-tests` | drives every race and checks the rules |
 
 **Where to go next**
@@ -32,7 +32,7 @@ New to the project, or Claude Code opening it for the first time? Read this part
 
 1. In `Sim`, use only `+ - * /` and `Math.Sqrt`, `Floor`, `Min`, `Max` and `Abs` for anything that affects the race. The server must get exactly the same result as the phone. The list of rules is at the top of `World.cs`.
 2. If driving, traffic, police or the map change, add 1 to `Race.Version`.
-3. Do not edit `map.json` by hand. Change `tools/build-map.mjs` and run `npm run map`.
+3. Do not edit the files in `Maps` by hand. Change `tools/build-map.mjs` and run `npm run map`. For one race: `npm run map -- mbagala`.
 4. Run `dotnet run -c Release --project sim-tests` before you push. Every line should say `ok`.
 
 **State of the project.** All the code is written and compiles, and the race rules are tested. The game has been built and played in a computer browser. Still to be checked: its speed on real phones.
@@ -96,7 +96,9 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | Speed bumps | `World.cs`, where `humps` is filled |
 | Time of day | `unity/Assets/Scripts/Sim/Daylight.cs` has the colours for each hour. To look at one hour, set `Hour` in `Config.cs` |
 | Vehicles | `unity/Assets/Resources/Models`: a shape (`.bytes`) and two pictures each. To swap one, change its line in `tools/models/build.mjs`, then `npm install` and `npm run models` |
-| Landmarks and mwendokasi stations | `unity/Assets/Scripts/Sim/Landmarks.cs` |
+| Landmarks and mwendokasi stations | `unity/Assets/Scripts/Sim/Landmarks.cs`. The towers at Posta, SGR and TAZARA stations, the bridge, flyover, bus terminal, airport, petrol stations, mosques and churches: `KnownBuildings.cs` next to it. Where they stand: `LAND` in `tools/build-map.mjs`; their names on screen: `Known` in `TownView.cs` |
+| Doors, steps, sign boards, window frames and porches beside the road | `Front` in `unity/Assets/Scripts/Sim/TownMesh.cs` |
+| Which races there are, and where they start | `races` in `tools/data/ways.mjs`, then `fetch.py` and `npm run map` (see the last line of this table). The order in the list is the number of the race on the score server |
 | Trees, stalls, boats, cones | `unity/Assets/Scripts/Sim/Models.cs` |
 | People: clothes, poses, faces | `unity/Assets/Scripts/Sim/People.cs` |
 | Walls, roofs, balconies, wires, awnings | `unity/Assets/Scripts/Sim/TownMesh.cs` |
@@ -109,7 +111,7 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | How sharp pictures are on the web, and so the download size | `ForPhones` in `unity/Assets/Editor/DaraceBuild.cs` |
 | Buttons, logo, signs | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
 | Traffic police: how far they see, where they look, what they stop you for | `Look`, `Sees` and `Police` in `unity/Assets/Scripts/Sim/Race.cs` |
-| Races, potholes, where police stand, which landmarks stand where | `tools/build-map.mjs`, then `npm run map` |
+| Potholes, where police stand, which landmarks stand where | `tools/build-map.mjs`, then `npm run map` |
 | Real roads, lanes, buildings, names, coast | downloaded into `data` by `python3 tools/data/fetch.py <empty folder>` (needs `pip install duckdb shapely rasterio pyproj`), then `npm run map` |
 
 After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild the web game **and** restart the server. Old times then stop counting, because they were set on a different town.
@@ -118,7 +120,8 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 
 - `unity/Assets/Scripts/Sim` is the race itself: plain C# with no Unity in it. The game and the server run the same files.
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
-- `tools/build-map.mjs` searches the road network for three ways between the two places, times them, and suggests the middle one.
+- `tools/data/ways.mjs` searches the road network for three ways between the two places and times them. The game suggests the middle one.
+- Each race has its own town, 700 metres round its three roads, so a phone loads one and not all six. The score server loads them all.
 - A race opens with 10 seconds at the starting point: the camera circles the vehicle and the screen names the place, the street and the nearest landmark, then 3, 2, 1. It comes closer where buildings stand close. Playing alone you can skip to the countdown.
 - You pick one of the three roads. A turn panel at the top and a line on the corner map show the way; nothing is drawn on the road. Turn off it and they lead you back, or on by a better street. Signs over landmarks and parts of town can be read from 300 metres.
 - The kerb keeps the vehicle on the road: it slides along instead of leaving the street. Only a narrow strip between two roads can be climbed, with a bump.
@@ -145,13 +148,13 @@ Real, from the open map of Dar: the roads and street names, where the mwendokasi
 
 Building heights: the real floor count where the map has one, otherwise measured from satellites by Google's Open Buildings, so roughly right.
 
-Not real: how each building looks. In the back rows, about half of the houses are made up to fill free ground, and so are many street trees. Shop signs, stalls, boats, potholes, speed bumps and police spots are made up. The sun is where it really is at that minute; clouds and moon are not. Landmarks stand in the right place and are modelled by hand from memory, written descriptions and a look at them from above, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
+Not real: how each building looks. In the back rows, about half of the houses are made up to fill free ground, and so are many street trees. Most shop signs, stalls, boats, potholes, speed bumps and police spots are made up. The sun is where it really is at that minute; clouds and moon are not. The names on petrol stations, shops, mosques and churches are real where the open map has them; the other shop signs are painted. Landmarks stand in the right place and are modelled by hand from memory, written descriptions and a look at them from above, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
 
-Distances are drawn at half size so that a race takes about four minutes, but vehicles and lanes are full size. So buildings shrink, and some small ones are left out where there is no room.
+Distances are drawn at half size so that a race takes four to eight minutes, but vehicles and lanes are full size. So buildings shrink, and some small ones are left out where there is no room.
 
 ## Credits
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and [Overture Maps Foundation](https://overturemaps.org), under the ODbL. Building heights: Google [Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal), CC BY 4.0, made from Copernicus Sentinel data. Mwendokasi lanes by way of [Dar-BRT-Project-Qgis](https://github.com/Heed725/Dar-BRT-Project-Qgis). Keep this credit wherever the game is shown.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and [Overture Maps Foundation](https://overturemaps.org), under the ODbL. Building heights: Google [Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal), CC BY 4.0, made from Copernicus Sentinel data. Names of shops, petrol stations and places of worship: [Overture Places](https://docs.overturemaps.org/attribution/), CDLA Permissive 2.0. Mwendokasi lanes by way of [Dar-BRT-Project-Qgis](https://github.com/Heed725/Dar-BRT-Project-Qgis). Keep this credit wherever the game is shown.
 
 Vehicles, and the soldier on the Askari Monument, are free models from [mint.gg](https://mint.gg/free-3d-models), CC0, with fewer triangles and some new colours.
 

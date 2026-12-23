@@ -1,35 +1,44 @@
 using System.Collections.Generic;
 // dotnet run --project sim-tests : drives every route with every vehicle and checks the score rules.
-using System; using System.IO; using System.Linq; using System.Text.Json; using System.Diagnostics; using Darace.Sim;
+using System; using System.IO; using System.Linq; using System.Threading; using System.Threading.Tasks; using System.Text.Json; using System.Diagnostics; using Darace.Sim;
 class Program
 {
-    static int bad; static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok    " : "FAIL  ") + what); if (!ok) bad++; }
+    static int bad; [ThreadStatic] static List<string> said; // the towns are tested side by side, and each reports when it is done
+    static void Say(string line) { if (said == null) lock (typeof(Program)) Console.WriteLine(line); else said.Add(line); }
+    static void Check(bool ok, string what) { Say((ok ? "ok    " : "FAIL  ") + what); if (!ok) Interlocked.Increment(ref bad); }
     static int Main(string[] a)
     {
-        string dir = AppContext.BaseDirectory; while (!File.Exists(Path.Combine(dir, "unity/Assets/Resources/map.json"))) dir = Path.GetDirectoryName(dir);
-        var w = new World(JsonSerializer.Deserialize<MapData>(File.ReadAllText(Path.Combine(dir, "unity/Assets/Resources/map.json")), new JsonSerializerOptions { IncludeFields = true }));
+        string dir = AppContext.BaseDirectory; while (!Directory.Exists(Path.Combine(dir, "unity/Assets/Resources/Maps"))) dir = Path.GetDirectoryName(dir);
+        T Read<T>(string name) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(dir, "unity/Assets/Resources/Maps", name + ".json")), new JsonSerializerOptions { IncludeFields = true });
+        Handling(); Sky(); // give the name of a race to test only that one
+        Parallel.ForEach(Read<RaceList>("races").races.Where(r => a.Length == 0 || a.Contains(r.id)), r => { said = new List<string>(); try { Town(new World(Read<MapData>(r.id)), r); } catch (Exception e) { Check(false, r.id + ": " + e); } var all = said; said = null; lock (typeof(Program)) foreach (var line in all) Console.WriteLine(line); });
+        return bad == 0 ? 0 : 1;
+    }
+
+    static void Town(World w, RaceInfo info)
+    {
+        Say($"---- {info.from} to {info.to}: {w.Strips.Length} streets, {w.Buildings.Length} buildings"); Check(w.Routes[0].Id == info.id, "the map is the one the menu names");
         for (int route = 0; route < w.Routes.Length; route++) for (int v = 0; v < 3; v++)
         {
             var best = (t: int.MaxValue, b: new byte[0], crash: 0, slip: 0, resc: 0, top: 0.0);
             foreach (double care in new[] { 0.8, 0.9, 1.0, 1.1 })
             {
                 var r = new Race(w, route, v); var bot = new Bot(r) { Care = care }; var rec = new Replay(); int crash = 0, slip = 0, resc = 0; double top = 0;
-                while (!r.Finished && r.Tick < Race.MaxTicks) { var i = bot.Next(); rec.Add(i); r.Step(i); top = Math.Max(top, r.Speed); foreach (var e in r.Events) { if (e.Kind == EventKind.Crash) crash++; if (e.Kind == EventKind.Slip) slip++; if (e.Kind == EventKind.Rescue) { resc++; if (a.Length > 0) Console.WriteLine($"   rescue t={r.Tick} at {e.X:0},{e.Y:0}"); } } }
+                while (!r.Finished && r.Tick < Race.MaxTicks) { var i = bot.Next(); rec.Add(i); r.Step(i); top = Math.Max(top, r.Speed); foreach (var e in r.Events) { if (e.Kind == EventKind.Crash) crash++; if (e.Kind == EventKind.Slip) slip++; if (e.Kind == EventKind.Rescue) { resc++; Say($"   rescue t={r.Tick} at {e.X:0},{e.Y:0}"); } } }
                 if (r.Finished && r.Tick < best.t) best = (r.Tick, rec.ToBytes(), crash, slip, resc, top);
             }
             string id = w.Routes[route].Id + "/" + VehicleSpec.All[v].Id;
             Check(best.t < Race.MaxTicks, $"{id} finishes: {best.t / 60.0:0.00}s, {best.crash} crashes, {best.slip} slips, {best.resc} rescues, top {best.top:0} m/s, replay {best.b.Length} bytes");
             for (int way = 1; way < 3; way++) { var r = new Race(w, route, v); var bot = new Bot(r, way) { Care = 0.9 }; while (!r.Finished && r.Tick < Race.MaxTicks) r.Step(bot.Next()); Check(r.Finished, $"{id} via {w.Routes[route].Ways[way].Name}: {r.Tick / 60.0:0.0}s"); }
             var free = new Race(w, route, v, false); var fb = new Bot(free); while (!free.Finished && free.Tick < Race.MaxTicks) free.Step(fb.Next());
-            Console.WriteLine($"      empty road: {free.Tick / 60.0:0.00}s");
+            Say($"      empty road: {free.Tick / 60.0:0.00}s");
             if (best.b.Length == 0) continue;
             var sw = Stopwatch.StartNew(); int again = Replay.Verify(w, route, v, best.b); Check(again == best.t, $"{id} replays to the same tick ({sw.ElapsedMilliseconds} ms)");
             Check(Replay.Verify(w, route, (v + 1) % 3, best.b) != best.t, id + " replay does not count for another vehicle");
         }
-        Police(w); Crashes(w); Handling(); Pedals(w); Cars(w); Guides(w); Sky();
+        Police(w); Crashes(w); Pedals(w); Cars(w); Guides(w);
         Check(Replay.Verify(w, 0, 0, new byte[] { 255, 255, 255, 255, 255, 255 }) == -1, "garbage replay is refused");
         Check(Replay.Verify(w, 0, 0, new byte[] { 80 }) == -1, "unfinished replay is refused");
-        return bad == 0 ? 0 : 1;
     }
 
     /// <summary>Drives past every policeman, wrong way, too fast and politely, starting at different moments of his looking about.</summary>
@@ -45,11 +54,11 @@ class Program
                 if (way == 0 && w.RoadRule(z.X, z.Y, r.Hx, r.Hy) != Offence.WrongWay) continue; if (way == 0 && start == 0) oneWay++;
                 int stops = 0, still = 0; bool missed = false; for (int t = 0; t < 18 * Race.Hz; t++)
                 { r.Step(r.Speed > v ? Input.Brake : Input.Gas); if (r.Held > 0 && r.Speed < 1) still++; foreach (var e in r.Events) { if (e.Kind == EventKind.Busted && r.Cop == i) stops++; if (e.Kind == EventKind.Unseen) missed = true; } double dx = r.X - z.X, dy = r.Y - z.Y; if (dx * dx + dy * dy > 75 * 75) break; }
-                if (stops > 1) twice++; if (stops > 0 && still > 0) { longest = Math.Max(longest, still / 60.0); shortest = Math.Min(shortest, still / 60.0); }
+                if (stops > 1) twice++; if (stops > 0 && still > 0 && r.Held <= 0) { longest = Math.Max(longest, still / 60.0); shortest = Math.Min(shortest, still / 60.0); }
                 if (way == 0) { if (stops > 0) wrongSeen++; else if (missed) wrongMissed++; } else if (way == 1) { if (stops > 0) fastSeen++; else fastMissed++; } else if (stops > 0 && r.Caught == Offence.Speeding) politeStopped++;
             }
         }
-        Console.WriteLine($"      {w.Police.Length} police, {oneWay} on one-way roads. Wrong way: seen {wrongSeen}, got away {wrongMissed}. Fast: seen {fastSeen}, got away {fastMissed}. Stop {shortest:0.00} to {longest:0.00}s");
+        Say($"      {w.Police.Length} police, {oneWay} on one-way roads. Wrong way: seen {wrongSeen}, got away {wrongMissed}. Fast: seen {fastSeen}, got away {fastMissed}. Stop {shortest:0.00} to {longest:0.00}s");
         Check(wrongSeen > 0 && wrongMissed > 0, "wrong way is stopped when seen and not when unseen"); Check(fastSeen > 0 && fastMissed > 0, "speeding is stopped when seen and not when unseen");
         Check(politeStopped == 0, "driving under 50 is never stopped for speeding"); Check(twice == 0, "nobody is stopped twice in one go"); Check(shortest > 2.9 && longest < 3.1, "a stop takes 3 seconds");
     }
@@ -59,35 +68,37 @@ class Program
     {
         var lost = new double[3]; var shoved = new double[3]; int falls = 0, spins = 0; for (int v = 0; v < 3; v++)
         {
-            int n = 0; for (int route = 0; route < 3; route++)
+            int n = 0; for (int way = 0; way < 3; way++)
             {
-                var r = new Race(w, route, v); var bot = new Bot(r) { Care = 1.3 }; for (int t = 0; t < 60 * 200 && !r.Finished; t++)
+                var r = new Race(w, 0, v); var bot = new Bot(r, way) { Care = 1.3 }; for (int t = 0; t < 60 * 200 && !r.Finished; t++)
                 {
                     double vx = r.Vx, vy = r.Vy; bool up = r.Down <= 0; var before = new Dictionary<TrafficCar, double>(); foreach (var c in r.Active) if (c.Far < 200) before[c] = c.Now + c.Push; r.Step(bot.Next()); foreach (var e in r.Events) if (e.Kind == EventKind.Fall && v != 2) falls++; if (!up || !r.Events.Exists(e => e.Kind == EventKind.Crash)) continue;
                     TrafficCar hit = null; foreach (var c in r.Active) if (c.Stun > 1.3 && c.Far < 80 && TrafficKind.All[c.Kind].Mass == 1.4) hit = c; if (hit == null || !before.ContainsKey(hit)) continue; n++; double push = hit.Now + hit.Push - before[hit]; lost[v] += Math.Sqrt((r.Vx - vx) * (r.Vx - vx) + (r.Vy - vy) * (r.Vy - vy)); shoved[v] += Math.Sqrt(hit.SideV * hit.SideV + push * push); if (Math.Abs(hit.Spin) > 0.5) spins++;
                 }
             }
-            if (n > 0) { lost[v] /= n; shoved[v] /= n; } Console.WriteLine($"      {VehicleSpec.All[v].Id} hit {n} cars: it is thrown {lost[v]:0.0} m/s, the car by {shoved[v]:0.0} m/s");
+            if (n > 0) { lost[v] /= n; shoved[v] /= n; } Say($"      {VehicleSpec.All[v].Id} hit {n} cars: it is thrown {lost[v]:0.0} m/s, the car by {shoved[v]:0.0} m/s");
         }
-        Console.WriteLine($"      {spins} cars were left spinning"); Check(lost[0] < lost[1] && shoved[0] > shoved[1], "a daladala shoves a car, a boda bounces off it"); Check(falls == 0 && spins > 0, "the boda and the daladala stay up in a crash, and cars hit off centre spin");
+        Say($"      {spins} cars were left spinning"); Check(lost[0] < lost[1] && shoved[0] > shoved[1], "a daladala shoves a car, a boda bounces off it"); Check(falls == 0 && spins > 0, "the boda and the daladala stay up in a crash, and cars hit off centre spin");
     }
 
     /// <summary>Gas, letting go, brake and reverse.</summary>
     static void Pedals(World w)
     {
-        for (int v = 0; v < 3; v++)
+        // on the straightest 160 metres of the race: some races start in a roundabout
+        var l = w.Routes[0].Ways[0].Line; double at = 0, best = -1; for (double q = 0; q < l.Length - 170; q += 20) { double worst = 1; l.Sample(q, out _, out _, out var ax, out var ay); for (double k = 10; k <= 160; k += 10) { l.Sample(q + k, out _, out _, out var bx, out var by); worst = Math.Min(worst, ax * bx + ay * by); } if (worst > best) { best = worst; at = q; } }
+        l.Sample(at, out var sx, out var sy, out var hx, out var hy); for (int v = 0; v < 3; v++)
         {
-            var r = new Race(w, 0, v, false); int go = 0, roll = 0, stop = 0; while (r.Speed < 15 && go < 600) { r.Step(Input.Gas); go++; } double top = r.Speed; while (r.Speed > top / 2 && roll < 600) { r.Step(Input.None); roll++; } while (r.Speed > 0.1 && stop < 600) { r.Step(Input.Brake); stop++; }
+            var r = new Race(w, 0, v, false) { X = sx, Y = sy, Hx = hx, Hy = hy }; int go = 0, roll = 0, stop = 0; while (r.Speed < 15 && go < 600) { r.Step(Input.Gas); go++; } double top = r.Speed; while (r.Speed > top / 2 && roll < 600) { r.Step(Input.None); roll++; } while (r.Speed > 0.1 && stop < 600) { r.Step(Input.Brake); stop++; }
             double x = r.X, y = r.Y; for (int t = 0; t < 20; t++) r.Step(Input.None); bool still = Math.Abs(r.Speed) < 0.01; for (int t = 0; t < 90; t++) r.Step(Input.Brake); double back = r.Speed; for (int t = 0; t < 90; t++) r.Step(Input.Gas);
-            Console.WriteLine($"      {VehicleSpec.All[v].Id}: 54 km/h in {go / 60.0:0.0}s, half speed {roll / 60.0:0.0}s after letting go, stopped {stop / 60.0:0.0}s after braking, reverse {-back * 3.6:0} km/h"); Check(go < 300 && roll < 400 && stop < 60 && still && back < -4 && r.Speed > 2, VehicleSpec.All[v].Id + " goes, rolls out, stops, stays stopped, reverses and goes again");
+            Say($"      {VehicleSpec.All[v].Id}: 54 km/h in {go / 60.0:0.0}s, half speed {roll / 60.0:0.0}s after letting go, stopped {stop / 60.0:0.0}s after braking, reverse {-back * 3.6:0} km/h"); Check(go < 300 && roll < 400 && stop < 60 && still && back < -4 && r.Speed > 2, VehicleSpec.All[v].Id + " goes, rolls out, stops, stays stopped, reverses and goes again");
         }
     }
     /// <summary>Cars never jump, and only ever come into view far away.</summary>
     static void Cars(World w)
     {
-        double jump = 0, near = 1e9; int links = 0, most = 0, seen = 0; for (int route = 0; route < 3; route++)
+        double jump = 0, near = 1e9; int links = 0, most = 0, seen = 0; for (int way = 0; way < 3; way++)
         {
-            var r = new Race(w, route, 1); var bot = new Bot(r); var was = new Dictionary<TrafficCar, (double, double, int)>();
+            var r = new Race(w, 0, 1); var bot = new Bot(r, way); var was = new Dictionary<TrafficCar, (double, double, int)>();
             for (int t = 0; t < 60 * 150 && !r.Finished; t++)
             {
                 double px = r.X, py = r.Y; r.Step(bot.Next()); if ((r.X - px) * (r.X - px) + (r.Y - py) * (r.Y - py) > 9) { was.Clear(); foreach (var c in r.Active) was[c] = (c.X, c.Y, c.Strip); continue; } // put back on the road
@@ -100,7 +111,7 @@ class Program
                 foreach (var c in was) if (!now.ContainsKey(c.Key)) near = Math.Min(near, Math.Sqrt((c.Value.Item1 - r.X) * (c.Value.Item1 - r.X) + (c.Value.Item2 - r.Y) * (c.Value.Item2 - r.Y))); was = now;
             }
         }
-        Console.WriteLine($"      {seen} cars came into view, none closer than {near:0} m; {links} drove on into another street; biggest step {jump:0.00} m; at most {most} around"); Check(near > 200 && jump < 1.2 && links > 20, "cars come and go far away and never jump");
+        Say($"      {seen} cars came into view, none closer than {near:0} m; {links} drove on into another street; biggest step {jump:0.00} m; at most {most} around"); Check(near > 200 && jump < 1.2 && links > 20, "cars come and go far away and never jump");
     }
     /// <summary>The guide leads along each road to the finish, and from anywhere in town.</summary>
     static void Guides(World w)
@@ -120,14 +131,14 @@ class Program
             var l = w.Routes[r].Ways[c].Line; var g = new Guide(w, r, c); l.Sample(4, out var x, out var y, out var hx, out var hy); if (!Follow(g, r, x, y, hx, hy, l, out double off, out _)) bad++; worst = Math.Max(worst, off);
             for (int i = 7 * r + c; i < w.Strips.Length; i += 23) { var st = w.Strips[i]; if (st.Class == "busway" || st.Class == "service") continue; st.Line.Sample(st.Line.Length / 2, out x, out y, out hx, out hy); tried++; if (Follow(g, r, x, y, hx, hy, null, out _, out _)) home++; }
         }
-        Console.WriteLine($"      furthest from the picked road {worst:0.0} m; from {tried} other streets it found the finish {home} times"); Check(bad == 0 && worst < 8, "the guide leads along every road"); Check(home >= tried * 0.93, "the guide finds the way from other streets");
+        Say($"      furthest from the picked road {worst:0.0} m; from {tried} other streets it found the finish {home} times"); Check(bad == 0 && worst < 8, "the guide leads along every road"); Check(home >= tried * 0.93, "the guide finds the way from other streets");
     }
     /// <summary>The sun over Dar on known days.</summary>
     static void Sky()
     {
         double Height(int month, int day, double dar) => Daylight.At(new DateTime(2026, month, day).AddHours(dar - 3)).SunHeight;
         double Sets(int month, int day) { double h = 17; while (Height(month, day, h) > -0.83) h += 1 / 60.0; return h; }
-        double dec = Sets(12, 23), jun = Sets(6, 21); Console.WriteLine($"      Sunset in Dar: {(int)dec}:{(int)(dec % 1 * 60):00} in December, {(int)jun}:{(int)(jun % 1 * 60):00} in June");
+        double dec = Sets(12, 23), jun = Sets(6, 21); Say($"      Sunset in Dar: {(int)dec}:{(int)(dec % 1 * 60):00} in December, {(int)jun}:{(int)(jun % 1 * 60):00} in June");
         Check(Math.Abs(dec - 18.6) < 0.15 && Math.Abs(jun - 18.25) < 0.15 && Height(12, 23, 12) > 65, "the sun over Dar follows the clock");
         Check(Daylight.At(new DateTime(2026, 12, 23, 18, 0, 0)).Lamps == 1 && Daylight.At(new DateTime(2026, 12, 23, 9, 0, 0)).Lamps == 0, "lamps are on at nine at night and off at noon");
     }
@@ -144,7 +155,7 @@ class Program
             double lean = 0, up = 0, slide = 0; int settle = 0; bool tip = false; var grip = Turn(v, t => Input.Gas | Input.Right, 90, r => lean = Math.Max(lean, r.Roll)); Turn(v, t => Input.Gas | (t < 40 ? Input.Right : Input.Left), 100, r => { tip |= r.Tipping; if (r.Roll > 0 && r.Tick > 40) settle++; }); late[v] = settle / 60.0;
             var drift = Turn(v, t => Input.Gas | (t < 90 ? Input.Right | (t >= 12 && t < 24 ? Input.Brake : 0) : 0), 105, r => slide = Math.Max(slide, Math.Abs(-r.Vx * r.Hy + r.Vy * r.Hx)));
             int calm = 0; var hole = new Race(w, 0, v, false) { X = 560, Vx = 25 }; for (int t = 0; t < 240; t++) { hole.Step(Input.Gas); up = Math.Max(up, Math.Abs(hole.Z)); if (Math.Abs(hole.Z) > 0.01) calm = t; }
-            Console.WriteLine($"      {VehicleSpec.All[v].Id}: 1.5s turn {grip[0]:0} degrees at {grip[1]:0} m/s, drifting {drift[0]:0} degrees at {drift[1]:0} m/s sliding {slide:0.0} m/s, boost {drift[2]:0.0}. Lean {lean:0.00}, changes side in {late[v]:0.00}s{(tip ? ", lifts a wheel" : "")}. Pothole bounce {up * 100:0} cm, calm after {calm / 60.0:0.0}s");
+            Say($"      {VehicleSpec.All[v].Id}: 1.5s turn {grip[0]:0} degrees at {grip[1]:0} m/s, drifting {drift[0]:0} degrees at {drift[1]:0} m/s sliding {slide:0.0} m/s, boost {drift[2]:0.0}. Lean {lean:0.00}, changes side in {late[v]:0.00}s{(tip ? ", lifts a wheel" : "")}. Pothole bounce {up * 100:0} cm, calm after {calm / 60.0:0.0}s");
             Check(drift[0] > grip[0] * 1.1 && drift[1] < grip[1] + 1 && drift[1] > 6 && slide > 4, VehicleSpec.All[v].Id + " drifts round tighter than it steers, slower, and does not spin"); Check(up > 0.02 && calm < 200, VehicleSpec.All[v].Id + " bounces and settles"); Check(tip == (v == 2), VehicleSpec.All[v].Id + (v == 2 ? " can lift a wheel" : " keeps its wheels down"));
         }
         for (int v = 0; v < 3; v++)

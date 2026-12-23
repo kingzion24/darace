@@ -20,6 +20,8 @@ namespace Darace.Sim
         /// <summary>In a drift: how much the back tyres still hold.</summary>
         public double DriftGrip;
         public bool Tips;           // bajaji: three wheels, so it can lift one and fall over
+        /// <summary>The fastest a crash can spin it, in radians a second. The bodaboda rider catches the bike, so he still faces the road and can ride on.</summary>
+        public double Whirl = 5;
         public bool Slips;          // bajaji: traffic moves over for it, and squeezing past gives a boost
         public static readonly VehicleSpec[] All =
         {
@@ -30,7 +32,7 @@ namespace Darace.Sim
             new VehicleSpec { Id = "boda", Name = "Bodaboda", Blurb = "Quick off the line and sharp in turns. Light, so a crash takes most of your speed.",
                 Mass = 0.3, Top = 32, Brake = 13, Corner = 16, TurnRadius = 3.5, SteerRate = 8, Radius = 0.5, Reach = 0.7, Half = 1.3, HoleLoss = 0.2,
                 Pull = 12, Shift = 0.14, Drag = 0.0026, Gears = new[] { 9, 14, 20, 26, 33.0 }, High = 0.42, Peak = 0.1,
-                RollK = 200, RollC = 24, Sway = 0.1, Spring = 230, Damp = 15, Kick = 1.1, Hop = 3, DriftGrip = 0.7 },
+                RollK = 200, RollC = 24, Sway = 0.1, Spring = 230, Damp = 15, Kick = 1.1, Hop = 3, DriftGrip = 0.7, Whirl = 1.2 },
             new VehicleSpec { Id = "bajaji", Name = "Bajaji", Blurb = "Slowest engine, but traffic makes room for it. Turn too hard and it falls over.",
                 Mass = 0.6, Top = 28, Brake = 11, Corner = 13, TurnRadius = 4, SteerRate = 7, Radius = 0.65, Reach = 0.8, Half = 1.5, HoleLoss = 0.16, Slips = true,
                 Pull = 10, Shift = 0.2, Drag = 0.0031, Gears = new[] { 8, 14, 21, 29.0 }, High = 0.35, Peak = 0.12,
@@ -74,8 +76,8 @@ namespace Darace.Sim
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 10;
-        public const int Hz = 60, MaxTicks = Hz * 60 * 10;
+        public const int Version = 12;
+        public const int Hz = 60, MaxTicks = Hz * 60 * 15;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
         public const double BackSpeed = 5, SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
         const double Dt = 1.0 / Hz, Range = 250, FinishRadius = 15;
@@ -310,7 +312,7 @@ namespace Darace.Sim
                     double wx = Vx - ay * Turn - ux, wy = Vy + ax * Turn - uy, vn = wx * nx + wy * ny; if (vn >= 0) continue;
                     double ia = V.Mass * V.Reach * V.Reach * 1.15, ib = k.Mass * (k.HalfL * k.HalfL + k.HalfW * k.HalfW) / 3, an = ax * ny - ay * nx, bn = bx * ny - by * nx;
                     double j = -1.15 * vn / (1 / V.Mass + an * an / ia + 1 / k.Mass + bn * bn / ib), vt = -wx * ny + wy * nx, rub = Math.Max(-0.25 * j, Math.Min(0.25 * j, -vt * 0.3 * Math.Min(V.Mass, k.Mass))), jx = nx * j - ny * rub, jy = ny * j + nx * rub;
-                    Vx += jx / V.Mass; Vy += jy / V.Mass; Turn = Math.Max(-5, Math.Min(5, Turn + (ax * jy - ay * jx) / ia)); double hit = j / V.Mass; if (hit > 3) shaken = Math.Min(0.9, hit * 0.08);
+                    Vx += jx / V.Mass; Vy += jy / V.Mass; Turn = Math.Max(-V.Whirl, Math.Min(V.Whirl, Turn + (ax * jy - ay * jx) / ia)); double hit = j / V.Mass; if (hit > 3) shaken = Math.Min(0.9, hit * 0.08);
                     if (-vn > 4 && c.Stun <= 0) { c.Push += c.Now; c.Now = 0; }
                     c.Push = Math.Max(-25, Math.Min(25, c.Push - (jx * c.Hx + jy * c.Hy) / k.Mass)); c.SideV = Math.Max(-11, Math.Min(11, c.SideV - (jy * c.Hx - jx * c.Hy) / k.Mass)); 
                     if (V.Tips) { double lean = (jy * Hx - jx * Hy) / V.Mass; if (Math.Abs(lean) > 3) { if (Tip == 0) Tip = lean > 0 ? 0.01 : -0.01; tipV += Math.Abs(lean) * 0.22; } }
@@ -501,8 +503,8 @@ namespace Darace.Sim
     {
         readonly Race r; readonly RouteTracker t; double lane; bool blocked; int slow, backing, tries, lost; Input away;
         public double Care = 1;
-        readonly Polyline line;
-        public Bot(Race race, int way = 0) { r = race; t = new RouteTracker(race.Route.Ways[way]); line = race.Route.Ways[way].Line; }
+        readonly Polyline line; readonly int way; Guide home; double hx1, hy1; bool strayed;
+        public Bot(Race race, int way = 0) { r = race; this.way = way; t = new RouteTracker(race.Route.Ways[way]); line = race.Route.Ways[way].Line; }
         public Input Next()
         {
             t.Update(r.X, r.Y); var l = line; double f = Math.Max(r.Speed, 4), x, y, tx, ty;
@@ -522,6 +524,12 @@ namespace Darace.Sim
                 lane = pick * 1.9; blocked = best + Math.Abs(pick * 1.9 - lane) * 2 < f * 0.75 && f > 12;
             }
             l.Sample(Math.Min(l.Length, t.S + 5 + f * 0.42), out x, out y, out tx, out ty); x -= ty * lane; y += tx * lane;
+            l.Sample(t.S, out var wayX, out var wayY, out _, out _); double off = Math.Max(Math.Abs(wayX - r.X), Math.Abs(wayY - r.Y)); if (off < 8) strayed = false; else if (off > 14) strayed = true;
+            if (strayed)
+            {   // ended up in another street: follow the arrows back, like a player
+                if (home == null) home = new Guide(r.World, Array.IndexOf(r.World.Routes, r.Route), way); if (r.Tick % 15 == 0 || hx1 == 0) { home.Update(r.X, r.Y, r.Hx, r.Hy, 60); int k = 0; while (k < home.X.Count - 1 && (home.X[k] - r.X) * (home.X[k] - r.X) + (home.Y[k] - r.Y) * (home.Y[k] - r.Y) < 81) k++; if (home.X.Count > 0) { hx1 = home.X[k]; hy1 = home.Y[k]; } }
+                if (hx1 != 0) { x = hx1; y = hy1; }
+            }
             double ax = x - r.X, ay = y - r.Y, d = Math.Sqrt(ax * ax + ay * ay) + 1e-9, cross = (r.Hx * ay - r.Hy * ax) / d, dot = (r.Hx * ax + r.Hy * ay) / d; if (dot < 0) cross = cross < 0 ? -1 : 1;
             Input i = Input.None; double dead = 0.03 + 0.02 * Math.Abs(r.Steer);
             if (cross > dead) i = Input.Right; else if (cross < -dead) i = Input.Left;
@@ -532,7 +540,7 @@ namespace Darace.Sim
                 double bend = Math.Abs(ux * wy - uy * wx); if (ux * wx + uy * wy < 0) bend = 1; if (bend < 0.12) continue;
                 double safe = Math.Sqrt(r.V.Corner * 14 / bend) * 0.95 * Care, can = Math.Sqrt(safe * safe + 1.7 * r.V.Brake * Math.Max(0, q - 8)); if (f > can) { i |= Input.Brake; break; }
             }
-            if (blocked) i |= Input.Brake;
+            if (blocked || strayed && f > 7) i |= Input.Brake;
             foreach (var z in r.World.Police)
             {
                 double a = (z.X - r.X) * z.Tx + (z.Y - r.Y) * z.Ty - Race.SpeedRange, c = Math.Abs(-(z.X - r.X) * z.Ty + (z.Y - r.Y) * z.Tx);
