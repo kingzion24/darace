@@ -20,7 +20,6 @@ namespace Darace.Sim
         /// <summary>In a drift: how much the back tyres still hold.</summary>
         public double DriftGrip;
         public bool Tips;           // bajaji: three wheels, so it can lift one and fall over
-        public bool Falls;          // bodaboda: a hard crash throws it down
         public bool Slips;          // bajaji: traffic moves over for it, and squeezing past gives a boost
         public static readonly VehicleSpec[] All =
         {
@@ -28,10 +27,10 @@ namespace Darace.Sim
                 Mass = 5, Top = 38, Brake = 12, Corner = 13, TurnRadius = 7.5, SteerRate = 4, Radius = 1.1, Reach = 2.0, Half = 3.1, HoleLoss = 0.1,
                 Pull = 9, Shift = 0.3, Drag = 0.0011, Gears = new[] { 9, 15, 22, 30, 39.0 }, High = 0.27, Peak = 0.13,
                 RollK = 26, RollC = 5, Sway = 0.2, Spring = 75, Damp = 5.5, Kick = 0.5, Hop = 1.6, DriftGrip = 0.62 },
-            new VehicleSpec { Id = "boda", Name = "Bodaboda", Blurb = "Quick off the line and sharp in turns. One crash and you are on the ground.",
+            new VehicleSpec { Id = "boda", Name = "Bodaboda", Blurb = "Quick off the line and sharp in turns. Light, so a crash takes most of your speed.",
                 Mass = 0.3, Top = 32, Brake = 13, Corner = 16, TurnRadius = 3.5, SteerRate = 8, Radius = 0.5, Reach = 0.7, Half = 1.3, HoleLoss = 0.2,
                 Pull = 12, Shift = 0.14, Drag = 0.0026, Gears = new[] { 9, 14, 20, 26, 33.0 }, High = 0.42, Peak = 0.1,
-                RollK = 200, RollC = 24, Sway = 0.1, Spring = 230, Damp = 15, Kick = 1.1, Hop = 3, DriftGrip = 0.7, Falls = true },
+                RollK = 200, RollC = 24, Sway = 0.1, Spring = 230, Damp = 15, Kick = 1.1, Hop = 3, DriftGrip = 0.7 },
             new VehicleSpec { Id = "bajaji", Name = "Bajaji", Blurb = "Slowest engine, but traffic makes room for it. Turn too hard and it falls over.",
                 Mass = 0.6, Top = 28, Brake = 11, Corner = 13, TurnRadius = 4, SteerRate = 7, Radius = 0.65, Reach = 0.8, Half = 1.5, HoleLoss = 0.16, Slips = true,
                 Pull = 10, Shift = 0.2, Drag = 0.0031, Gears = new[] { 8, 14, 21, 29.0 }, High = 0.35, Peak = 0.12,
@@ -75,7 +74,7 @@ namespace Darace.Sim
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 9;
+        public const int Version = 10;
         public const int Hz = 60, MaxTicks = Hz * 60 * 10;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
         public const double BackSpeed = 5, SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
@@ -318,7 +317,6 @@ namespace Darace.Sim
                     if (-vn > 4)
                     {
                         HitCar = true; c.Stun = 1.4 + Math.Min(1.2, j / k.Mass * 0.1); c.Spin = Math.Max(-4, Math.Min(4, c.Spin - (bx * jy - by * jx) / ib)); Emit(EventKind.Crash, qx, qy, Math.Min(1, -vn / 25));
-                        if (V.Falls && hit > 6) Fall((jx * -Hy + jy * Hx) > 0 ? -1 : 1);
                     }
                 }
             }
@@ -349,7 +347,7 @@ namespace Darace.Sim
                     Vx -= nx * vn * 1.2; Vy -= ny * vn * 1.2; Vx *= 1 - 0.8 * Dt; Vy *= 1 - 0.8 * Dt;
                     // turn the nose along the wall so nobody gets stuck head-on
                     Turn *= 0.9; double side = Hx * -ny + Hy * nx; double t = (side >= 0 ? 1 : -1) * 2.2 * Dt * e; double hx = Hx - ny * t, hy = Hy + nx * t, n = Math.Sqrt(hx * hx + hy * hy); Hx = hx / n; Hy = hy / n;
-                    if (-vn > 5) { Emit(EventKind.Crash, px - nx * V.Radius, py - ny * V.Radius, Math.Min(1, -vn / 25)); if (V.Falls && -vn > 9) Fall(nx * -Hy + ny * Hx > 0 ? -1 : 1); }
+                    if (-vn > 5) Emit(EventKind.Crash, px - nx * V.Radius, py - ny * V.Radius, Math.Min(1, -vn / 25));
                     else if (-vn > 1) Emit(EventKind.Scrape, px, py, 0.2);
                 }
             }

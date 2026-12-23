@@ -126,7 +126,7 @@ namespace Darace
                 {
                     case EventKind.Crash: Sound.Crash((float)e.Power); Web.Buzz(20 + (int)(e.Power * 60)); break;
                     case EventKind.Pothole: Sound.Thud(); Web.Buzz(25); break;
-                    case EventKind.Fall: Sound.Crash(1); Web.Buzz(250); hud.Say("UMEANGUKA!", race.V.Tips ? "You turned too hard. They help you up" : "You fell off. Get up and go", 2.6f); break;
+                    case EventKind.Fall: Sound.Crash(1); Web.Buzz(250); hud.Say("UMEANGUKA!", "You turned too hard. They help you up", 2.6f); break;
                     case EventKind.Bump: Sound.Bump((float)e.Power); Web.Buzz(12); break;
                     case EventKind.Drift: Sound.Whoosh(); break;
                     case EventKind.Slip: Sound.Whoosh(); break;

@@ -63,13 +63,13 @@ class Program
             {
                 var r = new Race(w, route, v); var bot = new Bot(r) { Care = 1.3 }; for (int t = 0; t < 60 * 200 && !r.Finished; t++)
                 {
-                    double vx = r.Vx, vy = r.Vy; bool up = r.Down <= 0; var before = new Dictionary<TrafficCar, double>(); foreach (var c in r.Active) if (c.Far < 200) before[c] = c.Now + c.Push; r.Step(bot.Next()); foreach (var e in r.Events) if (e.Kind == EventKind.Fall && v != 2) falls += v == 1 ? 1 : 1000; if (!up || !r.Events.Exists(e => e.Kind == EventKind.Crash)) continue;
+                    double vx = r.Vx, vy = r.Vy; bool up = r.Down <= 0; var before = new Dictionary<TrafficCar, double>(); foreach (var c in r.Active) if (c.Far < 200) before[c] = c.Now + c.Push; r.Step(bot.Next()); foreach (var e in r.Events) if (e.Kind == EventKind.Fall && v != 2) falls++; if (!up || !r.Events.Exists(e => e.Kind == EventKind.Crash)) continue;
                     TrafficCar hit = null; foreach (var c in r.Active) if (c.Stun > 1.3 && c.Far < 80 && TrafficKind.All[c.Kind].Mass == 1.4) hit = c; if (hit == null || !before.ContainsKey(hit)) continue; n++; double push = hit.Now + hit.Push - before[hit]; lost[v] += Math.Sqrt((r.Vx - vx) * (r.Vx - vx) + (r.Vy - vy) * (r.Vy - vy)); shoved[v] += Math.Sqrt(hit.SideV * hit.SideV + push * push); if (Math.Abs(hit.Spin) > 0.5) spins++;
                 }
             }
             if (n > 0) { lost[v] /= n; shoved[v] /= n; } Console.WriteLine($"      {VehicleSpec.All[v].Id} hit {n} cars: it is thrown {lost[v]:0.0} m/s, the car by {shoved[v]:0.0} m/s");
         }
-        Console.WriteLine($"      {spins} cars were left spinning; the boda went down {falls % 1000} times"); Check(lost[0] < lost[1] && shoved[0] > shoved[1], "a daladala shoves a car, a boda bounces off it"); Check(falls > 0 && falls < 1000 && spins > 0, "only the boda is thrown down by a crash, and cars hit off centre spin");
+        Console.WriteLine($"      {spins} cars were left spinning"); Check(lost[0] < lost[1] && shoved[0] > shoved[1], "a daladala shoves a car, a boda bounces off it"); Check(falls == 0 && spins > 0, "the boda and the daladala stay up in a crash, and cars hit off centre spin");
     }
 
     /// <summary>Gas, letting go, brake and reverse.</summary>
