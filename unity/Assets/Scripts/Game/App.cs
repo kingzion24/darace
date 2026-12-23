@@ -9,7 +9,10 @@ namespace Darace
     public class App : MonoBehaviour
     {
         enum Mode { Menu, Waiting, Racing, Done }
-        public World World { get; private set; } public Sound Sound { get; private set; } public int RouteIndex { get; private set; } public int VehicleIndex { get; private set; }
+        /// <summary>All races, for the menu. Each has its own map in Resources/Maps, and only the one being driven is loaded.</summary>
+        public RaceInfo[] Races { get; private set; } public World World { get; private set; } /// <summary>The race that is loaded.</summary>
+        public Route Route => World.Routes[0]; int loaded = -1; TownView town;
+         public Sound Sound { get; private set; } public int RouteIndex { get; private set; } public int VehicleIndex { get; private set; }
         /// <summary>Which of the three roads the player picked. The guide follows it.</summary>
         public int WayIndex { get; private set; } = 1; Guide guide; RouteTracker toGo; float guideT, idle;
         static App self; Mode mode; Race race; Replay replay; Bot bot; RaceView view; Hud hud; Camera cam; float clock, startAt, tour; int lastBeep, shownPlace; float placeT; BoardReply board; int visit;
@@ -23,19 +26,25 @@ namespace Darace
         {
             if (self && self != this) { Destroy(gameObject); return; }
             self = this; name = "Darace"; Application.targetFrameRate = -1; Screen.sleepTimeout = SleepTimeout.NeverSleep; QualitySettings.vSyncCount = 1;
-            World = new World(JsonUtility.FromJson<MapData>(Resources.Load<TextAsset>("map").text)); RouteIndex = Mathf.Clamp(PlayerPrefs.GetInt("route", 0), 0, World.Routes.Length - 1); VehicleIndex = Mathf.Clamp(PlayerPrefs.GetInt("vehicle", 0), 0, 2);
+            Races = JsonUtility.FromJson<RaceList>(Resources.Load<TextAsset>("Maps/races").text).races; RouteIndex = Mathf.Clamp(PlayerPrefs.GetInt("route", 0), 0, Races.Length - 1); VehicleIndex = Mathf.Clamp(PlayerPrefs.GetInt("vehicle", 0), 0, 2);
             cam = Camera.main; if (!cam) { cam = new GameObject("Main Camera").AddComponent<Camera>(); cam.tag = "MainCamera"; } if (!cam.GetComponent<AudioListener>()) cam.gameObject.AddComponent<AudioListener>();
             cam.orthographic = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.grey; cam.nearClipPlane = 0.5f; cam.farClipPlane = 460; cam.allowHDR = false; cam.cullingMask = ~(1 << TownView.MapLayer | 1 << 9);
-            new GameObject("Town").AddComponent<TownView>().Build(World); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam); Sound = gameObject.AddComponent<Sound>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); foreach (var k in TrafficKind.All) { Art.Model(k.Sprite); Art.Surface("model " + k.Sprite); Art.Model(k.Sprite + "_far"); } OpenMenu(); Web.Ready(); // load the traffic now, not in the middle of a race
+            town = new GameObject("Town").AddComponent<TownView>(); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam); Load(); Sound = gameObject.AddComponent<Sound>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); foreach (var k in TrafficKind.All) { Art.Model(k.Sprite); Art.Surface("model " + k.Sprite); Art.Model(k.Sprite + "_far"); } OpenMenu(); Web.Ready(); // load the traffic now, not in the middle of a race
         }
 
         // ---- menu ----
         public void OpenMenu()
         {
-            visit++; room = null; inRoom = lobbyOpen = false; roomNow = null; mode = Mode.Menu; race = new Race(World, RouteIndex, VehicleIndex); bot = new Bot(race) { Care = 0.8 }; view.Begin(race); clock = 0; hud.Menu(board); LoadBoard(b => { if (mode == Mode.Menu && !lobbyOpen) hud.Menu(b); });
+            visit++; room = null; inRoom = lobbyOpen = false; roomNow = null; mode = Mode.Menu; race = new Race(World, 0, VehicleIndex); bot = new Bot(race) { Care = 0.8 }; view.Begin(race); clock = 0; hud.Menu(board); LoadBoard(b => { if (mode == Mode.Menu && !lobbyOpen) hud.Menu(b); });
         }
         void LoadBoard(Action<BoardReply> then) { int v = visit; StartCoroutine(Api.Get<BoardReply>($"api/board?route={RouteIndex}&player={Api.Player}", b => { if (v != visit) return; board = b; then(b); })); }
-        public void Choose(int route, int vehicle) { if (route != RouteIndex) { board = null; WayIndex = 1; } RouteIndex = route; VehicleIndex = vehicle; PlayerPrefs.SetInt("route", route); PlayerPrefs.SetInt("vehicle", vehicle); OpenMenu(); }
+        public void Choose(int route, int vehicle) { if (route != RouteIndex) { board = null; WayIndex = 1; } RouteIndex = route; VehicleIndex = vehicle; PlayerPrefs.SetInt("route", route); PlayerPrefs.SetInt("vehicle", vehicle); if (loaded == route) OpenMenu(); else StartCoroutine(Travel()); }
+        IEnumerator Travel() { visit++; hud.Loading(Races[RouteIndex]); yield return null; yield return null; Load(); OpenMenu(); } // two frames, so that the words are on screen first
+        /// <summary>Puts the town of the chosen race in place of the one before.</summary>
+        void Load()
+        {
+            if (loaded == RouteIndex) return; loaded = RouteIndex; World = new World(JsonUtility.FromJson<MapData>(Resources.Load<TextAsset>("Maps/" + Races[RouteIndex].id).text)); var l = Route.Ways[0].Line; view.Forget(); town.Build(World, new Vector2((float)l.X[0], (float)-l.Y[0])); Resources.UnloadUnusedAssets();
+        }
         public void OpenBoard() { visit++; hud.Board(board, true); LoadBoard(b => hud.Board(b, true)); }
         public void Briefing()
         {
@@ -58,8 +67,8 @@ namespace Darace
         int ghostHz = 5;
         void Begin(float wait)
         {
-            visit++; lobbyOpen = false; race = new Race(World, RouteIndex, VehicleIndex); replay = new Replay(); bot = null; view.Begin(race); clock = 0; mode = Mode.Waiting; startAt = Time.unscaledTime + wait; tour = wait > 5 ? wait - 3 : 0; lastBeep = 99; lastReply = null; card = null; shownPlace = 1;
-            behind = 0; isOut = false; hud.Racing(); guide = new Guide(World, RouteIndex, WayIndex); toGo = new RouteTracker(race.Route.Ways[WayIndex]); guideT = 0; idle = 0; Lead(); if (tour > 0) hud.Arrive(race, !inRoom);
+            visit++; lobbyOpen = false; race = new Race(World, 0, VehicleIndex); replay = new Replay(); bot = null; view.Begin(race); clock = 0; mode = Mode.Waiting; startAt = Time.unscaledTime + wait; tour = wait > 5 ? wait - 3 : 0; lastBeep = 99; lastReply = null; card = null; shownPlace = 1;
+            behind = 0; isOut = false; hud.Racing(); guide = new Guide(World, 0, WayIndex); toGo = new RouteTracker(race.Route.Ways[WayIndex]); guideT = 0; idle = 0; Lead(); if (tour > 0) hud.Arrive(race, !inRoom);
         }
         /// <summary>Straight to the countdown, for people who know the place by now.</summary>
         public void SkipOpening() { if (mode == Mode.Waiting && !inRoom) { startAt = Mathf.Min(startAt, Time.unscaledTime + 3); tour = 0; } }
@@ -77,7 +86,7 @@ namespace Darace
                 clock += dt; if (mode == Mode.Racing) input = Controls();
                 for (; clock >= 1f / Race.Hz; clock -= 1f / Race.Hz)
                 {
-                    if (mode == Mode.Menu) { race.Step(bot.Next()); if (race.Finished || race.Tick > 60 * 90) { race = new Race(World, RouteIndex, VehicleIndex); bot = new Bot(race) { Care = 0.8 }; view.Begin(race); } }
+                    if (mode == Mode.Menu) { race.Step(bot.Next()); if (race.Finished || race.Tick > 60 * 90) { race = new Race(World, 0, VehicleIndex); bot = new Bot(race) { Care = 0.8 }; view.Begin(race); } }
                     else { replay.Add(input); race.Step(input); React(); }
                     view.AfterStep(); if (mode == Mode.Racing && race.Finished) { Finish(); break; }
                 }
@@ -97,14 +106,14 @@ namespace Darace
         }
 
         /// <summary>Seconds of driving left by the best road, so positions are fair whichever way people go.</summary>
-        float Remaining(double x, double y, float last) { double v = World.SecondsLeft(RouteIndex, x, y); return v < 0 ? last : (float)v; }
+        float Remaining(double x, double y, float last) { double v = World.SecondsLeft(0, x, y); return v < 0 ? last : (float)v; }
         int Place() { mine = Remaining(race.X, race.Y, mine); int p = 1; foreach (var g in view.Rivals) { g.Left = g.Done ? 0 : Remaining(g.Pos.x, -g.Pos.y, g.Left); if (!g.Out && g.Left < mine - 0.5f) p++; } return p; }
 
         /// <summary>Live races only: a driver who is far behind the leader, whatever road they chose, is out.</summary>
         void CheckOut()
         {
             if (!inRoom || race.Tick < 25 * Race.Hz) return; float lead = 1e9f; foreach (var g in view.Rivals) if (!g.Out) lead = Mathf.Min(lead, g.Left); if (lead > 1e8f) return;
-            float allowed = Mathf.Max(18, World.Routes[RouteIndex].Suggested.Seconds * 0.2f); behind = mine - lead > allowed ? behind + 1f / 3 : 0;
+            float allowed = Mathf.Max(18, Route.Suggested.Seconds * 0.2f); behind = mine - lead > allowed ? behind + 1f / 3 : 0;
             if (behind > 3) { mode = Mode.Done; isOut = true; Sound.Whistle(); hud.GameOver("You took the long way and lost the group.", true); }
         }
         float mine = 1e9f, behind; bool isOut;
@@ -146,7 +155,7 @@ namespace Darace
         }
         void Share()
         {
-            var r = World.Routes[RouteIndex]; string line = lastReply != null && lastReply.todayRank > 0 ? lastReply.todayRank == 1 ? "Leading Dar today!" : $"Number {lastReply.todayRank} today" : "Do you know Dar?"; if (card == null) card = ShareCard.Make(World, r, VehicleIndex, lastMs, Tidy(Api.Name), line);
+            var r = Route; string line = lastReply != null && lastReply.todayRank > 0 ? lastReply.todayRank == 1 ? "Leading Dar today!" : $"Number {lastReply.todayRank} today" : "Do you know Dar?"; if (card == null) card = ShareCard.Make(World, r, VehicleIndex, lastMs, Tidy(Api.Name), line);
             string at = ShareCard.Address(); Web.Share(card, $"{r.From} to {r.To} in {Config.Clock(lastMs)}. Do you know Dar better than me?" + (at == "" ? "" : " https://" + at));
         }
 
@@ -157,7 +166,7 @@ namespace Darace
             StartCoroutine(Api.Post<RoomReply>(code == null ? "api/room/new" : "api/room", s, r =>
             {
                 if (v != visit) return; if (r == null || !string.IsNullOrEmpty(r.error)) { hud.Notice(r == null ? "Cannot reach the game server." : r.error, OpenMenu); return; }
-                room = r.code; round = r.round; inRoom = lobbyOpen = true; RouteIndex = r.route; lobbyKey = ""; Heard(r); StartCoroutine(Talk(room));
+                room = r.code; round = r.round; inRoom = lobbyOpen = true; RouteIndex = Mathf.Clamp(r.route, 0, Races.Length - 1); Load(); lobbyKey = ""; Heard(r); StartCoroutine(Talk(room));
             }));
         }
         RoomSend Me() => new RoomSend { player = Api.Player, name = Tidy(Api.Name), vehicle = VehicleIndex, code = room, x = (float)race.X, y = (float)race.Y, hx = (float)race.Hx, hy = (float)race.Hy, @out = isOut };
@@ -183,7 +192,7 @@ namespace Darace
         }
         public void StartRoom() { if (roomNow != null && roomNow.players.Length > 1) wantStart = true; }
         public void LobbyVehicle(int k) { VehicleIndex = k; PlayerPrefs.SetInt("vehicle", k); lobbyKey = ""; if (roomNow != null) Heard(roomNow); }
-        public void BackToLobby() { visit++; lobbyOpen = true; mode = Mode.Menu; isOut = false; race = new Race(World, RouteIndex, VehicleIndex); bot = new Bot(race) { Care = 0.8 }; view.Begin(race); lobbyKey = ""; if (roomNow != null) Heard(roomNow); }
+        public void BackToLobby() { visit++; lobbyOpen = true; mode = Mode.Menu; isOut = false; race = new Race(World, 0, VehicleIndex); bot = new Bot(race) { Care = 0.8 }; view.Begin(race); lobbyKey = ""; if (roomNow != null) Heard(roomNow); }
 
         /// <summary>The web page calls this with what the player typed.</summary>
         public void OnAsked(string v) => Web.Asked(v);

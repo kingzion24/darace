@@ -41,34 +41,34 @@ namespace Darace
 
             var time = Ui.Label(p, Daylight.Clock(TownView.Now).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " in Dar", 34, Cream, TL, 34, -38, 260, 60, TextAnchor.MiddleLeft); Ui.Shadow(time);
             string leader = board == null ? "Scores are offline right now" : board.today.Length > 0 ? $"Leader today: {board.today[0].name}  {Config.Clock(board.today[0].ms)}" : "No leader yet today. Be the first!";
-            var lead = Ui.Panel(p, Low, 0, 1010, 1000, 92, Config.Sun); Ui.Label(lead.transform, leader, 42, Ink, Mid, -70, 0, 780, 70, TextAnchor.MiddleLeft); Ui.Label(lead.transform, "See all", 36, Ink, new Vector2(1, 0.5f), -34, 0, 150, 60, TextAnchor.MiddleRight); Ui.Click(lead.rectTransform, app.OpenBoard);
+            var lead = Ui.Panel(p, Low, 0, 1010 + app.Races.Length * 82 - 312, 1000, 92, Config.Sun); Ui.Label(lead.transform, leader, 42, Ink, Mid, -70, 0, 780, 70, TextAnchor.MiddleLeft); Ui.Label(lead.transform, "See all", 36, Ink, new Vector2(1, 0.5f), -34, 0, 150, 60, TextAnchor.MiddleRight); Ui.Click(lead.rectTransform, app.OpenBoard);
 
-            var sheet = Ui.Panel(p, Low, 0, 24, 1032, 966, Cream).transform;
-            var routes = app.World.Routes;
-            for (int i = 0; i < routes.Length; i++)
+            var sheet = Ui.Panel(p, Low, 0, 24, 1032, 966 + app.Races.Length * 82 - 312, Cream).transform;
+            var races = app.Races; const int row = 82; int list = races.Length * row, more = list - 312;
+            for (int i = 0; i < races.Length; i++)
             {
-                int k = i; bool on = i == app.RouteIndex; var r = Ui.Panel(sheet, TL, 26, -26 - i * 104, 980, 94, on ? Ink : new Color(0, 0, 0, 0.07f)); double a = 1e9, b = 0; foreach (var w in routes[i].Ways) { a = Math.Min(a, w.Km); b = Math.Max(b, w.Km); }
-                Ui.Label(r.transform, routes[i].From + " to " + routes[i].To, 48, on ? Config.Sun : Ink, new Vector2(0, 0.5f), 34, 0, 640, 80, TextAnchor.MiddleLeft); Ui.Label(r.transform, b - a < 1 ? $"3 roads, {b:0.#} km" : $"3 roads, {a:0} to {b:0} km", 34, on ? Cream : Ink, new Vector2(1, 0.5f), -34, 0, 290, 60, TextAnchor.MiddleRight, Art.Text);
+                int k = i; bool on = i == app.RouteIndex; var r = Ui.Panel(sheet, TL, 26, -26 - i * row, 980, row - 8, on ? Ink : new Color(0, 0, 0, 0.07f)); double a = races[i].near / 10.0, b = races[i].far / 10.0;
+                Ui.Label(r.transform, races[i].from + " to " + races[i].to, 44, on ? Config.Sun : Ink, new Vector2(0, 0.5f), 34, 0, 640, 68, TextAnchor.MiddleLeft); Ui.Label(r.transform, b - a < 1 ? $"3 roads, {b:0.#} km" : $"3 roads, {a:0} to {b:0} km", 34, on ? Cream : Ink, new Vector2(1, 0.5f), -34, 0, 290, 60, TextAnchor.MiddleRight, Art.Text);
                 Ui.Click(r.rectTransform, () => app.Choose(k, app.VehicleIndex));
             }
             for (int i = 0; i < 3; i++)
             {
-                int k = i; bool on = i == app.VehicleIndex; var r = Ui.Panel(sheet, TL, 26 + i * 332, -346, 316, 262, on ? Config.Sea : new Color(0, 0, 0, 0.07f)); var v = Ui.Picture(r.transform, VehicleSpec.All[i].Id, Mid, 0, 30, i == 0 ? 110 : i == 1 ? 78 : 104, i == 0 ? 256 : i == 1 ? 130 : 170); v.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
+                int k = i; bool on = i == app.VehicleIndex; var r = Ui.Panel(sheet, TL, 26 + i * 332, -346 - more, 316, 262, on ? Config.Sea : new Color(0, 0, 0, 0.07f)); var v = Ui.Picture(r.transform, VehicleSpec.All[i].Id, Mid, 0, 30, i == 0 ? 110 : i == 1 ? 78 : 104, i == 0 ? 256 : i == 1 ? 130 : 170); v.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
                 Ui.Label(r.transform, VehicleSpec.All[i].Name, 42, on ? Color.white : Ink, Low, 0, 14, 300, 56); Ui.Click(r.rectTransform, () => app.Choose(app.RouteIndex, k));
             }
-            Ui.Label(sheet, VehicleSpec.All[app.VehicleIndex].Blurb, 36, Ink, TL, 40, -622, 952, 60, TextAnchor.MiddleCenter, Art.Text);
-            Ui.Button(sheet, "DRIVE", 74, Config.Red, Color.white, TL, 26, -700, 980, 140, app.Briefing); Ui.Button(sheet, "Race a friend", 40, Ink, Cream, TL, 26, -850, 980, 92, FriendMenu);
+            Ui.Label(sheet, VehicleSpec.All[app.VehicleIndex].Blurb, 36, Ink, TL, 40, -622 - more, 952, 60, TextAnchor.MiddleCenter, Art.Text);
+            Ui.Button(sheet, "DRIVE", 74, Config.Red, Color.white, TL, 26, -700 - more, 980, 140, app.Briefing); Ui.Button(sheet, "Race a friend", 40, Ink, Cream, TL, 26, -850 - more, 980, 92, FriendMenu);
         }
 
         // ------------------------------------------------------------------ briefing: three ways to get there
         public void Briefing(RoadsReply roads, int picked, Action<int> pick, Action go)
         {
-            var p = Clear("Briefing", true); var r = app.World.Routes[app.RouteIndex]; Ui.Label(p, Config.GameName, 58, Config.Sun, Top, 0, -40, 1000, 80, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, $"Get from {r.From} to {r.To}. Earliest one there wins.", 44, Cream, Top, 0, -122, 1000, 64);
+            var p = Clear("Briefing", true); var r = app.Route; Ui.Label(p, Config.GameName, 58, Config.Sun, Top, 0, -40, 1000, 80, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, $"Get from {r.From} to {r.To}. Earliest one there wins.", 44, Cream, Top, 0, -122, 1000, 64);
             var pic = new MapPicture(app.World, r, 720, 620, picked); if (mapTexture) Destroy(mapTexture); mapTexture = new Texture2D(pic.W, pic.H, TextureFormat.RGBA32, false); mapTexture.LoadRawTextureData(pic.Pixels); mapTexture.Apply(false, true);
             var frame = Ui.Panel(p, Top, 0, -205, 1000, 866, Cream); var raw = Ui.Box(frame.transform, "Map", Mid, 0, 0, 964, 830).gameObject.AddComponent<RawImage>(); raw.texture = mapTexture; raw.raycastTarget = false;
             var l = r.Ways[0].Line; var used = new List<Vector2> { Spot(pic, l.X[0], l.Y[0]), Spot(pic, r.FinishX, r.FinishY) }; // names to steer by, where there is room
             void Name(string n, double x, double y, Color c) { var a = Spot(pic, x, y); if (a.x < 0.04f || a.x > 0.8f || a.y < 0.03f || a.y > 0.97f) return; foreach (var o in used) if (Mathf.Abs(o.y - a.y) < 0.045f && Mathf.Abs(o.x - a.x) < 0.3f) return; used.Add(a); var dot = Ui.Box(raw.transform, "Place", a, 0, 0, 16, 16); dot.pivot = Mid; Ui.Paint(dot, c, "ui_dot", false); var t = Ui.Label(raw.transform, n, 27, Ink, a, 0, 0, 300, 34, TextAnchor.MiddleLeft); t.rectTransform.pivot = new Vector2(-0.05f, 0.5f); }
-            foreach (var q in app.World.Data.landmarks) Name(TownView.Known(q.n), q.x / 10.0, q.y / 10.0, Config.Red); foreach (var q in app.World.Data.places) Name(q.n, q.x, q.y, Ink);
+            foreach (var q in app.World.Data.landmarks) if (TownView.Known(q.n) != "") Name(TownView.Known(q.n), q.x / 10.0, q.y / 10.0, Config.Red); foreach (var q in app.World.Data.places) Name(q.n, q.x, q.y, Ink);
             Pin(raw.rectTransform, pic, l.X[0], l.Y[0], r.From); Pin(raw.rectTransform, pic, r.FinishX, r.FinishY, r.To); Ui.Label(p, "Pick your road. We guide you all the way.", 46, Config.Sun, Top, 0, -1080, 1000, 62);
             for (int i = 0; i < r.Ways.Length; i++)
             {
@@ -89,13 +89,13 @@ namespace Darace
         // ------------------------------------------------------------------ friends
         void FriendMenu()
         {
-            var p = Clear("Friends", true); var box = Ui.Panel(p, Mid, 0, 0, 960, 760, Cream).transform; Ui.Label(box, "Race a friend", 66, Ink, Top, 0, -40, 860, 90, TextAnchor.MiddleCenter, Art.Display); var r = app.World.Routes[app.RouteIndex];
+            var p = Clear("Friends", true); var box = Ui.Panel(p, Mid, 0, 0, 960, 760, Cream).transform; Ui.Label(box, "Race a friend", 66, Ink, Top, 0, -40, 860, 90, TextAnchor.MiddleCenter, Art.Display); var r = app.Route;
             Ui.Label(box, $"Make a code for {r.From} to {r.To} and send it to a friend. You both start at the same moment, wherever you are.", 38, Ink, Top, 0, -140, 840, 130, TextAnchor.MiddleCenter, Art.Text);
             Ui.Button(box, "Make a code", 50, Config.Red, Color.white, Top, 0, -300, 840, 130, () => app.WithName(() => app.JoinRoom(null))); Ui.Button(box, "I have a code", 50, Config.Sea, Color.white, Top, 0, -446, 840, 130, () => app.WithName(() => Web.Ask("Type your friend's code", "", 4, true, app.JoinRoom))); Ui.Button(box, "Back", 38, Ink, Cream, Top, 0, -600, 840, 100, app.OpenMenu);
         }
         public void Lobby(RoomReply room, bool host)
         {
-            var p = Clear("Lobby", true); var box = Ui.Panel(p, Mid, 0, 0, 980, 1420, Cream).transform; var r = app.World.Routes[room.route]; Ui.Label(box, r.From + " to " + r.To, 50, Ink, Top, 0, -36, 900, 70); Ui.Label(box, "Your code", 38, Ink, Top, 0, -116, 900, 50, TextAnchor.MiddleCenter, Art.Text);
+            var p = Clear("Lobby", true); var box = Ui.Panel(p, Mid, 0, 0, 980, 1420, Cream).transform; var r = app.Route; Ui.Label(box, r.From + " to " + r.To, 50, Ink, Top, 0, -36, 900, 70); Ui.Label(box, "Your code", 38, Ink, Top, 0, -116, 900, 50, TextAnchor.MiddleCenter, Art.Text);
             var code = Ui.Panel(box, Top, 0, -170, 860, 190, Ink); Ui.Label(code.transform, string.Join(" ", room.code.ToCharArray()), 130, Config.Sun, Mid, 0, 0, 800, 170, TextAnchor.MiddleCenter, Art.Display);
             for (int i = 0; i < room.players.Length && i < 4; i++)
             {
@@ -122,7 +122,7 @@ namespace Darace
         public void Arrive(Race race, bool skip)
         {
             var w = race.World; string at = "", by = ""; w.RoadGap(race.X, race.Y, out int on); if (on >= 0) at = w.Strips[on].Name; double best = 200;
-            foreach (var q in w.Data.landmarks) { double dx = q.x / 10.0 - race.X, dy = q.y / 10.0 - race.Y, d = Math.Sqrt(dx * dx + dy * dy); if (d < best) { best = d; by = (d < 60 ? "next to " : "near ") + TownView.Known(q.n); } }
+            foreach (var q in w.Data.landmarks) { if (TownView.Known(q.n) == "") continue; double dx = q.x / 10.0 - race.X, dy = q.y / 10.0 - race.Y, d = Math.Sqrt(dx * dx + dy * dy); if (d < best) { best = d; by = (d < 60 ? "next to " : "near ") + TownView.Known(q.n); } }
             string line = at != "" ? "On " + at + (by != "" ? ", " + by : "") : by != "" ? char.ToUpper(by[0]) + by.Substring(1) : "";
             arrive = Ui.Fill(screen, "Arrive"); var p = Ui.Panel(arrive, Low, 0, 60, 1000, 330, Soft).transform; Ui.Label(p, "You are here", 44, Cream, Top, 0, -14, 940, 54); Ui.Label(p, race.Route.From.ToUpper(), 120, Config.Sun, Top, 0, -64, 940, 130, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, line, 44, Color.white, Top, 0, -196, 940, 56); startsIn = Ui.Label(p, "", 40, Cream, Top, 0, -258, 940, 54);
             if (skip) Ui.Button(arrive, "Skip", 34, Config.Red, Color.white, TR, -180, -334, 180, 66, app.SkipOpening); heading = "Drive to " + race.Route.To + ". Starts in ";
@@ -163,7 +163,7 @@ namespace Darace
         // ------------------------------------------------------------------ results
         public void Results(int ms, RunReply reply, bool waiting, RoomReply room, Action share)
         {
-            var p = Clear("Results", true); var r = app.World.Routes[app.RouteIndex]; Ui.Label(p, $"You reached {r.To}", 60, Cream, Top, 0, -90, 1000, 90, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, Config.Clock(ms), 200, Config.Sun, Top, 0, -190, 1000, 230, TextAnchor.MiddleCenter, Art.Display);
+            var p = Clear("Results", true); var r = app.Route; Ui.Label(p, $"You reached {r.To}", 60, Cream, Top, 0, -90, 1000, 90, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, Config.Clock(ms), 200, Config.Sun, Top, 0, -190, 1000, 230, TextAnchor.MiddleCenter, Art.Display);
             string line = waiting ? "Checking your run..." : reply == null ? "No connection, so this time was not saved." : !string.IsNullOrEmpty(reply.error) ? reply.error : reply.todayRank == 1 ? "You lead Dar today!" : $"Number {reply.todayRank} today, {reply.allRank} of all time" + (reply.best ? ". Your best yet!" : ""); Ui.Label(p, line, 50, Cream, Top, 0, -430, 1000, 74);
             var box = Ui.Panel(p, Top, 0, -540, 1000, 660, Cream).transform; bool live = room != null; Ui.Label(box, live ? "This race" : "Fastest today", 46, Ink, Top, 0, -24, 900, 64);
             if (live) { var list = new List<RoomPlayer>(room.players); foreach (var q in list) if (q.@out) q.ms = -1; list.Sort((a, b) => (a.ms > 0 ? a.ms : a.ms == 0 ? int.MaxValue - 1 : int.MaxValue).CompareTo(b.ms > 0 ? b.ms : b.ms == 0 ? int.MaxValue - 1 : int.MaxValue)); for (int i = 0; i < list.Count && i < 6; i++) Row(box, i, i + 1, list[i].name, list[i].vehicle, list[i].ms, list[i].id == room.you); }
@@ -180,7 +180,7 @@ namespace Darace
         // ------------------------------------------------------------------ leaderboard
         public void Board(BoardReply b, bool today)
         {
-            var p = Clear("Leaderboard", true); var r = app.World.Routes[app.RouteIndex]; Ui.Label(p, today ? "Leader of the day" : "All time", 64, Config.Sun, Top, 0, -60, 1000, 90, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, r.From + " to " + r.To, 46, Cream, Top, 0, -150, 1000, 64);
+            var p = Clear("Leaderboard", true); var r = app.Route; Ui.Label(p, today ? "Leader of the day" : "All time", 64, Config.Sun, Top, 0, -60, 1000, 90, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, r.From + " to " + r.To, 46, Cream, Top, 0, -150, 1000, 64);
             Ui.Button(p, "Today", 40, today ? Config.Sun : Cream, Ink, Top, -255, -230, 490, 100, () => Board(b, true)); Ui.Button(p, "All time", 40, today ? Cream : Config.Sun, Ink, Top, 255, -230, 490, 100, () => Board(b, false));
             var box = Ui.Panel(p, Top, 0, -350, 1000, 1140, Cream).transform; var list = b == null ? null : today ? b.today : b.all; int mine = b == null ? 0 : today ? b.todayRank : b.allRank;
             Ui.Label(box, b == null ? "No connection to the scores." : list.Length == 0 ? "Nobody has driven this one yet today." : today ? "A new day starts at midnight, Dar time" : "The fastest ever", 38, Ink, Top, 0, -26, 900, 60, TextAnchor.MiddleCenter, Art.Text);
@@ -188,6 +188,8 @@ namespace Darace
             if (b != null && b.yesterday.Length > 0) Ui.Label(p, $"Yesterday: {b.yesterday[0].name}  {Config.Clock(b.yesterday[0].ms)}", 44, Cream, Top, 0, -1510, 1000, 70); Ui.Button(p, "Back", 50, Config.Red, Color.white, Low, 0, 60, 1000, 130, app.OpenMenu);
         }
         public void GameOver(string why, bool live) { var p = Clear("Game over", true); Ui.Label(p, "GAME OVER", 130, Config.Sun, Mid, 0, 330, 1000, 170, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, why, 50, Cream, Mid, 0, 170, 940, 150); if (live) Ui.Button(p, "Back to our code", 52, Config.Red, Color.white, Mid, 0, -20, 900, 140, app.BackToLobby); Ui.Button(p, "Try this road alone", 46, Config.Sea, Color.white, Mid, 0, -180, 900, 130, app.StartSolo); Ui.Button(p, "Menu", 42, Cream, Ink, Mid, 0, -330, 900, 120, app.OpenMenu); }
+        /// <summary>While the town of another race is put together.</summary>
+        public void Loading(RaceInfo to) { var p = Clear("Loading", true); Ui.Label(p, to.from + " to " + to.to, 64, Config.Sun, Mid, 0, 60, 1000, 90, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, "Building the town...", 46, Cream, Mid, 0, -40, 1000, 70); }
         public void Notice(string text, Action then) { var p = Clear("Notice", true); var box = Ui.Panel(p, Mid, 0, 0, 900, 420, Cream).transform; Ui.Label(box, text, 48, Ink, Top, 0, -40, 800, 200); Ui.Button(box, "OK", 50, Config.Red, Color.white, Low, 0, 40, 800, 120, then); }
 
         /// <summary>A plain text box, only used while playing inside the Unity editor.</summary>

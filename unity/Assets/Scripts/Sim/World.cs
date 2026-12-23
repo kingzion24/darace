@@ -12,6 +12,9 @@ namespace Darace.Sim
     [Serializable] public class WayData { public string name; public double km; public int secs; public int[] p; }
     [Serializable] public class SignData { public string n; public int x, y, tx, ty; }
     [Serializable] public class RouteData { public string id, from, to; public WayData[] ways; }
+    /// <summary>One line of Maps/races.json: a race for the menu, with its shortest and longest road in tenths of a kilometre. Its number in the list is its number on the score server.</summary>
+    [Serializable] public class RaceInfo { public string id, from, to; public int near, far; }
+    [Serializable] public class RaceList { public RaceInfo[] races; }
     [Serializable] public class PlaceData { public string n; public int x, y; }
     /// <summary>Something standing at x, y that looks along (tx, ty); w and d are its half sizes along and across that direction.</summary>
     [Serializable] public class SpotData { public string n; public int x, y, tx, ty, w, d, z; }
@@ -73,7 +76,7 @@ namespace Darace.Sim
     {
         public const double Cell = 16;
         /// <summary>Added to the style in map.json for buildings in the row behind.</summary>
-        const int Back = 20;
+        public const int Back = 20;
         public readonly MapData Data; public readonly Strip[] Strips; public readonly Building[] Buildings; public readonly Route[] Routes;
         public readonly Polyline Shore; public readonly Pothole[] Holes; public readonly Hump[] Humps; public readonly PoliceZone[] Police;
         readonly double minX, minY; readonly int cols, rows; readonly List<int>[] roadCells, buildingCells, holeCells, leftCells, humpCells;

@@ -17,7 +17,9 @@ var app = builder.Build(); app.UseResponseCompression();
 string dataDir = Environment.GetEnvironmentVariable("DATA_DIR") ?? "data", web = Path.GetFullPath(Environment.GetEnvironmentVariable("WEB_DIR") ?? "web");
 bool proxied = Environment.GetEnvironmentVariable("TRUST_PROXY") == "1";
 Directory.CreateDirectory(dataDir);
-var world = new World(JsonSerializer.Deserialize<MapData>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "map.json")), new JsonSerializerOptions { IncludeFields = true }));
+// one town for each race, in the order of the menu. The rows behind are only looked at, so the server leaves them out.
+var maps = Path.Combine(AppContext.BaseDirectory, "Maps"); T Read<T>(string name) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(maps, name + ".json")), new JsonSerializerOptions { IncludeFields = true });
+var worlds = Read<RaceList>("races").races.Select(r => { var d = Read<MapData>(r.id); d.buildings = d.buildings.Chunk(8).Where(b => b[7] < World.Back).SelectMany(b => b).ToArray(); return new World(d); }).ToArray();
 
 string cs = new SqliteConnectionStringBuilder { DataSource = Path.Combine(dataDir, "darace.db") }.ToString();
 SqliteConnection Open() { var c = new SqliteConnection(cs); c.Open(); return c; }
@@ -30,7 +32,7 @@ using (var c = Open()) Cmd(c, @"PRAGMA journal_mode=WAL;
 
 // The day turns over at midnight in Dar es Salaam (UTC+3, no daylight saving).
 string Day(int back = 0) => DateTime.UtcNow.AddHours(3).AddDays(-back).ToString("yyyy-MM-dd");
-bool RouteOk(int r) => r >= 0 && r < world.Routes.Length;
+bool RouteOk(int r) => r >= 0 && r < worlds.Length;
 
 List<object> Board(SqliteConnection c, int route, int vehicle, string day, string me, int limit, out int myRank, out int myMs)
 {
@@ -73,7 +75,7 @@ app.MapGet("/api/board", (int route, int? vehicle, string player) =>
 app.MapGet("/api/roads", (int route) =>
 {
     if (!RouteOk(route)) return Results.BadRequest(); using var c = Open(); var n = new Dictionary<int, int>(); using var q = Cmd(c, "SELECT way, COUNT(*) FROM roads WHERE version=$v AND route=$r GROUP BY way", ("$v", Race.Version), ("$r", route)); using var rd = q.ExecuteReader(); while (rd.Read()) n[rd.GetInt32(0)] = rd.GetInt32(1);
-    return Results.Ok(new { roads = Enumerable.Range(-1, world.Routes[route].Ways.Length + 1).Select(w => new { way = w, drivers = n.GetValueOrDefault(w) }).OrderByDescending(x => x.drivers).ThenBy(x => x.way < 0 ? "~" : world.Routes[route].Ways[x.way].Name) });
+    return Results.Ok(new { roads = Enumerable.Range(-1, worlds[route].Routes[0].Ways.Length + 1).Select(w => new { way = w, drivers = n.GetValueOrDefault(w) }).OrderByDescending(x => x.drivers).ThenBy(x => x.way < 0 ? "~" : worlds[route].Routes[0].Ways[x.way].Name) });
 });
 
 // Ghosts: today's fastest, then the drivers just ahead of you, then the most recent. Positions only.
@@ -98,14 +100,14 @@ app.MapPost("/api/run", async (HttpContext x, RunIn b) =>
     if (!RouteOk(b.route) || b.vehicle < 0 || b.vehicle >= VehicleSpec.All.Length || b.player == null || b.player.Length < 16 || b.player.Length > 64 || b.replay == null) return Results.BadRequest();
     byte[] inputs; try { inputs = Convert.FromBase64String(b.replay); } catch (FormatException) { return Results.BadRequest(); }
     await verifying.WaitAsync(); (int ticks, byte[] track) v;
-    try { v = await Task.Run(() => Track.Verify(world, b.route, b.vehicle, inputs)); } finally { verifying.Release(); }
+    try { v = await Task.Run(() => Track.Verify(worlds[b.route], 0, b.vehicle, inputs)); } finally { verifying.Release(); }
     if (v.ticks < 0) return Results.Json(new { error = "That race could not be checked." }, statusCode: 422);
     int ms = (int)(v.ticks * 1000L / Race.Hz); string name = CleanName(b.name); using var c = Open();
     int before; using (var q = Cmd(c, "SELECT COALESCE(MIN(ms),0) FROM runs WHERE version=$v AND route=$r AND player=$p", ("$v", Race.Version), ("$r", b.route), ("$p", b.player))) before = Convert.ToInt32(q.ExecuteScalar());
     Cmd(c, @"INSERT INTO runs(version,route,vehicle,player,name,ms,day,at,track) VALUES($v,$r,$k,$p,$n,$ms,$d,$at,$t)
         ON CONFLICT(version,route,vehicle,player,day) DO UPDATE SET name=$n, ms=$ms, at=$at, track=$t WHERE $ms < ms",
         ("$v", Race.Version), ("$r", b.route), ("$k", b.vehicle), ("$p", b.player), ("$n", name), ("$ms", ms), ("$d", Day()), ("$at", DateTimeOffset.UtcNow.ToUnixTimeSeconds()), ("$t", v.track)).ExecuteNonQuery();
-    Cmd(c, "INSERT OR IGNORE INTO roads VALUES($v,$r,$w,$p)", ("$p", b.player), ("$v", Race.Version), ("$r", b.route), ("$w", Track.Road(world.Routes[b.route], v.track))).ExecuteNonQuery();
+    Cmd(c, "INSERT OR IGNORE INTO roads VALUES($v,$r,$w,$p)", ("$p", b.player), ("$v", Race.Version), ("$r", b.route), ("$w", Track.Road(worlds[b.route].Routes[0], v.track))).ExecuteNonQuery();
     Cmd(c, "UPDATE runs SET name=$n WHERE player=$p", ("$n", name), ("$p", b.player)).ExecuteNonQuery();
     if (b.room != null && rooms.TryGetValue(b.room.ToUpperInvariant(), out var room) && room.Route == b.route) lock (room) if (room.Players.TryGetValue(b.player, out var me)) me.ms = ms;
     var today = Board(c, b.route, -1, Day(), b.player, 5, out int tr, out _); Board(c, b.route, -1, "", b.player, 0, out int ar, out _);
