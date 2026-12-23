@@ -32,6 +32,7 @@ namespace Darace
         class CarLamps { public MeshFilter Glow, Beam; } readonly List<CarLamps> carLamps = new List<CarLamps>(); static readonly Dictionary<string, Mesh> lampMeshes = new Dictionary<string, Mesh>();
         public readonly List<Rival> Rivals = new List<Rival>(); public Vector2 Position => now; public Vector2 Heading => dir; public bool Braking;
 
+        const int Names = 6; readonly List<float> names = new List<float>();
         public void Init(Camera c) { cam = c; }
         public void Begin(Race r)
         {
@@ -109,6 +110,8 @@ namespace Darace
             for (int i = n; i < cars.Count; i++) { cars[i].gameObject.SetActive(false); shades[i].enabled = false; }
 
             Watchers(p, dt);
+            var eye = (Vector2)cam.transform.position; var sight = p - eye; float reach = sight.magnitude; if (reach > 0.1f) sight /= reach; else sight = d;
+            names.Clear(); foreach (var g in Rivals) if (!g.Live && !g.Done) names.Add((g.Pos - p).sqrMagnitude); names.Sort(); float named = names.Count > Names ? names[Names - 1] : 1e9f; // only the nearest ghosts carry a name
             foreach (var g in Rivals)
             {
                 bool seen = (g.Pos - p).sqrMagnitude < 150 * 150; if (g.Body) { g.Body.enabled = seen; g.Label.gameObject.SetActive(seen); } if (!seen) continue;
@@ -116,8 +119,10 @@ namespace Darace
                 {
                     string v = VehicleSpec.All[Mathf.Clamp(g.Vehicle, 0, 2)].Id; g.Body = Art.Show(transform, "Rival", Art.Model(v), Art.Ghost(v), 7); g.Label = Art.Words(transform, g.Name, 0.12f, Color.white, 700, TextAnchor.LowerCenter);
                 }
-                float near = Mathf.Clamp01((Vector2.Distance(g.Pos, p) - 1.5f) / 5), alpha = g.Done || g.Out ? 0 : g.Live ? 0.5f + 0.5f * near : 0.25f + 0.3f * near; // fade when right on top of you
-                tint.SetColor("_Tint", g.Live ? new Color(1, 1, 1, alpha) : new Color(0.75f, 0.9f, 1, alpha)); g.Body.SetPropertyBlock(tint); g.Body.enabled = alpha > 0; g.Label.color = new Color(1, 1, 1, alpha > 0 ? Mathf.Min(1, alpha + 0.35f) : 0);
+                float near = Mathf.Clamp01((Vector2.Distance(g.Pos, p) - 1.5f) / 5), alpha = g.Done || g.Out ? 0 : g.Live ? 0.5f + 0.5f * near : 0.55f * near; // fade when right on top of you
+                var from = g.Pos - eye; float along = from.x * sight.x + from.y * sight.y, aside = Mathf.Abs(from.x * sight.y - from.y * sight.x), open = along > reach + 3 ? 1 : Mathf.Clamp01((aside - 1.5f) / 2); alpha *= g.Live ? 0.3f + 0.7f * open : open; // and when it stands between the camera and you
+                bool tag = alpha > 0.05f && (g.Live || (g.Pos - p).sqrMagnitude <= named);
+                tint.SetColor("_Tint", g.Live ? new Color(1, 1, 1, alpha) : new Color(0.75f, 0.9f, 1, alpha)); g.Body.SetPropertyBlock(tint); g.Body.enabled = alpha > 0; g.Label.color = new Color(1, 1, 1, tag ? Mathf.Min(1, alpha * 1.6f) : 0);
                 race.World.Under(g.Pos.x, -g.Pos.y, ref g.Level, out _); float up = Ground(g.Pos) + (float)g.Level; var gd = g.Dir.normalized; var gl = Lay(g.Pos, gd, 2); g.Body.transform.localPosition = High(g.Pos, up); g.Body.transform.localRotation = Art.Slope(gd, gl.x, gl.y) * Facing(g.Dir); g.Label.transform.position = High(g.Pos, up + (g.Vehicle == 0 ? 3.1f : 2.2f)); g.Label.transform.rotation = cam.transform.rotation;
             }
 
