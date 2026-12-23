@@ -51,12 +51,12 @@ namespace Darace.Sim
 
     public class TrafficCar
     {
-        public int Kind, Dir; public double Start, Speed, Lane, Delay, Side, SideV, Push, Stun; public bool Passed;
+        public int Kind, Dir, Strip, Row; public double Speed, Now = 10, Lane, Side, SideV, Push, Stun, Far; public bool Passed; public uint Luck;
         public double S, X, Y, Hx, Hy;      // where it is this tick
-        public int ActiveTick = -1;
+        public int ActiveTick = -9, Next; public double Waited, OffX, OffY, LastX, LastY;
     }
 
-    [Flags] public enum Input : byte { None = 0, Left = 1, Right = 2, Brake = 4 }
+    [Flags] public enum Input : byte { None = 0, Left = 1, Right = 2, Brake = 4, Gas = 8 }
     public enum EventKind { Crash, Scrape, Slip, Splash, Rescue, Finish, Pothole, Busted, Unseen, Bump, Drift }
     /// <summary>What traffic police stop you for, if they see it.</summary>
     public enum Offence { None, Speeding, WrongWay, BusLane, Crash }
@@ -66,21 +66,21 @@ namespace Darace.Sim
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 5;
+        public const int Version = 6;
         public const int Hz = 60, MaxTicks = Hz * 60 * 10;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
-        public const double SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
-        const double Dt = 1.0 / Hz, Range = 130, FinishRadius = 15;
+        public const double BackSpeed = 5, SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
+        const double Dt = 1.0 / Hz, Range = 250, FinishRadius = 15;
 
         public readonly World World; public readonly Route Route; public readonly VehicleSpec V;
         public double X, Y, Hx, Hy, Vx, Vy, Steer, Boost, Stun, Held; public int Tick; public bool Finished, OnRoad = true, Sliding;
         /// <summary>Weight: Roll is 1 when it has gone fully over to the left (a hard right turn), Pitch is -1 under full braking. Z is how far the body is above its rest, in metres.</summary>
         public double Roll, Pitch, Z; double rollV, pitchV, vz, lastF, pulled; int lastHump = -1; bool wasOnRoad = true;
         /// <summary>Drifting starts with a tap on the brake in a hard turn. DriftTime is how long this one has lasted.</summary>
-        public bool Drifting, Tipping; public double DriftTime; double driftSide;
+        public bool Drifting, Tipping; public double DriftTime; double driftSide; int backTicks;
         public int StripUnder = -1; public readonly List<RaceEvent> Events = new List<RaceEvent>();
         public readonly List<TrafficCar> Active = new List<TrafficCar>();
-        readonly TrafficCar[][][] lanes; double safeX, safeY, safeHx, safeHy, nextX, nextY, nextHx, nextHy; int lostTicks, stuckTicks, lastHole = -1, seenTicks; readonly bool[] stopped; readonly int[] sins;
+        readonly List<TrafficCar> cars = new List<TrafficCar>(); double safeX, safeY, safeHx, safeHy, nextX, nextY, nextHx, nextHy; int lostTicks, stuckTicks, lastHole = -1, seenTicks; readonly bool[] stopped; readonly int[] sins;
         /// <summary>What the driver is doing wrong right now, what they were last stopped for, and by which policeman (-1 when free).</summary>
         public Offence Doing, Caught; public int Cop = -1;
         public double Speed => Vx * Hx + Vy * Hy;
@@ -89,35 +89,37 @@ namespace Darace.Sim
         {
             World = w; Route = w.Routes[route]; V = VehicleSpec.All[vehicle];
             Route.Ways[0].Line.Sample(4, out X, out Y, out Hx, out Hy); safeX = X; safeY = Y; safeHx = nextHx = Hx; safeHy = nextHy = Hy; nextX = X; nextY = Y;
-            stopped = new bool[w.Police.Length]; sins = new int[w.Police.Length]; lanes = new TrafficCar[w.Strips.Length][][]; uint seed = 77;
-            for (int i = 0; i < lanes.Length; i++) lanes[i] = traffic ? MakeTraffic(w.Strips[i], ref seed) : new TrafficCar[0][];
+            stopped = new bool[w.Police.Length]; sins = new int[w.Police.Length]; uint seed = 77; if (traffic) for (int i = 0; i < w.Strips.Length; i++) MakeTraffic(i, ref seed);
         }
 
         static double Rnd(ref uint s) { s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.0; }
 
-        TrafficCar[][] MakeTraffic(Strip st, ref uint seed)
+        void MakeTraffic(int strip, ref uint seed)
         {
-            double gap; bool brt = st.Class == "busway"; int each = st.Each, n = st.OneWay ? each : 2 * each;
-            switch (st.Class)
-            {
-                case "trunk": case "primary": gap = 100; break;
-                case "secondary": case "tertiary": gap = 84; break;
-                case "trunk_link": case "primary_link": case "secondary_link": case "tertiary_link": gap = 90; break;
-                case "residential": case "unclassified": gap = 120; break;
-                case "busway": gap = 330; break;
-                default: return new TrafficCar[0][];
-            }
-            var r = new TrafficCar[n][];
+            var st = World.Strips[strip]; double gap = RoadNet.Gap(st.Class); bool brt = st.Class == "busway"; int each = st.Each, n = st.OneWay ? each : 2 * each; if (gap <= 0) return;
             for (int k = 0; k < n; k++)
-            {
-                int dir = k < each ? 1 : -1, lane = k % each; // the lane next to the kerb is the slow one
-                double speed = brt ? 15 : each > 1 ? 10 + 3 * lane : 10;
-                var list = new List<TrafficCar>();
                 for (double s = gap * Rnd(ref seed); s < st.Line.Length - 12; s += Math.Max(brt ? 120 : 17, gap * (0.35 + 1.3 * Rnd(ref seed))))
-                    list.Add(new TrafficCar { Kind = brt ? TrafficKind.Brt : Pick(ref seed), Dir = dir, Lane = st.LaneAt(lane), Speed = speed, Start = s });
-                r[k] = list.ToArray();
+                { var c = new TrafficCar { Kind = brt ? TrafficKind.Brt : Pick(ref seed), Luck = seed }; Enter(c, strip, k < each ? 1 : -1, s, k % each); c.Now = c.Speed; cars.Add(c); }
+        }
+        /// <summary>Puts a car on a street. Lane 0 is next to the kerb and the slowest.</summary>
+        void Enter(TrafficCar c, int strip, int dir, double s, int lane)
+        { var st = World.Strips[strip]; lane = Math.Min(lane, st.Each - 1); c.Strip = strip; c.Dir = dir; c.S = s; c.Row = lane; c.Lane = st.LaneAt(lane); c.Speed = st.Class == "busway" ? 15 : st.Each > 1 ? 10 + 3 * lane : 10; var offs = World.Net.Offs[2 * strip + (dir > 0 ? 0 : 1)]; c.Next = 0; while (c.Next < offs.Length && (offs[c.Next].S - s) * dir < 0.5) c.Next++; }
+        /// <summary>At the end of a street a car drives on into the next one: mostly straight on, sometimes round the corner. It never just disappears while you can see it.</summary>
+        void DriveOn(TrafficCar c)
+        {
+            var st = World.Strips[c.Strip]; var exits = World.Net.Exits[2 * c.Strip + (c.Dir > 0 ? 0 : 1)]; double over = c.Dir > 0 ? c.S - st.Line.Length : -c.S;
+            if (exits.Length > 0)
+            {
+                int pick = 0; for (int i = 1; i < exits.Length; i++) if (exits[i].Straight > exits[pick].Straight) pick = i; if (exits[pick].Straight < 0.8 || Rnd(ref c.Luck) < 0.2) pick = (int)(Rnd(ref c.Luck) * exits.Length);
+                Enter(c, exits[pick].Strip, exits[pick].Dir, exits[pick].S + exits[pick].Dir * over, c.Row); return;
             }
-            return r;
+            if (!st.OneWay) { Enter(c, c.Strip, -c.Dir, c.Dir > 0 ? st.Line.Length - over : over, c.Row); return; } // a dead end: turn round
+            c.S = st.Line.Length; if (c.ActiveTick >= Tick - 1) return; // the edge of the map: wait there until nobody looks, then come in somewhere else
+            var all = World.Net.Entries; for (int t = 0; t < 4 && all.Count > 0; t++)
+            {
+                var e = all[(int)(Rnd(ref c.Luck) * all.Count)]; if (World.Strips[e.Strip].Class == "busway" != (c.Kind == TrafficKind.Brt)) continue; World.Strips[e.Strip].Line.Sample(e.S, out var x, out var y, out _, out _);
+                if ((x - X) * (x - X) + (y - Y) * (y - Y) > (Range + 20) * (Range + 20)) { Enter(c, e.Strip, e.Dir, e.S + 1, c.Row); return; }
+            }
         }
         static int Pick(ref uint seed)
         {
@@ -141,7 +143,7 @@ namespace Darace.Sim
             double gap = World.RoadGap(X, Y, out StripUnder); OnRoad = gap < 1.2;
             double f = Speed, rx = -Hy, ry = Hx, lat = Vx * rx + Vy * ry;
             double want = ((input & Input.Right) != 0 ? 1 : 0) - ((input & Input.Left) != 0 ? 1 : 0), step = V.SteerRate * Dt;
-            bool brake = (input & Input.Brake) != 0; if (Held > 0) { Held = Math.Max(0, Held - (f < 1 ? Dt : 0)); brake = true; }
+            bool brake = (input & Input.Brake) != 0, gas = (input & Input.Gas) != 0 && !brake, back = brake && Held <= 0; if (Held > 0) { Held = Math.Max(0, Held - (f < 1 ? Dt : 0)); brake = true; }
             Steer += Math.Max(-step, Math.Min(step, want - Steer));
 
             Boost = Math.Max(0, Boost - Dt); Stun = Math.Max(0, Stun - Dt);
@@ -152,8 +154,12 @@ namespace Darace.Sim
             {   // straighten up or steer against it to come out; a long, clean one pays back a little speed
                 DriftTime += Dt; if (f < 8 || Held > 0 || Steer * driftSide < 0.15) { Drifting = false; if (f >= 8 && Held <= 0 && OnRoad && DriftTime > 0.6) { Boost = Math.Max(Boost, Math.Min(1, DriftTime * 0.5)); Emit(EventKind.Drift, X, Y, Math.Min(1, DriftTime / 2)); } }
             }
-            if (brake) f = Math.Max(0, f - V.Brake * (Drifting ? 0.6 : 1) * load * Dt);
+            backTicks = back && f < 0.5 ? backTicks + 1 : 0;
+            if (f < 0 && !back) f = Math.Min(0, f + (gas || brake ? 14 : 4) * Dt); // rolling backwards: gas or a policeman stops it
+            else if (backTicks > Hz / 5) f = Math.Max(-BackSpeed, f - 6 * Dt); // brake held after stopping: reverse
+            else if (brake) f = Math.Max(0, f - V.Brake * (Drifting ? 0.6 : 1) * load * Dt);
             else if (f > top) f -= Math.Min(f - top, (OnRoad ? 6 : 26) * Dt);
+            else if (!gas) f = Math.Max(0, f - (1.8 + 0.09 * f) * Dt); // foot off the gas: it rolls out
             else if (Stun <= 0) f += V.Accel * (Boost > 0 ? 1.8 : 1) * (1 - r * r) * (Drifting ? 0.7 : 1) * Dt;
 
             Sliding = Drifting;
@@ -191,33 +197,41 @@ namespace Darace.Sim
 
         void MoveTraffic()
         {
-            Active.Clear(); double time = Tick * Dt;
-            for (int i = 0; i < lanes.Length; i++)
+            Active.Clear();
+            foreach (var c in cars)
             {
-                var l = World.Strips[i].Line; if (lanes[i].Length == 0 || X < l.MinX - Range || X > l.MaxX + Range || Y < l.MinY - Range || Y > l.MaxY + Range) continue;
-                foreach (var lane in lanes[i])
-                    for (int k = 0; k < lane.Length; k++)
-                    {
-                        var c = lane[k]; double s = c.Start + c.Dir * (c.Speed * time - c.Delay), L = l.Length; s -= Math.Floor(s / L) * L; c.S = s;
-                        double tx, ty; l.Sample(s, out c.X, out c.Y, out tx, out ty); c.Hx = tx * c.Dir; c.Hy = ty * c.Dir;
-                        double o = c.Lane + c.Side; c.X -= c.Hy * o; c.Y += c.Hx * o;
-                        double dx = c.X - X, dy = c.Y - Y; if (dx * dx + dy * dy > Range * Range) { c.Passed = false; continue; }
-                        c.ActiveTick = Tick; Active.Add(c); var kind = TrafficKind.All[c.Kind];
-                        double ahead = -(dx * c.Hx + dy * c.Hy), across = -(dx * -c.Hy + dy * c.Hx), fwd = dx * Hx + dy * Hy; // player seen from the car; car seen from the player
-
-                        bool wait = c.Stun > 0 || (ahead > 0 && ahead < kind.HalfL + V.Half + 3 && Math.Abs(across) < kind.HalfW + 0.8 && Speed < c.Speed);
-                        if (lane.Length > 1)
-                        {   // keep a gap to the car in front once somebody has been held up
-                            var front = lane[(k + c.Dir + lane.Length) % lane.Length];
-                            if (front.ActiveTick >= Tick - 1) { double g = (front.S - s) * c.Dir; if (g > 0 && g < kind.HalfL + TrafficKind.All[front.Kind].HalfL + 2.5) wait = true; }
-                        }
-                        if (wait) c.Delay += c.Speed * Dt; c.Delay -= c.Push * Dt; c.Push *= 1 - 2.5 * Dt;
-                        c.Stun = Math.Max(0, c.Stun - Dt); c.Side += c.SideV * Dt; c.SideV *= 1 - 4 * Dt;
-
-                        double home = 0;
-                        if (V.Slips && fwd > -4 && fwd < 30 && Math.Abs(across) < 2.6 && c.Kind != TrafficKind.Brt) home = across > 0 ? -1.5 : 1.5;
-                        c.Side += Math.Max(-3 * Dt, Math.Min(3 * Dt, (c.Stun > 0 ? c.Side : home) - c.Side));
+                var l = World.Strips[c.Strip].Line; if (c.Dir > 0 ? c.S > l.Length : c.S < 0) { DriveOn(c); l = World.Strips[c.Strip].Line; }
+                var offs = World.Net.Offs[2 * c.Strip + (c.Dir > 0 ? 0 : 1)];
+                if (c.Next < offs.Length && (c.S - offs[c.Next].S) * c.Dir > 0) { var q = offs[c.Next++]; if (Rnd(ref c.Luck) < q.Chance) { Enter(c, q.To.Strip, q.To.Dir, q.To.S, c.Row); l = World.Strips[c.Strip].Line; } }
+                bool near = X > l.MinX - Range && X < l.MaxX + Range && Y > l.MinY - Range && Y < l.MaxY + Range; double tx = 0, ty = 0, dx = 0, dy = 0, far = 0;
+                if (near) { l.Sample(c.S, out c.X, out c.Y, out tx, out ty); tx *= c.Dir; ty *= c.Dir; c.X -= ty * c.Lane; c.Y += tx * c.Lane; dx = c.X - X; dy = c.Y - Y; far = dx * dx + dy * dy; near = far < Range * Range; }
+                if (!near) { c.S += c.Dir * c.Speed * Dt; c.Passed = false; continue; }
+                double rx = c.X, ry = c.Y; if (c.ActiveTick < Tick - 1) { c.Hx = tx; c.Hy = ty; c.OffX = c.OffY = 0; }
+                else
+                {   // a corner or a new street is taken smoothly: what is left of the jump shrinks away
+                    double jx = c.LastX - rx, jy = c.LastY - ry; if (jx * jx + jy * jy > 0.36) { c.OffX += jx; c.OffY += jy; } double turn = Math.Min(1, 4.5 * Dt), hx = c.Hx + (tx - c.Hx) * turn, hy = c.Hy + (ty - c.Hy) * turn; if (c.Hx * tx + c.Hy * ty < -0.7) { hx -= c.Hy * 0.08; hy += c.Hx * 0.08; }
+                    double n = Math.Sqrt(hx * hx + hy * hy); c.Hx = hx / n; c.Hy = hy / n; c.OffX *= 1 - 2.2 * Dt; c.OffY *= 1 - 2.2 * Dt;
+                }
+                c.LastX = rx; c.LastY = ry; c.X = rx + c.OffX - ty * c.Side; c.Y = ry + c.OffY + tx * c.Side; c.Far = far; c.ActiveTick = Tick; Active.Add(c);
+            }
+            foreach (var c in Active)
+            {
+                double go = c.Speed; if (c.Far < 130 * 130)
+                {
+                    double dx = c.X - X, dy = c.Y - Y, ahead = -(dx * c.Hx + dy * c.Hy), across = -(dx * -c.Hy + dy * c.Hx), fwd = dx * Hx + dy * Hy; var kind = TrafficKind.All[c.Kind]; // player seen from the car; car seen from the player
+                    bool wait = c.Stun > 0 || (ahead > 0 && ahead < kind.HalfL + V.Half + 3 && Math.Abs(across) < kind.HalfW + 0.8 && Speed < c.Speed);
+                    bool held = wait; if (!wait && c.Waited < 4) foreach (var o in Active)
+                    {   // keep a gap to whoever is in front, also where streets come together
+                        double ex = o.X - c.X, ey = o.Y - c.Y; if (o == c || ex > 14 || ex < -14 || ey > 14 || ey < -14) continue; double f = ex * c.Hx + ey * c.Hy, side = -ex * c.Hy + ey * c.Hx; var k = TrafficKind.All[o.Kind];
+                        if (f > 0.5 && f < kind.HalfL + k.HalfL + 2.5 && Math.Abs(side) < 1.3 && o.Hx * c.Hx + o.Hy * c.Hy > 0.3) { wait = true; break; }
                     }
+                    c.Waited = c.Waited >= 4 ? (c.Waited > 6 ? 0 : c.Waited + Dt) : wait && !held ? c.Waited + Dt : Math.Max(0, c.Waited - Dt); if (wait) go = 0; double home = 0; // nobody waits for ever: after four seconds they squeeze through
+                    if (V.Slips && fwd > -4 && fwd < 30 && Math.Abs(across) < 2.6 && c.Kind != TrafficKind.Brt) home = across > 0 ? -1.5 : 1.5;
+                    c.Side += Math.Max(-3 * Dt, Math.Min(3 * Dt, (c.Stun > 0 ? c.Side : home) - c.Side));
+                }
+                else c.Side += Math.Max(-3 * Dt, Math.Min(3 * Dt, -c.Side));
+                c.Now += Math.Max(-14 * Dt, Math.Min(6 * Dt, go - c.Now)); if (c.Stun > 0) c.Now = 0;
+                c.S += c.Dir * (c.Now + c.Push) * Dt; c.Push *= 1 - 2.5 * Dt; c.Stun = Math.Max(0, c.Stun - Dt); c.Side += c.SideV * Dt; c.SideV *= 1 - 4 * Dt;
             }
         }
 
@@ -239,7 +253,7 @@ namespace Darace.Sim
                 {
                     double px = X + Hx * V.Reach * e, py = Y + Hy * V.Reach * e; double nx, ny, pen;
                     if (!CircleBox(px - c.X, py - c.Y, V.Radius, c.Hx, c.Hy, k.HalfL, k.HalfW, out nx, out ny, out pen)) continue;
-                    double cv = c.Stun > 0 ? 0 : c.Speed, vn = (Vx - c.Hx * cv) * nx + (Vy - c.Hy * cv) * ny, share = k.Mass / (k.Mass + V.Mass);
+                    double cv = c.Stun > 0 ? 0 : c.Now, vn = (Vx - c.Hx * cv) * nx + (Vy - c.Hy * cv) * ny, share = k.Mass / (k.Mass + V.Mass);
                     X += nx * pen; Y += ny * pen; if (vn >= 0) continue;
                     double j = -vn * (V.Mass > 1 ? 1.05 : 1.25); Vx += nx * j * share; Vy += ny * j * share;
                     // shove the car out of the way: sideways, away from us, and along its lane
@@ -343,7 +357,7 @@ namespace Darace.Sim
             if (StripUnder >= 0 && World.RoadGap(X, Y, out _) < -1 && Tick % 60 == 0 && Speed > 6)
             { safeX = nextX; safeY = nextY; safeHx = nextHx; safeHy = nextHy; nextX = X; nextY = Y; nextHx = Hx; nextHy = Hy; }
             double v2 = Vx * Vx + Vy * Vy; bool wet = World.InWater(X, Y);
-            lostTicks = World.RoadGap(X, Y, out _) > 9 ? lostTicks + 1 : 0; stuckTicks = v2 < 4 && (input & Input.Brake) == 0 && Held <= 0 ? stuckTicks + 1 : 0;
+            lostTicks = World.RoadGap(X, Y, out _) > 9 ? lostTicks + 1 : 0; stuckTicks = v2 < 4 && (input & Input.Gas) != 0 && (input & Input.Brake) == 0 && Held <= 0 ? stuckTicks + 1 : 0;
             if (!wet && lostTicks < 3 * Hz && stuckTicks < 2 * Hz) return;
             if (wet) Emit(EventKind.Splash, X, Y, 1);
             X = nextX = safeX; Y = nextY = safeY; Hx = nextHx = safeHx; Hy = nextHy = safeHy; Vx = Vy = 0; Roll = rollV = Pitch = pitchV = Z = vz = lastF = 0; Drifting = false; Stun = wet ? 1 : 0.3; lostTicks = stuckTicks = 0; Emit(EventKind.Rescue, X, Y, 1);
@@ -355,7 +369,7 @@ namespace Darace.Sim
     {
         readonly List<byte> data = new List<byte>(); Input last; int run;
         public void Add(Input i) { if (run > 0 && i != last) Flush(); last = i; run++; }
-        void Flush() { uint v = (uint)run << 3 | (uint)last; while (v > 127) { data.Add((byte)(v | 128)); v >>= 7; } data.Add((byte)v); run = 0; }
+        void Flush() { uint v = (uint)run << 4 | (uint)last; while (v > 127) { data.Add((byte)(v | 128)); v >>= 7; } data.Add((byte)v); run = 0; }
         public byte[] ToBytes() { if (run > 0) Flush(); return data.ToArray(); }
 
         public static List<KeyValuePair<Input, int>> Decode(byte[] b)
@@ -365,7 +379,7 @@ namespace Darace.Sim
             {
                 uint v = 0; int sh = 0; byte c;
                 do { if (i >= b.Length || sh > 28) return null; c = b[i++]; v |= (uint)(c & 127) << sh; sh += 7; } while (c > 127);
-                total += v >> 3; if (v >> 3 == 0 || total > Race.MaxTicks) return null; o.Add(new KeyValuePair<Input, int>((Input)(v & 7), (int)(v >> 3)));
+                total += v >> 4; if (v >> 4 == 0 || total > Race.MaxTicks) return null; o.Add(new KeyValuePair<Input, int>((Input)(v & 15), (int)(v >> 4)));
             }
             return o;
         }
@@ -407,6 +421,7 @@ namespace Darace.Sim
             Off = Math.Sqrt(best);
         }
         public double Remaining => l.Length - S;
+        public double Length => l.Length;
     }
 
     /// <summary>A simple driver, for the menu background and for balancing the vehicles.</summary>
@@ -451,7 +466,7 @@ namespace Darace.Sim
                 double a = (z.X - r.X) * z.Tx + (z.Y - r.Y) * z.Ty - Race.SpeedRange, c = Math.Abs(-(z.X - r.X) * z.Ty + (z.Y - r.Y) * z.Tx);
                 if (c < 20 && a > -2 * Race.SpeedRange - 2 && a < 60 && r.Hx * z.Tx + r.Hy * z.Ty > 0 && f > Math.Sqrt(Race.SpeedLimit * Race.SpeedLimit + 1.6 * r.V.Brake * Math.Max(0, a - 2))) i |= Input.Brake;
             }
-            return i;
+            return (i & Input.Brake) != 0 ? i : i | Input.Gas;
         }
     }
 }

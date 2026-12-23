@@ -8,7 +8,7 @@ Powered by Hareha Labs.
 
 New to the project, or Claude Code opening it for the first time? Read this part, then go to the section you need.
 
-**What it is.** A race lasts from one to about five minutes. Each race has three real roads to the finish, and the game suggests only the middle one, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city.
+**What it is.** A race lasts from one to about five minutes. Each race has three real roads to the finish. You pick one and the game guides you along it. It suggests only the middle one, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city.
 
 **How it is made.** The game is a Unity 6 project, built for the web. A small .NET 8 server keeps the scores. One Docker container serves both.
 
@@ -35,7 +35,7 @@ New to the project, or Claude Code opening it for the first time? Read this part
 3. Do not edit `map.json` by hand. Change `tools/build-map.mjs` and run `npm run map`.
 4. Run `dotnet run -c Release --project sim-tests` before you push. Every line should say `ok`.
 
-**State of the project.** All the code is written and compiles, and the race rules are tested. Still to be checked: a full run in the Unity editor, the web build, and its speed on real phones.
+**State of the project.** All the code is written and compiles, and the race rules are tested. The game has been built and played in a computer browser. Still to be checked: its speed on real phones.
 
 ## Play it in Unity
 
@@ -47,11 +47,12 @@ The scene looks empty until you press Play, because the code builds the town. Ph
 
 | Keys | |
 | --- | --- |
+| Up (or W) | gas |
+| Down (or S, or Space) | brake; keep holding it after you stop to reverse |
 | Left / Right (or A / D) | steer |
-| Down (or S) | brake |
 | Tap brake while turning hard | drift; hold the turn to keep sliding, straighten up to come out |
 
-The vehicle accelerates by itself. On a phone, hold the buttons on screen.
+Let go of the gas and the vehicle slows down by itself. On a phone, the left thumb steers and the right thumb has BRAKE and GAS.
 
 Scores, ghosts and codes need the score server. To run it on your PC, install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and run this in the repo folder:
 
@@ -88,6 +89,9 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | Names, colours, where the camera sits, number of ghosts | `unity/Assets/Scripts/Game/Config.cs` |
 | How vehicles drive | `VehicleSpec` in `unity/Assets/Scripts/Sim/Race.cs` |
 | Weight, drifting, suspension | the lines with `RollK`, `Spring` and `DriftTurn` in the same place; how far the body leans on screen is `LeanBy` in `unity/Assets/Scripts/Game/RaceView.cs` |
+| The arrows and the turn panel | the way is worked out by `Guide` in `unity/Assets/Scripts/Sim/RoadNet.cs`, the arrows are drawn by `ShowWay` in `RaceView.cs`, the panel by `Lead` in `Hud.cs` |
+| How the driver's body moves, and the gear foot | `Jiggle` in `RaceView.cs`; which parts of the rider move is `Loosen` in `unity/Assets/Scripts/Sim/Models.cs` |
+| How cars drive through town | `MakeTraffic` and `DriveOn` in `Race.cs`; how far away they appear is `Range` |
 | Speed bumps | `World.cs`, where `humps` is filled |
 | Time of day | `unity/Assets/Scripts/Sim/Daylight.cs` has the colours for each hour. To look at one hour, set `Hour` in `Config.cs` |
 | Vehicles | `unity/Assets/Resources/Models`: a shape (`.bytes`) and two pictures each. To swap one, change its line in `tools/models/build.mjs`, then `npm install` and `npm run models` |
@@ -110,6 +114,8 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - `unity/Assets/Scripts/Sim` is the race itself: plain C# with no Unity in it. The game and the server run the same files.
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
 - `tools/build-map.mjs` searches the road network for three ways between the two places, times them, and suggests the middle one.
+- You pick one of the three roads. Yellow arrows on the road, a turn panel and a line on the corner map show the way. Turn off it and they lead you back, or on by a better street. Signs over landmarks and parts of town can be read from 300 metres.
+- Cars drive from street to street and come into view far away. Beyond about 60 metres they use a light shape (`_far` in `Resources/Models`), so that phones keep up.
 - Traffic police look up the road, down the road, and away for a while. Going the wrong way, using the mwendokasi lane, speeding past them or hitting a car costs a 3 second stop, but only if they see it. Buildings, buses and trucks hide you.
 - The weight of a vehicle moves over in a corner and forward under braking, and the tyres hold less until it has settled: slowly in a daladala, at once on a bodaboda. A bajaji thrown about lifts a wheel. A drift turns sharper but costs speed, and a long clean one gives a little back. Potholes, speed bumps, kerbs and rough ground bounce the vehicle, and light wheels grip less.
 - The sky follows the real clock in Dar, so everyone in a live race sees the same sun, sunset or night. After dark the windows, shops, street lamps and headlights come on. It changes only the picture, never the race.

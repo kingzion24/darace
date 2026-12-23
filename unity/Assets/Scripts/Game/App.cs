@@ -10,6 +10,8 @@ namespace Darace
     {
         enum Mode { Menu, Waiting, Racing, Done }
         public World World { get; private set; } public Sound Sound { get; private set; } public int RouteIndex { get; private set; } public int VehicleIndex { get; private set; }
+        /// <summary>Which of the three roads the player picked. The guide follows it.</summary>
+        public int WayIndex { get; private set; } = 1; Guide guide; RouteTracker toGo; float guideT, idle;
         static App self; Mode mode; Race race; Replay replay; Bot bot; RaceView view; Hud hud; Camera cam; float clock, startAt; int lastBeep, shownPlace; float placeT; BoardReply board; int visit;
         // friends
         string room; int round; RoomReply roomNow; bool wantStart, inRoom, lobbyOpen; string lobbyKey = ""; RunReply lastReply; int lastMs; byte[] card;
@@ -24,7 +26,7 @@ namespace Darace
             World = new World(JsonUtility.FromJson<MapData>(Resources.Load<TextAsset>("map").text)); RouteIndex = Mathf.Clamp(PlayerPrefs.GetInt("route", 0), 0, World.Routes.Length - 1); VehicleIndex = Mathf.Clamp(PlayerPrefs.GetInt("vehicle", 0), 0, 2);
             cam = Camera.main; if (!cam) { cam = new GameObject("Main Camera").AddComponent<Camera>(); cam.tag = "MainCamera"; } if (!cam.GetComponent<AudioListener>()) cam.gameObject.AddComponent<AudioListener>();
             cam.orthographic = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.grey; cam.nearClipPlane = 0.5f; cam.farClipPlane = 460; cam.allowHDR = false; cam.cullingMask = ~(1 << TownView.MapLayer | 1 << 9);
-            new GameObject("Town").AddComponent<TownView>().Build(World); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam); Sound = gameObject.AddComponent<Sound>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); foreach (var k in TrafficKind.All) { Art.Model(k.Sprite); Art.Surface("model " + k.Sprite); } OpenMenu(); Web.Ready(); // load the traffic now, not in the middle of a race
+            new GameObject("Town").AddComponent<TownView>().Build(World); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam); Sound = gameObject.AddComponent<Sound>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); foreach (var k in TrafficKind.All) { Art.Model(k.Sprite); Art.Surface("model " + k.Sprite); Art.Model(k.Sprite + "_far"); } OpenMenu(); Web.Ready(); // load the traffic now, not in the middle of a race
         }
 
         // ---- menu ----
@@ -33,11 +35,11 @@ namespace Darace
             visit++; room = null; inRoom = lobbyOpen = false; roomNow = null; mode = Mode.Menu; race = new Race(World, RouteIndex, VehicleIndex); bot = new Bot(race) { Care = 0.8 }; view.Begin(race); clock = 0; hud.Menu(board); LoadBoard(b => { if (mode == Mode.Menu && !lobbyOpen) hud.Menu(b); });
         }
         void LoadBoard(Action<BoardReply> then) { int v = visit; StartCoroutine(Api.Get<BoardReply>($"api/board?route={RouteIndex}&player={Api.Player}", b => { if (v != visit) return; board = b; then(b); })); }
-        public void Choose(int route, int vehicle) { if (route != RouteIndex) board = null; RouteIndex = route; VehicleIndex = vehicle; PlayerPrefs.SetInt("route", route); PlayerPrefs.SetInt("vehicle", vehicle); OpenMenu(); }
+        public void Choose(int route, int vehicle) { if (route != RouteIndex) { board = null; WayIndex = 1; } RouteIndex = route; VehicleIndex = vehicle; PlayerPrefs.SetInt("route", route); PlayerPrefs.SetInt("vehicle", vehicle); OpenMenu(); }
         public void OpenBoard() { visit++; hud.Board(board, true); LoadBoard(b => hud.Board(b, true)); }
         public void Briefing()
         {
-            int v = ++visit; void Show(RoadsReply r) => hud.Briefing(r, "No guide once you start. Any street counts.", StartSolo); Show(null); StartCoroutine(Api.Get<RoadsReply>("api/roads?route=" + RouteIndex, r => { if (v == visit && r != null) Show(r); }));
+            int v = ++visit; void Show(RoadsReply r) => hud.Briefing(r, WayIndex, k => { WayIndex = k; Show(r); }, StartSolo); Show(null); StartCoroutine(Api.Get<RoadsReply>("api/roads?route=" + RouteIndex, r => { if (v == visit && r != null) Show(r); }));
         }
         public void WithName(Action then) { if (Api.Name != "") then(); else Web.Ask("What should we call you?", "", 14, false, n => { Api.Name = Tidy(n); then(); }); }
         public void ChangeName() => Web.Ask("What should we call you?", Api.Name, 14, false, n => { Api.Name = Tidy(n); if (mode == Mode.Done) Submit(); });
@@ -57,7 +59,7 @@ namespace Darace
         void Begin(float wait)
         {
             visit++; lobbyOpen = false; race = new Race(World, RouteIndex, VehicleIndex); replay = new Replay(); bot = null; view.Begin(race); clock = 0; mode = Mode.Waiting; startAt = Time.unscaledTime + wait; lastBeep = 99; lastReply = null; card = null; shownPlace = 1;
-            behind = 0; isOut = false; hud.Racing();
+            behind = 0; isOut = false; hud.Racing(); guide = new Guide(World, RouteIndex, WayIndex); toGo = new RouteTracker(race.Route.Ways[WayIndex]); guideT = 0; idle = 0; Lead();
         }
 
         void Update()
@@ -65,7 +67,7 @@ namespace Darace
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f); var input = Sim.Input.None;
             if (mode == Mode.Waiting)
             {
-                float left = startAt - Time.unscaledTime; int n = Mathf.CeilToInt(left); if (n != lastBeep) { lastBeep = n; if (n > 0) { Sound.Beep(); hud.Say(n.ToString(), "Get to " + World.Routes[RouteIndex].To, 1.1f); } }
+                float left = startAt - Time.unscaledTime; int n = Mathf.CeilToInt(left); if (n != lastBeep) { lastBeep = n; if (n > 0) { Sound.Beep(); hud.Say(n.ToString(), Hint, 1.1f); } }
                 if (left <= 0) { mode = Mode.Racing; Sound.Go(); hud.Say("TWENDE!", "", 1); }
             }
             if (mode == Mode.Menu || mode == Mode.Racing)
@@ -78,10 +80,18 @@ namespace Darace
                     view.AfterStep(); if (mode == Mode.Racing && race.Finished) { Finish(); break; }
                 }
             }
+            if (mode == Mode.Racing) { guideT += dt; if (guideT > 0.1f) { guideT = 0; Lead(); } idle = race.Speed < 1 && input == Sim.Input.None && race.Held <= 0 ? idle + dt : 0; if (idle > 2) { idle = 0; hud.Say("", Hint, 1.8f); } } else if (mode != Mode.Waiting) view.HideWay();
             float secs = race.Tick / (float)Race.Hz; foreach (var g in view.Rivals) if (g.Live) g.Glide(dt, 0.25f); else g.Play(mode == Mode.Racing ? secs + clock : secs, ghostHz);
             view.Braking = (input & Sim.Input.Brake) != 0; Sound.Skid(mode == Mode.Racing && race.Drifting && race.OnRoad ? Mathf.Clamp01((float)race.Speed / 25) : 0);
             view.Draw(mode == Mode.Waiting || mode == Mode.Done ? 1 : Mathf.Clamp01(clock * Race.Hz), dt, mode == Mode.Menu); Sound.Engine(Mathf.Clamp01((float)(race.Speed / race.V.Top)), VehicleIndex, mode == Mode.Racing || mode == Mode.Waiting);
             if (mode == Mode.Waiting || mode == Mode.Racing) { placeT += dt; if (placeT > 1f / 3) { placeT = 0; shownPlace = Place(); if (mode == Mode.Racing) CheckOut(); } if (mode == Mode.Done) return; hud.Tick(race, view, input, shownPlace, view.Rivals.Count + 1); }
+        }
+
+        static string Hint => Application.isMobilePlatform ? "Hold GAS to go. BRAKE slows down, then reverses" : "Up: go    Down: slow down, reverse    Left, Right: turn";
+        /// <summary>Shows the way on from here, whichever road the player is on.</summary>
+        void Lead()
+        {
+            guide.Update(race.X, race.Y, race.Hx, race.Hy, 300); toGo.Update(race.X, race.Y); view.ShowWay(guide); hud.Lead(guide, race.Route.To, (float)(toGo.Remaining / toGo.Length * race.Route.Ways[WayIndex].Km));
         }
 
         /// <summary>Seconds of driving left by the best road, so positions are fair whichever way people go.</summary>
@@ -97,12 +107,14 @@ namespace Darace
         }
         float mine = 1e9f, behind; bool isOut;
 
-        static Sim.Input Controls()
+        /// <summary>Keys: arrows or WASD, Space also brakes. On the screen: the left half turns, the right half has brake and gas.</summary>
+        Sim.Input Controls()
         {
-            bool l = UnityEngine.Input.GetKey(KeyCode.LeftArrow) || UnityEngine.Input.GetKey(KeyCode.A), r = UnityEngine.Input.GetKey(KeyCode.RightArrow) || UnityEngine.Input.GetKey(KeyCode.D), b = UnityEngine.Input.GetKey(KeyCode.DownArrow) || UnityEngine.Input.GetKey(KeyCode.S) || UnityEngine.Input.GetKey(KeyCode.Space);
-            void Touch(Vector2 p) { if (p.y > Screen.height * 0.72f) return; float half = Mathf.Min(Screen.width * 0.16f, Screen.height * 0.09f), x = p.x - Screen.width / 2f; if (Mathf.Abs(x) < half && p.y < Screen.height * 0.3f) b = true; else if (x < 0) l = true; else r = true; }
+            bool Key(KeyCode a, KeyCode k) => UnityEngine.Input.GetKey(a) || UnityEngine.Input.GetKey(k);
+            bool l = Key(KeyCode.LeftArrow, KeyCode.A), r = Key(KeyCode.RightArrow, KeyCode.D), b = Key(KeyCode.DownArrow, KeyCode.S) || UnityEngine.Input.GetKey(KeyCode.Space), g = Key(KeyCode.UpArrow, KeyCode.W);
+            void Touch(Vector2 p) { if (p.y > Screen.height * 0.6f) return; float w = Screen.width, split = Mathf.Min(w * 0.25f, hud.Pixels(290)); if (p.x < split) l = true; else if (p.x < w / 2) r = true; else if (p.x < w - split) b = true; else g = true; }
             if (UnityEngine.Input.touchCount > 0) for (int i = 0; i < UnityEngine.Input.touchCount; i++) Touch(UnityEngine.Input.GetTouch(i).position); else if (UnityEngine.Input.GetMouseButton(0)) Touch(UnityEngine.Input.mousePosition);
-            if (l && r) return Sim.Input.Brake; return (l ? Sim.Input.Left : 0) | (r ? Sim.Input.Right : 0) | (b ? Sim.Input.Brake : 0);
+            if (l && r) l = r = false; return (l ? Sim.Input.Left : 0) | (r ? Sim.Input.Right : 0) | (b ? Sim.Input.Brake : 0) | (g ? Sim.Input.Gas : 0);
         }
 
         void React()

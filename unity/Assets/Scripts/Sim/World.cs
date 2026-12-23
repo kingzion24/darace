@@ -75,6 +75,11 @@ namespace Darace.Sim
         public readonly Polyline Shore; public readonly Pothole[] Holes; public readonly Hump[] Humps; public readonly PoliceZone[] Police;
         readonly double minX, minY; readonly int cols, rows; readonly List<int>[] roadCells, buildingCells, holeCells, leftCells, humpCells;
 
+        /// <summary>The roads in each square of the map, as strip << 12 | piece.</summary>
+        internal List<int>[] RoadCells => roadCells; public List<int> RoadsNear(double x, double y) => At(roadCells, x, y);
+        /// <summary>How the streets join up.</summary>
+        public readonly RoadNet Net;
+
         public World(MapData d)
         {
             Data = d; Strips = new Strip[d.roads.Length];
@@ -133,6 +138,7 @@ namespace Darace.Sim
                 double tx = d.police[4 * i + 2], ty = d.police[4 * i + 3], n = Math.Sqrt(tx * tx + ty * ty);
                 Police[i] = new PoliceZone { X = d.police[4 * i] / 10.0, Y = d.police[4 * i + 1] / 10.0, Tx = tx / n, Ty = ty / n }; Kerb(Police[i], 0, 0.7, out Police[i].Px, out Police[i].Py);
             }
+            Net = new RoadNet(this);
         }
 
         void Fill(List<int>[] g, int v, double x0, double y0, double x1, double y1)

@@ -59,7 +59,8 @@ namespace Darace
         static Art() { Models.Load = name => Resources.Load<TextAsset>("Models/" + name).bytes; }
         public static Mesh Model(string name) => models.TryGetValue(name, out var m) && m ? m : models[name] = ToMesh(Models.Vehicle(name));
         /// <summary>Turns something into one of the vehicles: its shape and its picture.</summary>
-        public static void Wear(MeshFilter f, string name) { var m = Model(name); if (f.sharedMesh == m) return; f.sharedMesh = m; f.GetComponent<MeshRenderer>().sharedMaterial = Surface("model " + name); }
+        public static void Wear(MeshFilter f, string name) { var m = Model(name); if (f.sharedMesh == m) return; f.sharedMesh = m; f.GetComponent<MeshRenderer>().sharedMaterial = Surface("model " + name.Replace("_far", "")); // the light version of a car has the same picture
+        }
         /// <summary>The see-through version of a vehicle's picture.</summary>
         public static Material Ghost(string name) { string k = "ghost " + name; if (materials.TryGetValue(k, out var m) && m) return m; return materials[k] = new Material(Resources.Load<Shader>("Shaders/Ghost")) { mainTexture = Resources.Load<Texture2D>("Models/" + name) }; }
         static bool fontWatched;

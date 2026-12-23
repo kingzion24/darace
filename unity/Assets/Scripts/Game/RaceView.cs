@@ -25,7 +25,8 @@ namespace Darace
     public class RaceView : MonoBehaviour
     {
         class Puff { public SpriteRenderer R; public float Age, Life; public Vector3 V; public float Grow, Alpha, Spin; public bool Flat, Smoke; }
-        Race race; Camera cam; Transform body; MeshFilter shape; MeshRenderer skin; SpriteRenderer shadow; TextMesh slogan; MaterialPropertyBlock tint; Vector2 prev, prevDir, now, dir; float shake, back, tip; Vector4 sway, swayBefore; Vector2 flow; GameObject lamps, stopLamps; Vector2 camPos, camDir;
+        Race race; Camera cam; Transform body; MeshFilter shape; MeshRenderer skin; SpriteRenderer shadow; TextMesh slogan; MaterialPropertyBlock tint; Vector2 prev, prevDir, now, dir; float shake, back, tip; Vector4 sway, swayBefore; Vector2 flow; GameObject lamps, stopLamps; Transform crew; Vector3 loose, looseV; float shift, shiftWait; int gear; // loose: how far the driver's body is thrown sideways, forward and up
+        MeshFilter arrows, line; float phase; Vector2 phaseAt; Vector2 camPos, camDir;
         readonly List<MeshFilter> cars = new List<MeshFilter>(); readonly List<SpriteRenderer> shades = new List<SpriteRenderer>(); readonly List<Puff> puffs = new List<Puff>(); readonly Dictionary<int, MeshFilter> police = new Dictionary<int, MeshFilter>(); Mesh watching, stopping; int nextPuff; float dustT, exhaustT;
         class CarLamps { public MeshFilter Glow, Beam; } readonly List<CarLamps> carLamps = new List<CarLamps>(); static readonly Dictionary<string, Mesh> lampMeshes = new Dictionary<string, Mesh>();
         public readonly List<Rival> Rivals = new List<Rival>(); public Vector2 Position => now; public Vector2 Heading => dir; public bool Braking;
@@ -35,6 +36,7 @@ namespace Darace
         {
             race = r; foreach (var g in Rivals) Drop(g); Rivals.Clear();
             if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "shadow", -10); shape = Solid(); body = shape.transform; skin = shape.GetComponent<MeshRenderer>(); slogan = TownView.Label(body, "", 0.075f, Config.Sun, -3.13f, 1.21f); }
+            if (crew) Destroy(crew.gameObject); crew = null; if (r.V.Id != "boda") { crew = Art.Solid(body, "Crew", LampMesh(r.V.Id + " crew", () => Models.Crew(r.V.Id)), Art.Surface("paint")).transform; } loose = looseV = Vector3.zero; shift = 0; gear = 0; HideWay();
             Art.Wear(shape, r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; back = Config.CameraBack[Kind]; tip = 0; Snap(); prev = now; prevDir = dir; swayBefore = sway; flow = dir;
             if (lamps) Destroy(lamps); if (stopLamps) Destroy(stopLamps); double hl = r.V.Half, hw = r.V.Radius; bool one = r.V.Id == "boda"; lamps = Glow(body, LampMesh(r.V.Id + " lights", () => MapMesh.Lights(hl, hw, one, false)), "glow").gameObject; stopLamps = Glow(body, LampMesh(r.V.Id + " brake", () => MapMesh.Lights(hl, hw, one, true)), "glow").gameObject; stopLamps.SetActive(false); camPos = now; camDir = dir; shake = 0; foreach (var p in puffs) { p.Age = 99; p.R.enabled = false; }
         }
@@ -81,7 +83,7 @@ namespace Darace
             // the body moves on its springs over the wheels; the bodaboda leans into the turn as a whole, and a bajaji thrown about lifts a wheel
             var rot = Facing(d); tip = Mathf.MoveTowards(tip, race.Tipping ? Mathf.Sign((float)race.Roll) * 10 : 0, dt * (race.Tipping ? 45 : 30)); float lean = race.V.Id == "boda" ? -s4.w * 30 * Mathf.Clamp01(speed / 8) : tip;
             body.localPosition = new Vector3(p.x, p.y, -Mathf.Abs(Mathf.Sin(tip * Mathf.Deg2Rad)) * (float)race.V.Radius); body.localRotation = rot * Quaternion.Euler(0, lean, 0);
-            tint.Clear(); tint.SetVector("_Sway", new Vector4(s4.x, s4.y, s4.z)); skin.SetPropertyBlock(tint); tint.Clear();
+            tint.Clear(); Jiggle(s4, speed, dt); tint.SetVector("_Sway", new Vector4(s4.x, s4.y, s4.z)); if (race.V.Id == "boda") tint.SetVector("_Rider", new Vector4(loose.x, loose.y, loose.z, Mathf.Sin(shift * Mathf.PI))); skin.SetPropertyBlock(tint); tint.Clear();
             var words = slogan.transform; float high = 1.21f - 0.45f; words.localPosition = new Vector3(-s4.x * high, -3.13f - s4.y * high, -(1.21f + s4.z - 3.13f * s4.y)); words.localRotation = Quaternion.AngleAxis(-Mathf.Atan(s4.x) * Mathf.Rad2Deg, Vector3.up) * Quaternion.LookRotation(Vector3.up, Art.Up);
             float dark = TownView.Dark; if (lamps.activeSelf != dark > 0.01f) lamps.SetActive(dark > 0.01f); bool stopping = Braking || race.Held > 0; if (stopLamps.activeSelf != stopping) stopLamps.SetActive(stopping);
             Shader.SetGlobalVector("_DaraceBeam", new Vector4(p.x + d.x * (float)race.V.Half, p.y + d.y * (float)race.V.Half, -0.9f, dark * 2.4f)); Shader.SetGlobalVector("_DaraceBeamDir", new Vector3(d.x, d.y, 0.05f).normalized);
@@ -91,8 +93,8 @@ namespace Darace
             foreach (var c in race.Active)
             {
                 if (n == cars.Count) { cars.Add(Solid()); shades.Add(Art.Stamp(transform, "shadow", -10)); }
-                var k = TrafficKind.All[c.Kind]; var r = cars[n]; var s = shades[n]; if (!r.gameObject.activeSelf) r.gameObject.SetActive(true); s.enabled = true; float late = (c.Stun > 0 ? 0 : (float)c.Speed) * (1 - a) / Race.Hz;
-                var q = new Vector2((float)(c.X - c.Hx * late), (float)-(c.Y - c.Hy * late)); Art.Wear(r, k.Sprite); r.transform.localPosition = q; r.transform.localRotation = Art.Facing(c.Hx, c.Hy) * Quaternion.Euler(0, 0, -(float)c.SideV * 2);
+                var k = TrafficKind.All[c.Kind]; var r = cars[n]; var s = shades[n]; if (!r.gameObject.activeSelf) r.gameObject.SetActive(true); s.enabled = true; float late = (float)c.Now * (1 - a) / Race.Hz;
+                var q = new Vector2((float)(c.X - c.Hx * late), (float)-(c.Y - c.Hy * late)); bool light = c.Far > (r.sharedMesh == Art.Model(k.Sprite) ? 62 * 62 : 55 * 55); Art.Wear(r, light ? k.Sprite + "_far" : k.Sprite); r.transform.localPosition = q; r.transform.localRotation = Art.Facing(c.Hx, c.Hy) * Quaternion.Euler(0, 0, -(float)c.SideV * 2);
                 if (dark > 0.01f) { if (carLamps.Count <= n) carLamps.Add(null); carLamps[n] = Lamps(r.transform, k.Sprite, k.HalfL, k.HalfW, k.Sprite == "traffic_boda", carLamps[n]); }
                 Shade(s, q, r.transform.localRotation, (float)k.HalfL, (float)k.HalfW); n++;
             }
@@ -122,6 +124,34 @@ namespace Darace
             }
             MoveCamera(p, d, speed, dt, cinematic);
         }
+        /// <summary>The driver is not bolted on: his body follows the ride late and wobbles, potholes lift him off the seat, and the boda rider's left foot kicks each gear in.</summary>
+        void Jiggle(Vector4 s, float speed, float dt)
+        {
+            dt = Mathf.Min(dt, 0.04f); var want = new Vector3(-s.w * 0.16f, -(float)race.Pitch * 0.2f, -s.z * 0.9f); looseV += ((want - loose) * 130 - looseV * 6.5f) * dt; loose += looseV * dt; loose = new Vector3(Mathf.Clamp(loose.x, -0.4f, 0.4f), Mathf.Clamp(loose.y, -0.3f, 0.4f), Mathf.Clamp(loose.z, -0.05f, 0.22f));
+            int g = Mathf.FloorToInt(Mathf.Clamp01(speed / (float)race.V.Top) * 3.6f); shiftWait -= dt; shift = Mathf.Max(0, shift - dt * 3.2f); if (g != gear && shiftWait <= 0) { gear = g; shift = 1; shiftWait = 0.45f; looseV += new Vector3(0, 0.9f, 0.25f); }
+            if (!crew) return; bool konda = race.V.Id == "daladala"; float hum = Mathf.Sin(Time.time * 47) * 0.004f; crew.localPosition = konda ? new Vector3(-1.28f - s.x * 0.6f, 0.8f, -0.42f - s.z) : new Vector3(0, 0.1f, -0.62f - s.z - loose.z + hum);
+            crew.localRotation = Quaternion.Euler(-loose.y * 55, 0, 0) * Quaternion.Euler(0, (konda ? -9 : 0) + loose.x * 60, konda ? 25 : 0);
+        }
+
+        // ---- the way: arrows on the road in front of you, and a line on the corner map ----
+        public void HideWay() { if (arrows) arrows.gameObject.SetActive(false); if (line) line.gameObject.SetActive(false); }
+        public void ShowWay(Guide g)
+        {
+            if (!arrows) { arrows = Art.Show(transform, "Way", new Mesh(), Art.Flat(""), 2).GetComponent<MeshFilter>(); line = Art.Show(transform, "Way on the corner map", new Mesh(), Art.Flat(""), 5, TownView.MapLayer).GetComponent<MeshFilter>(); }
+            phase = Mathf.Repeat(phase + Vector2.Dot(now - phaseAt, dir), 9); phaseAt = now; var a = new MeshLists(); var l = new MeshLists(); int n = g.X.Count; double gone = 0, next = 9 - phase + 5;
+            for (int i = 1; i < n; i++)
+            {
+                double dx = g.X[i] - g.X[i - 1], dy = g.Y[i] - g.Y[i - 1], d = System.Math.Sqrt(dx * dx + dy * dy); if (d < 0.01) continue; dx /= d; dy /= d; l.Rect((g.X[i] + g.X[i - 1]) / 2, (g.Y[i] + g.Y[i - 1]) / 2, dx, dy, d / 2 + 2, 4.5, 1, 0xFFC52EFF);
+                for (; next <= gone + d; next += 9)
+                {
+                    if (next > 95) continue; double t = next - gone, x = g.X[i - 1] + dx * t, y = g.Y[i - 1] + dy * t; uint c = 0xFFC52E00u | (uint)(225 * System.Math.Min(1, (100 - next) / 50));
+                    for (int e = -1; e <= 1; e += 2) { int v = a.Vert(x + dx * 2.2, y + dy * 2.2, 0.09, 0, 0, c); a.Vert(x - dx * 0.8 - dy * 1.4 * e, y - dy * 0.8 + dx * 1.4 * e, 0.09, 0, 0, c); a.Vert(x - dx * 2.6 - dy * 1.4 * e, y - dy * 2.6 + dx * 1.4 * e, 0.09, 0, 0, c); a.Vert(x + dx * 0.4, y + dy * 0.4, 0.09, 0, 0, c); a.Quad(v, v + 1, v + 2, v + 3); }
+                }
+                gone += d;
+            }
+            Destroy(arrows.sharedMesh); Destroy(line.sharedMesh); arrows.sharedMesh = Art.ToMesh(a); line.sharedMesh = Art.ToMesh(l); arrows.gameObject.SetActive(a.Count > 0); line.gameObject.SetActive(l.Count > 0);
+        }
+
         /// <summary>The traffic police close by. They look up and down the road; whoever caught you turns to you with a hand up.</summary>
         void Watchers(Vector2 p, float dt)
         {

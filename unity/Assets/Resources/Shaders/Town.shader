@@ -6,6 +6,7 @@ Shader "Darace/Town"
         _MainTex ("Surface", 2D) = "white" {} [NoScaleOffset] _Detail ("Direction and roughness", 2D) = "bump" {}
         _Lit ("Lights at night: 1 windows, 2 shops", Float) = 0
         _Sway ("A vehicle's body on its springs: roll, pitch, height", Vector) = (0,0,0,0)
+        _Rider ("The rider: sideways, forward, bounce, foot", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -20,9 +21,9 @@ Shader "Darace/Town"
             #pragma fragment Frag
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #include "Darace.cginc"
-            float _Lit; float4 _Sway;
+            float _Lit; float4 _Sway, _Rider;
             #include "Sway.cginc"
-            Pixel TownVert(Point v) { v.vertex.xyz = Sprung(v.vertex.xyz, _Sway); return Vert(v); }
+            Pixel TownVert(Point v) { v.vertex.xyz = Sprung(Riding(v.vertex.xyz, v.color.a, _Rider), _Sway); return Vert(v); }
             // some rooms have a lamp on; open shops light up their shelves, and the signs above them
             float3 Lamps(float2 uv, float3 c, float rough, float seed)
             {
@@ -49,10 +50,10 @@ Shader "Darace/Town"
             #pragma fragment ShadowFrag
             #pragma multi_compile_shadowcaster
             #include "UnityCG.cginc"
-            float4 _Sway;
+            float4 _Sway, _Rider;
             #include "Sway.cginc"
             struct Cast { V2F_SHADOW_CASTER; };
-            Cast ShadowVert(appdata_base v) { Cast o; v.vertex.xyz = Sprung(v.vertex.xyz, _Sway); TRANSFER_SHADOW_CASTER_NORMALOFFSET(o) return o; }
+            Cast ShadowVert(appdata_full v) { Cast o; v.vertex.xyz = Sprung(Riding(v.vertex.xyz, v.color.a, _Rider), _Sway); TRANSFER_SHADOW_CASTER_NORMALOFFSET(o) return o; }
             float4 ShadowFrag(Cast i) : SV_Target { SHADOW_CASTER_FRAGMENT(i) }
             ENDCG
         }

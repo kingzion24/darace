@@ -14,7 +14,7 @@ namespace Darace
         static readonly Vector2 Mid = new Vector2(0.5f, 0.5f), Top = new Vector2(0.5f, 1), TL = new Vector2(0, 1), TR = new Vector2(1, 1), Low = new Vector2(0.5f, 0), BL = Vector2.zero, BR = new Vector2(1, 0);
         static readonly Color Ink = Config.Ink, Cream = Config.Cream, Dim = new Color(0.08f, 0.09f, 0.17f, 0.62f), Soft = new Color(0.08f, 0.09f, 0.17f, 0.65f);
         // race screen
-        Text clock, street, speed, place, banner, sub; Image left, right, brake, warn; Text warnText; RectTransform goal, me; float bannerUntil; readonly List<RectTransform> dots = new List<RectTransform>();
+        Text clock, street, speed, place, banner, sub; Image left, right, brake, gas, warn; RectTransform turnArrow; Text turnText, turnStreet, goText; Text warnText; RectTransform goal, me; float bannerUntil; readonly List<RectTransform> dots = new List<RectTransform>();
 
         public void Init(App a)
         {
@@ -23,6 +23,8 @@ namespace Darace
             if (!EventSystem.current) { var e = new GameObject("Events"); e.transform.SetParent(transform, false); e.AddComponent<EventSystem>(); e.AddComponent<StandaloneInputModule>(); }
             corner = new RenderTexture(256, 256, 16) { name = "Corner map" }; var c = new GameObject("Corner map camera"); c.transform.SetParent(transform, false); cornerCam = c.AddComponent<Camera>(); cornerCam.enabled = false; cornerCam.orthographic = true; cornerCam.orthographicSize = 170; cornerCam.cullingMask = 1 << TownView.MapLayer; cornerCam.targetTexture = corner; cornerCam.clearFlags = CameraClearFlags.SolidColor; cornerCam.backgroundColor = new Color(0.14f, 0.16f, 0.26f, 1); cornerCam.nearClipPlane = 1; cornerCam.farClipPlane = 100;
         }
+        /// <summary>Interface units as dots on this screen.</summary>
+        public float Pixels(float units) => units * canvas.scaleFactor;
         void Update() { scaler.matchWidthOrHeight = Screen.width > Screen.height * 0.5625f ? 1 : 0; }
 
         RectTransform Clear(string name, bool dim)
@@ -59,23 +61,26 @@ namespace Darace
         }
 
         // ------------------------------------------------------------------ briefing: three ways to get there
-        public void Briefing(RoadsReply roads, string note, Action go)
+        public void Briefing(RoadsReply roads, int picked, Action<int> pick, Action go)
         {
             var p = Clear("Briefing", true); var r = app.World.Routes[app.RouteIndex]; Ui.Label(p, Config.GameName, 58, Config.Sun, Top, 0, -40, 1000, 80, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, $"Get from {r.From} to {r.To}. Earliest one there wins.", 44, Cream, Top, 0, -122, 1000, 64);
-            var pic = new MapPicture(app.World, r, 720, 620); if (mapTexture) Destroy(mapTexture); mapTexture = new Texture2D(pic.W, pic.H, TextureFormat.RGBA32, false); mapTexture.LoadRawTextureData(pic.Pixels); mapTexture.Apply(false, true);
+            var pic = new MapPicture(app.World, r, 720, 620, picked); if (mapTexture) Destroy(mapTexture); mapTexture = new Texture2D(pic.W, pic.H, TextureFormat.RGBA32, false); mapTexture.LoadRawTextureData(pic.Pixels); mapTexture.Apply(false, true);
             var frame = Ui.Panel(p, Top, 0, -205, 1000, 866, Cream); var raw = Ui.Box(frame.transform, "Map", Mid, 0, 0, 964, 830).gameObject.AddComponent<RawImage>(); raw.texture = mapTexture; raw.raycastTarget = false;
-            var l = r.Ways[0].Line; Pin(raw.rectTransform, pic, l.X[0], l.Y[0], r.From); Pin(raw.rectTransform, pic, r.FinishX, r.FinishY, r.To);
-            var way = r.Suggested; var row = Ui.Panel(p, Top, 0, -1086, 1000, 90, Config.Red); Ui.Label(row.transform, "We suggest " + way.Name, 46, Color.white, new Vector2(0, 0.5f), 34, 0, 730, 80, TextAnchor.MiddleLeft); Ui.Label(row.transform, $"{way.Km:0.0} km", 42, Color.white, new Vector2(1, 0.5f), -34, 0, 190, 70, TextAnchor.MiddleRight);
-            Ui.Label(p, "There is a faster road. Do you know it?", 46, Config.Sun, Top, 0, -1186, 1000, 66); int all = 0; if (roads != null) foreach (var q in roads.roads) all += q.drivers;
-            Ui.Label(p, all == 0 ? "Nobody has finished yet. You will be the first." : "What other drivers picked", 38, Cream, Top, 0, -1256, 1000, 54, TextAnchor.MiddleCenter, Art.Text);
-            if (all > 0) for (int i = 0; i < roads.roads.Length && i < 4; i++)
+            var l = r.Ways[0].Line; var used = new List<Vector2> { Spot(pic, l.X[0], l.Y[0]), Spot(pic, r.FinishX, r.FinishY) }; // names to steer by, where there is room
+            void Name(string n, double x, double y, Color c) { var a = Spot(pic, x, y); if (a.x < 0.04f || a.x > 0.8f || a.y < 0.03f || a.y > 0.97f) return; foreach (var o in used) if (Mathf.Abs(o.y - a.y) < 0.045f && Mathf.Abs(o.x - a.x) < 0.3f) return; used.Add(a); var dot = Ui.Box(raw.transform, "Place", a, 0, 0, 16, 16); dot.pivot = Mid; Ui.Paint(dot, c, "ui_dot", false); var t = Ui.Label(raw.transform, n, 27, Ink, a, 0, 0, 300, 34, TextAnchor.MiddleLeft); t.rectTransform.pivot = new Vector2(-0.05f, 0.5f); }
+            foreach (var q in app.World.Data.landmarks) Name(TownView.Known(q.n), q.x / 10.0, q.y / 10.0, Config.Red); foreach (var q in app.World.Data.places) Name(q.n, q.x, q.y, Ink);
+            Pin(raw.rectTransform, pic, l.X[0], l.Y[0], r.From); Pin(raw.rectTransform, pic, r.FinishX, r.FinishY, r.To); Ui.Label(p, "Pick your road. We guide you all the way.", 46, Config.Sun, Top, 0, -1080, 1000, 62);
+            for (int i = 0; i < r.Ways.Length; i++)
             {
-                var q = roads.roads[i]; var bar = Ui.Panel(p, Top, 0, -1316 - i * 66, 1000, 60, Soft); var part = Ui.Panel(bar.transform, new Vector2(0, 0.5f), 0, 0, Mathf.Max(60, 1000f * q.drivers / all), 60, Config.Sea); part.raycastTarget = false;
-                Ui.Label(bar.transform, q.way < 0 ? "Their own road" : r.Ways[q.way].Name, 36, Color.white, new Vector2(0, 0.5f), 26, 0, 700, 54, TextAnchor.MiddleLeft); Ui.Label(bar.transform, q.drivers == 1 ? "1 driver" : q.drivers + " drivers", 34, Color.white, new Vector2(1, 0.5f), -26, 0, 240, 54, TextAnchor.MiddleRight);
+                int k = i, drivers = 0; if (roads != null) foreach (var q in roads.roads) if (q.way == i) drivers = q.drivers; bool on = i == picked; var row = Ui.Panel(p, Top, 0, -1152 - i * 112, 1000, 102, on ? Config.Red : Soft); Ui.Click(row.rectTransform, () => pick(k)); var w = r.Ways[i];
+                Ui.Label(row.transform, w.Name, 42, Color.white, new Vector2(0, 1), 30, -6, 700, 54, TextAnchor.MiddleLeft); Ui.Label(row.transform, (w == r.Suggested ? "We suggest this one" : "") + (drivers > 0 ? (w == r.Suggested ? ", " : "") + (drivers == 1 ? "1 driver took it" : drivers + " drivers took it") : ""), 28, Cream, new Vector2(0, 0), 30, 6, 700, 38, TextAnchor.MiddleLeft, Art.Text);
+                Ui.Label(row.transform, $"{w.Km:0.0} km", 42, Color.white, new Vector2(1, 0.5f), -30, 0, 190, 70, TextAnchor.MiddleRight);
             }
-            Ui.Label(p, "Map © OpenStreetMap contributors, Overture Maps", 26, Cream, Low, 0, 8, 1000, 36, TextAnchor.MiddleCenter, Art.Text); Ui.Label(p, note, 36, Cream, Low, 0, 206, 1000, 56, TextAnchor.MiddleCenter, Art.Text);
+            Ui.Label(p, "One of the others is faster. Do you know which?", 38, Cream, Top, 0, -1494, 1000, 54, TextAnchor.MiddleCenter, Art.Text);
+            Ui.Label(p, "Map © OpenStreetMap contributors, Overture Maps", 26, Cream, Low, 0, 8, 1000, 36, TextAnchor.MiddleCenter, Art.Text); Ui.Label(p, "Lost? The arrows on the road bring you back.", 34, Cream, Low, 0, 200, 1000, 50, TextAnchor.MiddleCenter, Art.Text);
             Ui.Button(p, "GO!", 70, Config.Red, Color.white, Low, 135, 40, 730, 150, go); Ui.Button(p, "Back", 36, Cream, Ink, BL, 40, 40, 250, 150, app.OpenMenu);
         }
+        static Vector2 Spot(MapPicture pic, double x, double y) { pic.Find(x, y, out float u, out float v); return new Vector2(u, v); }
         static void Pin(RectTransform map, MapPicture pic, double x, double y, string name)
         {
             pic.Find(x, y, out float u, out float v); var a = new Vector2(u, v); var dot = Ui.Box(map, "Pin", a, 0, 0, 44, 44); dot.pivot = Mid; Ui.Paint(dot, Ink, "ui_dot", false); var tag = Ui.Panel(map, a, 0, 0, 230, 62, Ink); tag.rectTransform.pivot = new Vector2(u > 0.65f ? 1.12f : -0.12f, 0.5f); tag.raycastTarget = false; Ui.Label(tag.transform, name, 40, Config.Sun, Mid, 0, 0, 210, 54);
@@ -110,16 +115,25 @@ namespace Darace
             Ui.Button(p, "Quit", 26, Cream, Ink, TR, -28, -334, 140, 66, app.OpenMenu);
             warn = Ui.Panel(p, Top, 0, -330, 520, 110, Config.Red); warnText = Ui.Label(warn.transform, "POLISI! Under 50", 54, Color.white, Mid, 0, 0, 490, 100); warn.gameObject.SetActive(false);
             banner = Ui.Label(p, "", 170, Color.white, Mid, 0, 250, 1000, 230, TextAnchor.MiddleCenter, Art.Display); Ui.Shadow(banner); sub = Ui.Label(p, "", 48, Cream, Mid, 0, 100, 1000, 80); Ui.Shadow(sub);
-            left = Pad(p, BL, 40, "ui_steer", false); right = Pad(p, BR, -40, "ui_steer", true); brake = Pad(p, Low, 0, "ui_brake", false); speed = Ui.Label(p, "0", 76, Color.white, Low, 0, 290, 300, 90); Ui.Shadow(speed);
+            left = Pad(p, BL, 40, "ui_steer", false); right = Pad(p, BL, 292, "ui_steer", true); brake = Pad(p, BR, -292, "", false, "BRAKE"); gas = Pad(p, BR, -40, "", false, "GAS"); speed = Ui.Label(p, "0", 76, Color.white, Low, 0, 310, 300, 90); Ui.Shadow(speed);
+            var way = Ui.Panel(p, Top, 54, -28, 300, 292, Soft); turnArrow = Ui.Picture(way.transform, "ui_arrow", Mid, 0, 62, 118, 118).rectTransform; turnText = Ui.Label(way.transform, "", 46, Config.Sun, Low, 0, 92, 284, 54); turnStreet = Ui.Label(way.transform, "", 30, Color.white, Low, 0, 52, 284, 40); goText = Ui.Label(way.transform, "", 28, Cream, Low, 0, 12, 284, 38, TextAnchor.MiddleCenter, Art.Text);
         }
-        static Image Pad(Transform p, Vector2 a, float x, string icon, bool flip) { var r = Ui.Box(p, icon, a, x, 60, 230, 230); var i = Ui.Paint(r, Color.white, "ui_round", false); var g = Ui.Picture(r, icon, Mid, 0, 0, 130, 130); if (flip) g.rectTransform.localScale = new Vector3(-1, 1, 1); return i; }
+        static Image Pad(Transform p, Vector2 a, float x, string icon, bool flip, string word = null) { var r = Ui.Box(p, word ?? icon, a, x, 60, 236, 236); var i = Ui.Paint(r, Color.white, "ui_round", false); if (word != null) { Ui.Shadow(Ui.Label(r, word, 46, Color.white, Mid, 0, 0, 200, 80)); return i; } var g = Ui.Picture(r, icon, Mid, 0, 0, 130, 130); if (flip) g.rectTransform.localScale = new Vector3(-1, 1, 1); return i; }
+        /// <summary>The next turn, big enough to read at speed.</summary>
+        public void Lead(Guide g, string to, float km)
+        {
+            if (!turnArrow) return; bool back = g.Back || g.Lost; turnArrow.localRotation = Quaternion.Euler(0, 0, g.Back ? 180 : g.Turn < 0 ? 90 : g.Turn > 0 ? -90 : 0); int m = Mathf.Max(10, Mathf.RoundToInt((float)g.TurnIn / 10) * 10);
+            turnText.text = g.Lost ? "Find a road" : g.Back ? "Turn round" : g.Turn == 0 ? "Straight on" : (g.Turn < 0 ? "Left" : "Right") + (g.TurnIn < 15 ? " now" : $" in {m} m"); turnText.color = back && Time.time % 0.6f < 0.3f ? Config.Red : Config.Sun; turnStreet.text = g.Lost || g.Back ? "" : g.Street; goText.text = $"{to} {km:0.0} km";
+        }
+        /// <summary>The part of town you are in.</summary>
+        static string Area(Race race) { string n = ""; double best = 330 * 330; foreach (var q in race.World.Data.places) { double dx = q.x - race.X, dy = q.y - race.Y, d = dx * dx + dy * dy; if (d < best) { best = d; n = q.n; } } return n; }
         public void Say(string big, string small, float seconds) { if (!banner) return; banner.text = big; sub.text = small; bannerUntil = Time.time + seconds; }
 
         public void Tick(Race race, RaceView view, Sim.Input input, int position, int of)
         {
             if (!clock) return; clock.text = Config.Clock((int)(race.Tick * 1000L / Race.Hz)); speed.text = Mathf.RoundToInt((float)Math.Max(0, race.Speed) * 3.6f) + " km/h"; place.text = of > 1 ? $"{position} of {of}" : ""; place.transform.parent.gameObject.SetActive(of > 1);
-            string s = race.StripUnder >= 0 && race.OnRoad ? race.World.Strips[race.StripUnder].Name : ""; if (s != "") street.text = s; else if (!race.OnRoad) street.text = "Off the road"; street.transform.parent.gameObject.SetActive(street.text != "");
-            Lit(left, input == Sim.Input.Left); Lit(right, input == Sim.Input.Right); Lit(brake, (input & Sim.Input.Brake) != 0); if (Time.time > bannerUntil && banner.text != "") banner.text = sub.text = "";
+            string s = race.StripUnder >= 0 && race.OnRoad ? race.World.Strips[race.StripUnder].Name : ""; string area = Area(race); if (area != "") s = s == "" ? area : s + ", " + area; if (s != "") street.text = s; else if (!race.OnRoad) street.text = "Off the road"; street.transform.parent.gameObject.SetActive(street.text != "");
+            Lit(left, (input & Sim.Input.Left) != 0); Lit(right, (input & Sim.Input.Right) != 0); Lit(gas, (input & Sim.Input.Gas) != 0); Lit(brake, (input & Sim.Input.Brake) != 0); if (Time.time > bannerUntil && banner.text != "") banner.text = sub.text = "";
             // the nearest policeman ahead or close by, and whether he is looking your way
             int cop = -1; double close = 80 * 80; for (int i = 0; i < race.World.Police.Length; i++) { var z = race.World.Police[i]; double dx = z.Px - race.X, dy = z.Py - race.Y, d = dx * dx + dy * dy; if (d < close && (d < 144 || dx * race.Hx + dy * race.Hy > 0)) { close = d; cop = i; } }
             bool eyes = cop >= 0 && race.Watched(cop), bad = race.Doing != Offence.None || race.Speed > Race.SpeedLimit + 0.8; warn.gameObject.SetActive(cop >= 0 && race.Held <= 0); warn.color = !eyes ? Config.Green : bad && Time.time % 0.4f < 0.2f ? Config.Blue : Config.Red;

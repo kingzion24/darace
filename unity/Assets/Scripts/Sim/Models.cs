@@ -147,7 +147,22 @@ namespace Darace.Sim
             {
                 for (int k = 0; k < 3; k++) { m.Pos.Add(BitConverter.ToSingle(b, o + 4 * k)); m.Nrm.Add((sbyte)b[o + 12 + k] / 127f); } m.Uv.Add(BitConverter.ToSingle(b, o + 16)); m.Uv.Add(BitConverter.ToSingle(b, o + 20)); for (int k = 0; k < 4; k++) m.Col.Add(255);
             }
-            for (int i = 0; i < t; i++, o += 2) m.Tri.Add(BitConverter.ToUInt16(b, o)); return m;
+            for (int i = 0; i < t; i++, o += 2) m.Tri.Add(BitConverter.ToUInt16(b, o)); if (name == "boda") Loosen(m); return m;
+        }
+        /// <summary>Marks the parts of the bodaboda rider that move, in the last part of the colour: his body (0 moves fully, 125 not at all) and his left foot (130 fully, 252 not at all). See Sway.cginc.</summary>
+        static void Loosen(MeshLists m)
+        {
+            double Ease(double t) { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); }
+            for (int i = 0; i < m.Count; i++)
+            {
+                double x = m.Pos[3 * i], y = m.Pos[3 * i + 1], z = -m.Pos[3 * i + 2], body = Ease((z - 1.1) / 0.4) * (1 - Ease((y - 0.1) / 0.32)) * Ease((y + 0.5) / 0.08), foot = x < -0.17 && y > -0.26 && y < 0.24 ? Ease((0.8 - z) / 0.4) : 0;
+                if (body > 0.01) m.Col[4 * i + 3] = (byte)(125 * (1 - body)); else if (foot > 0.01) m.Col[4 * i + 3] = (byte)(252 - 122 * foot);
+            }
+        }
+        /// <summary>The bajaji's driver on his seat, hands on the bar; and the daladala's konda, who hangs out of the door on the left. Both stand at their own middle so that they can sway.</summary>
+        public static MeshLists Crew(string vehicle)
+        {
+            var m = new ModelMaker().Local(); if (vehicle == "bajaji") m.Person(0, 0, 0, 0x2F6F4AFF, 0x23283AFF, 0x5A3826FF, true, null, new[] { 0.24, 0.42, 0.42 }, 0.06); else m.Person(0, 0, 0, 0xC8452EFF, 0x23283AFF, 0x5A3826FF, false, null, new[] { 0.16, 0.3, 1.45 }, 0.02); return m.Mesh;
         }
         /// <summary>Adds a detailed model that stands still, facing (hx, hy). With a colour it is made of that alone, like a statue.</summary>
         public static void Stand(SurfaceSet s, string name, double x, double y, double hx, double hy, double z = 0, uint? colour = null)
