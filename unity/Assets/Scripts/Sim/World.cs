@@ -112,7 +112,8 @@ namespace Darace.Sim
         /// <summary>How the streets join up.</summary>
         public readonly RoadNet Net;
 
-        public World(MapData d)
+        /// <param name="look">False on the score server: the buildings that are only looked at are left out to save memory. The ones a vehicle can hit always stay, or a race would go differently there than on the phone.</param>
+        public World(MapData d, bool look = true)
         {
             Data = d; land = d.ground != null && d.ground.h != null && d.ground.h.Length > 0 ? d.ground : null; Strips = new Strip[d.roads.Length];
             double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -131,13 +132,14 @@ namespace Darace.Sim
                 for (int k = 1; k < l.X.Length; k++)
                     Fill(roadCells, i << 12 | k, Math.Min(l.X[k], l.X[k - 1]) - pad, Math.Min(l.Y[k], l.Y[k - 1]) - pad, Math.Max(l.X[k], l.X[k - 1]) + pad, Math.Max(l.Y[k], l.Y[k - 1]) + pad);
             }
-            Buildings = new Building[d.buildings.Length / 8];
-            for (int i = 0; i < Buildings.Length; i++)
+            var houses = new List<Building>(d.buildings.Length / 8);
+            for (int i = 0; i < d.buildings.Length / 8; i++)
             {
                 int o = i * 8; var q = d.buildings; double ux = q[o + 2], uy = q[o + 3], n = Math.Sqrt(ux * ux + uy * uy);
                 var b = new Building { X = q[o] / 10.0, Y = q[o + 1] / 10.0, Ux = ux / n, Uy = uy / n, W = q[o + 4] / 10.0, D = q[o + 5] / 10.0, H = q[o + 6] / 10.0, Style = q[o + 7] % Back, Behind = q[o + 7] >= Back };
-                Buildings[i] = b; if (b.Behind && RoadGap(b.X, b.Y, out _) - Math.Sqrt(b.W * b.W + b.D * b.D) > Verge) continue; double r = Math.Sqrt(b.W * b.W + b.D * b.D) + 3; Fill(buildingCells, i, b.X - r, b.Y - r, b.X + r, b.Y + r);
+                bool far = b.Behind && RoadGap(b.X, b.Y, out _) - Math.Sqrt(b.W * b.W + b.D * b.D) > Verge; if (far && !look) continue; int at = houses.Count; houses.Add(b); if (far) continue; double r = Math.Sqrt(b.W * b.W + b.D * b.D) + 3; Fill(buildingCells, at, b.X - r, b.Y - r, b.X + r, b.Y + r);
             }
+            Buildings = houses.ToArray(); if (!look) d.buildings = new int[0];
             Routes = new Route[d.routes.Length];
             for (int i = 0; i < Routes.Length; i++)
             {

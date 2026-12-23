@@ -17,9 +17,9 @@ var app = builder.Build(); app.UseResponseCompression();
 string dataDir = Environment.GetEnvironmentVariable("DATA_DIR") ?? "data", web = Path.GetFullPath(Environment.GetEnvironmentVariable("WEB_DIR") ?? "web");
 bool proxied = Environment.GetEnvironmentVariable("TRUST_PROXY") == "1";
 Directory.CreateDirectory(dataDir);
-// one town for each race, in the order of the menu. The rows behind are only looked at, so the server leaves them out.
+// one town for each race, in the order of the menu, without the buildings that are only looked at
 var maps = Path.Combine(AppContext.BaseDirectory, "Maps"); T Read<T>(string name) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(maps, name + ".json")), new JsonSerializerOptions { IncludeFields = true });
-var worlds = Read<RaceList>("races").races.Select(r => { var d = Read<MapData>(r.id); d.buildings = d.buildings.Chunk(8).Where(b => b[7] < World.Back).SelectMany(b => b).ToArray(); return new World(d); }).ToArray();
+var worlds = Read<RaceList>("races").races.Select(r => new World(Read<MapData>(r.id), look: false)).ToArray();
 
 string cs = new SqliteConnectionStringBuilder { DataSource = Path.Combine(dataDir, "darace.db") }.ToString();
 SqliteConnection Open() { var c = new SqliteConnection(cs); c.Open(); return c; }

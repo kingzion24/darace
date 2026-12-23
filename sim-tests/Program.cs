@@ -19,11 +19,11 @@ class Program
         string dir = AppContext.BaseDirectory; while (!Directory.Exists(Path.Combine(dir, "unity/Assets/Resources/Maps"))) dir = Path.GetDirectoryName(dir);
         T Read<T>(string name) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(dir, "unity/Assets/Resources/Maps", name + ".json")), new JsonSerializerOptions { IncludeFields = true });
         Handling(); Slopes(); Sky(); // give the name of a race to test only that one
-        Parallel.ForEach(Read<RaceList>("races").races.Where(r => a.Length == 0 || a.Contains(r.id)), r => { said = new List<string>(); try { Town(new World(Read<MapData>(r.id)), r); } catch (Exception e) { Check(false, r.id + ": " + e); } var all = said; said = null; lock (typeof(Program)) foreach (var line in all) Console.WriteLine(line); });
+        Parallel.ForEach(Read<RaceList>("races").races.Where(r => a.Length == 0 || a.Contains(r.id)), r => { said = new List<string>(); try { Town(new World(Read<MapData>(r.id)), new World(Read<MapData>(r.id), look: false), r); } catch (Exception e) { Check(false, r.id + ": " + e); } var all = said; said = null; lock (typeof(Program)) foreach (var line in all) Console.WriteLine(line); });
         return bad == 0 ? 0 : 1;
     }
 
-    static void Town(World w, RaceInfo info)
+    static void Town(World w, World server, RaceInfo info)
     {
         Say($"---- {info.from} to {info.to}: {w.Strips.Length} streets, {w.Buildings.Length} buildings"); Check(w.Routes[0].Id == info.id, "the map is the one the menu names"); Lights(w);
         for (int route = 0; route < w.Routes.Length; route++) for (int v = 0; v < 3; v++)
@@ -41,14 +41,28 @@ class Program
             var free = new Race(w, route, v, false); var fb = new Bot(free); while (!free.Finished && free.Tick < Race.MaxTicks) free.Step(fb.Next());
             Say($"      empty road: {free.Tick / 60.0:0.00}s");
             if (best.b.Length == 0) continue;
-            var sw = Stopwatch.StartNew(); int again = Replay.Verify(w, route, v, best.b); Check(again == best.t, $"{id} replays to the same tick ({sw.ElapsedMilliseconds} ms)");
+            var sw = Stopwatch.StartNew(); int again = Replay.Verify(server, route, v, best.b); Check(again == best.t, $"{id} replays to the same tick on the score server ({sw.ElapsedMilliseconds} ms)");
             Check(Replay.Verify(w, route, (v + 1) % 3, best.b) != best.t, id + " replay does not count for another vehicle");
         }
-        Police(w); Crashes(w); Pedals(w); Cars(w); Steering(w); Guides(w); Hills(w); Flyovers(w); Beside(w); Mwendokasi(w);
+        Swerving(w, server); Police(w); Crashes(w); Pedals(w); Cars(w); Steering(w); Guides(w); Hills(w); Flyovers(w); Beside(w); Mwendokasi(w);
         Check(Replay.Verify(w, 0, 0, new byte[] { 255, 255, 255, 255, 255, 255 }) == -1, "garbage replay is refused");
         Check(Replay.Verify(w, 0, 0, new byte[] { 80 }) == -1, "unfinished replay is refused");
     }
 
+    /// <summary>The score server leaves out the buildings nobody can hit. A driver who often leaves the road, among trees and houses, must get the same time from it.</summary>
+    static void Swerving(World w, World server)
+    {
+        int same = 0, other = 0, cut = w.Buildings.Length - server.Buildings.Length; for (int v = 0; v < 3; v++) for (int way = 0; way < 3; way++)
+        {
+            var r = new Race(w, 0, v); var bot = new Bot(r, way) { Care = 0.9 }; var rec = new Replay(); uint luck = (uint)(v * 31 + way * 7 + 106); int left = 0; Input pull = Input.None; while (!r.Finished && r.Tick < Race.MaxTicks)
+            {
+                var i = bot.Next(); luck = luck * 1664525u + 1013904223u; if (left > 0) { left--; i = (i & ~(Input.Left | Input.Right)) | pull; } else if ((luck >> 8) % 500 == 0) { left = 25 + (int)((luck >> 20) % 40); pull = (luck >> 5) % 2 == 0 ? Input.Left : Input.Right; }
+                rec.Add(i); r.Step(i);
+            }
+            var check = new Race(server, 0, v); foreach (var k in Replay.Decode(rec.ToBytes())) for (int i = 0; i < k.Value; i++) check.Step(k.Key); if (check.Tick == r.Tick && check.X == r.X && check.Y == r.Y) same++; else other++; // compared also when it never got there
+        }
+        Check(other == 0 && cut > 0, $"the score server, with {cut} buildings fewer, follows a swerving driver exactly ({same} drives the same, {other} not)");
+    }
     /// <summary>Drives past every policeman, wrong way, too fast and politely, starting at different moments of his looking about.</summary>
     static void Police(World w)
     {
