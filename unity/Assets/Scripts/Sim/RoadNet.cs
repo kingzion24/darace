@@ -50,6 +50,7 @@ namespace Darace.Sim
         List<int> Around(double x, double y) { var o = new List<int>(); foreach (int v in w.RoadsNear(x, y)) if (!o.Contains(v >> 12)) o.Add(v >> 12); return o; }
         void Add(int i, double si, int j, double sj)
         {
+            if (Math.Abs(w.Strips[i].LiftAt(si) - w.Strips[j].LiftAt(sj)) > 1) return; // one passes over the other
             foreach (var q in Joints[i]) if (q.B == j && Math.Abs(q.SA - si) < 7 && Math.Abs(q.SB - sj) < 7) return;
             Joints[i].Add(new Joint { A = i, B = j, SA = si, SB = sj }); Joints[j].Add(new Joint { A = j, B = i, SA = sj, SB = si });
         }
@@ -176,12 +177,12 @@ namespace Darace.Sim
         }
 
         /// <summary>Works out the way on from where the player is. Look is how many metres ahead to show.</summary>
-        public void Update(double x, double y, double hx, double hy, double look = 160)
+        public void Update(double x, double y, double hx, double hy, double look = 160, double level = 0)
         {
             X.Clear(); Y.Clear(); Turn = 0; TurnIn = 0; Back = Lost = false; int i = -1; double s = 0, low = 1e17; Node to = null; int dir = 1; bool here = false; var done = new List<int>();
             foreach (int v in w.RoadsNear(x, y))
             {   // of all streets the player touches: the one from which they arrive soonest, unless they clearly drive along another
-                int k = v >> 12; if (done.Contains(k) || !Use(k)) continue; done.Add(k); var r = w.Strips[k]; double gap = net.Nearest(k, x, y, out double at0) - r.Half; r.Line.Sample(at0, out _, out _, out var tx, out var ty); double facing = tx * hx + ty * hy, away = Math.Max(0, gap) * 1.2 + (k == strip ? 0 : 0.4);
+                int k = v >> 12; if (done.Contains(k) || !Use(k)) continue; done.Add(k); var r = w.Strips[k]; double gap = net.Nearest(k, x, y, out double at0) - r.Half; if (Math.Abs(r.LiftAt(at0) - level) > 1.2) continue; r.Line.Sample(at0, out _, out _, out var tx, out var ty); double facing = tx * hx + ty * hy, away = Math.Max(0, gap) * 1.2 + (k == strip ? 0 : 0.4);
                 void Try(Node a, int d, double t) { t += away + (1 - d * facing) * (r.OneWay ? 4 : 3) + (k == strip && d != side ? 0.6 : 0); if (t < low) { low = t; i = k; s = at0; to = a; dir = d; here = a == null; SecondsLeft = t; } }
                 if (k == GoalStrip && Math.Abs(goalS - at0) < 400 && (goalS >= at0 || !r.OneWay)) Try(null, goalS >= at0 ? 1 : -1, Cost(k, at0, goalS));
                 Node ahead = null, behind = null; foreach (var a in on[k]) { if (a.S >= at0 && ahead == null) ahead = a; if (a.S <= at0) behind = a; if (Math.Abs(a.S - at0) < 9 && a.Left < 1e16 && a.Next != null && a.Next.Strip != k) Try(a, facing >= 0 || r.OneWay ? 1 : -1, a.Left + 0.3); } // inside a junction you can still turn

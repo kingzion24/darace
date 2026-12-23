@@ -194,7 +194,7 @@ namespace Darace.Sim
                 for (int i = 0; i < 3; i++) { w.Kerb(z, i * 1.6 - 5, 0.35, out var cx, out var cy); At(cx, cy, 0, 1, Cone); } w.Kerb(z, -40, 0.9, out var gx, out var gy); At(gx, gy, z.Tx, z.Ty, m => m.Rod(0, 0.05, 0, 0, 0.05, 2.3, 0.05, 0.05, Steel));
             }
             foreach (var s in w.Data.signs) At(s.x / 10.0, s.y / 10.0, 0, 1, m => m.Rod(0, 0, 0, 0, 0, 3.2, 0.06, 0.05, Steel));
-            foreach (var q in w.Data.named) { Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out _, out var wide, out var high); uint c = q.n.Length % 3 == 0 ? 0x16305AFFu : q.n.Length % 3 == 1 ? 0x23262BFFu : 0x7A1F1CFFu; At(x, y, tx, ty, m => m.Box(0.03, 0.12, wide, z - high, z + high, c)); }
+            foreach (var q in w.Data.named) { Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out _, out var wide, out var high); uint c = q.n.Length % 3 == 0 ? 0x16305AFFu : q.n.Length % 3 == 1 ? 0x23262BFFu : 0x7A1F1CFFu; put(x, y, s => { s.Foot.Hold(w.FloorAt(x + tx, y + ty)); new ModelMaker(s.On("paint")).Place(x, y, tx, ty).Box(0.03, 0.12, wide, z - high, z + high, c); s.Foot.Follow(); }); }
             foreach (var q in w.Data.stops) put(q.x / 10.0, q.y / 10.0, s => Landmarks.Station(s, q));
         }
         /// <summary>The number of the block of town a point is in, and the middle of a block from its number.</summary>

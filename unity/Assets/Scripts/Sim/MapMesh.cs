@@ -3,6 +3,16 @@ using System.Collections.Generic;
 
 namespace Darace.Sim
 {
+    /// <summary>What a mesh stands on. Heights are counted from the ground under each point, or, for a building, all from one floor.</summary>
+    public class Footing
+    {
+        readonly World w; bool held; double floor; public Footing(World world) { w = world; }
+        /// <summary>From here on everything stands level on one floor. What touches the ground goes down into it, so nothing hangs over a slope.</summary>
+        public void Hold(double at) { held = true; floor = at; }
+        public void Follow() { held = false; }
+        public double Lift(double x, double y, double z) => !held ? w.Ground(x, y) + z : z <= 0.011 ? Math.Min(floor, w.Ground(x, y) - 0.25) + z : floor + z;
+    }
+
     /// <summary>Plain vertex lists. x is east, y is NORTH here (flipped from game coordinates), z is up towards the camera as a negative number.</summary>
     public class MeshLists
     {
@@ -10,17 +20,19 @@ namespace Darace.Sim
         /// <summary>Which way the surface faces, x y z per point. Empty means: work it out from the shape.</summary>
         public readonly List<float> Nrm = new List<float>();
         public int Count => Pos.Count / 3;
+        /// <summary>Null for things that are moved about, and for the flat corner map.</summary>
+        public readonly Footing On; public MeshLists(Footing on = null) { On = on; }
         public int Vert(double x, double y, double z, double u, double v, uint rgba)
         {
-            Pos.Add((float)x); Pos.Add((float)-y); Pos.Add((float)-z); Uv.Add((float)u); Uv.Add((float)v);
+            if (On != null) z = On.Lift(x, y, z); Pos.Add((float)x); Pos.Add((float)-y); Pos.Add((float)-z); Uv.Add((float)u); Uv.Add((float)v);
             Col.Add((byte)(rgba >> 24)); Col.Add((byte)(rgba >> 16)); Col.Add((byte)(rgba >> 8)); Col.Add((byte)rgba); return Count - 1;
         }
         public void Quad(int a, int b, int c, int d) { Tri.Add(a); Tri.Add(b); Tri.Add(c); Tri.Add(a); Tri.Add(c); Tri.Add(d); }
-        /// <summary>A flat rectangle: centre, unit direction, half sizes along and across. The picture's top points along the direction.</summary>
-        public void Rect(double x, double y, double ux, double uy, double hl, double hw, double z, uint col)
+        /// <summary>A flat rectangle: centre, unit direction, half sizes along and across. The picture's top points along the direction. climb: how much higher its far end is.</summary>
+        public void Rect(double x, double y, double ux, double uy, double hl, double hw, double z, uint col, double climb = 0)
         {
-            int a = Vert(x - ux * hl + uy * hw, y - uy * hl - ux * hw, z, 0, 0, col), b = Vert(x + ux * hl + uy * hw, y + uy * hl - ux * hw, z, 0, 1, col);
-            int c = Vert(x + ux * hl - uy * hw, y + uy * hl + ux * hw, z, 1, 1, col), d = Vert(x - ux * hl - uy * hw, y - uy * hl + ux * hw, z, 1, 0, col); Quad(a, b, c, d);
+            int a = Vert(x - ux * hl + uy * hw, y - uy * hl - ux * hw, z - climb / 2, 0, 0, col), b = Vert(x + ux * hl + uy * hw, y + uy * hl - ux * hw, z + climb / 2, 0, 1, col);
+            int c = Vert(x + ux * hl - uy * hw, y + uy * hl + ux * hw, z + climb / 2, 1, 1, col), d = Vert(x - ux * hl - uy * hw, y - uy * hl + ux * hw, z - climb / 2, 1, 0, col); Quad(a, b, c, d);
         }
     }
 
@@ -30,26 +42,81 @@ namespace Darace.Sim
         public const double Chunk = 256; const double Tile = 8;
 
         /// <summary>Every road, made wider by pad. With along, the picture follows the road instead of the compass, for paving.</summary>
-        public static MeshLists Roads(World w, double pad, Func<Strip, uint> colour, double tile = Tile, bool along = false, bool ends = true)
+        public static MeshLists Roads(World w, double pad, Func<Strip, uint> colour, double tile = Tile, bool along = false, bool ends = true, bool flat = false)
         {
-            var m = new MeshLists(); int self = -1;
+            var m = new MeshLists(flat ? null : new Footing(w)); int self = -1; // on a bridge there is no paving, only the road
             foreach (var s in w.Strips)
             {
-                self++; uint c = colour(s); if (c == 0) continue; double h = s.Half + pad; var l = s.Line;
+                self++; uint c = colour(s); if (c == 0) continue; double h = s.Half + pad; var l = s.Line; double Up(int i) => s.Up == null || flat ? 0 : s.Up[i]; bool Bridge(int i) => pad > 0 && Up(i) > 0.05;
                 for (int i = 0; i < l.X.Length; i++)
                 {   // rounds off the bends and, if asked, the ends
-                    bool end = i == 0 || i == l.X.Length - 1; if (end && !ends) continue;
-                    if (!end) { double ax = l.X[i] - l.X[i - 1], ay = l.Y[i] - l.Y[i - 1], bx = l.X[i + 1] - l.X[i], by = l.Y[i + 1] - l.Y[i]; if (ax * bx + ay * by > 0 && Math.Abs(ax * by - ay * bx) < 0.02 * (l.S[i] - l.S[i - 1]) * (l.S[i + 1] - l.S[i])) continue; }
-                    int o = m.Vert(l.X[i], l.Y[i], 0, l.X[i] / tile, l.Y[i] / tile, c), n = 12;
+                    bool end = i == 0 || i == l.X.Length - 1; if (end && !ends || Bridge(i)) continue; double z = Up(i);
+                    if (!end) { double ax = l.X[i] - l.X[i - 1], ay = l.Y[i] - l.Y[i - 1], bx = l.X[i + 1] - l.X[i], by = l.Y[i + 1] - l.Y[i]; if (ax * bx + ay * by > 0 && Math.Abs(ax * by - ay * bx) < 0.003 * (l.S[i] - l.S[i - 1]) * (l.S[i + 1] - l.S[i])) continue; }
+                    int o = m.Vert(l.X[i], l.Y[i], z, l.X[i] / tile, l.Y[i] / tile, c), n = 12;
                     double wide = end && pad == 0 && w.RoadGapExcept(l.X[i], l.Y[i], self) < 1 ? h + 1.7 : h; // where streets meet the corners are cut, and no scrap of grass is left between the lanes
-                    for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, x = l.X[i] + Math.Cos(a) * wide, y = l.Y[i] + Math.Sin(a) * wide; m.Vert(x, y, 0, x / tile, y / tile, c); }
+                    for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, x = l.X[i] + Math.Cos(a) * wide, y = l.Y[i] + Math.Sin(a) * wide; m.Vert(x, y, z, x / tile, y / tile, c); }
                     for (int k = 0; k < n; k++) { m.Tri.Add(o); m.Tri.Add(o + 1 + k); m.Tri.Add(o + 1 + (k + 1) % n); }
                     }
                 for (int i = 1; i < l.X.Length; i++)
                 {
-                    double tx = (l.X[i] - l.X[i - 1]) / (l.S[i] - l.S[i - 1]), ty = (l.Y[i] - l.Y[i - 1]) / (l.S[i] - l.S[i - 1]); var q = new int[4];
-                    for (int k = 0; k < 4; k++) { int e = k == 0 || k == 3 ? i - 1 : i; double sd = k < 2 ? h : -h, x = l.X[e] - ty * sd, y = l.Y[e] + tx * sd; q[k] = along ? m.Vert(x, y, 0, l.S[e] / tile, sd / tile, c) : m.Vert(x, y, 0, x / tile, y / tile, c); }
-                    m.Quad(q[0], q[1], q[2], q[3]);
+                    if (Bridge(i) && Bridge(i - 1)) continue; double len = l.S[i] - l.S[i - 1], tx = (l.X[i] - l.X[i - 1]) / len, ty = (l.Y[i] - l.Y[i - 1]) / len, z0 = Up(i - 1), z1 = Up(i); int right = -1, left = -1;
+                    void Row(double t)
+                    {
+                        double at = len * t, z = z0 + (z1 - z0) * t; int V(double sd) { double x = l.X[i - 1] + tx * at - ty * sd, y = l.Y[i - 1] + ty * at + tx * sd; return along ? m.Vert(x, y, z, (l.S[i - 1] + at) / tile, sd / tile, c) : m.Vert(x, y, z, x / tile, y / tile, c); }
+                        int a = V(h), b = V(-h); if (right >= 0) m.Quad(right, a, b, left); right = a; left = b;
+                    }
+                    Row(0); if (!flat) Bends(w, l.X[i - 1], l.Y[i - 1], l.X[i], l.Y[i], 0, 1, Row); Row(1);
+                }
+            }
+            return m;
+        }
+
+        /// <summary>Calls row for each place where a straight line over the ground has to bend to stay close to it.</summary>
+        static void Bends(World w, double ax, double ay, double bx, double by, double t0, double t1, Action<double> row)
+        {
+            double Z(double t) => w.Ground(ax + (bx - ax) * t, ay + (by - ay) * t); double l = Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)) * (t1 - t0); if (l < 6) return; double z0 = Z(t0), z1 = Z(t1); bool bent = l > 60;
+            for (int k = 1; k < 8 && !bent; k++) bent = Math.Abs(Z(t0 + (t1 - t0) * k / 8) - z0 - (z1 - z0) * k / 8) > 0.05; if (!bent) return; double mid = (t0 + t1) / 2; Bends(w, ax, ay, bx, by, t0, mid, row); row(mid); Bends(w, ax, ay, bx, by, mid, t1, row);
+        }
+
+        /// <summary>The ground with its hills, on the grid of the map, and flat beyond it.</summary>
+        public static MeshLists Ground(World w)
+        {
+            const double tile = 7, far = 9000; var g = w.Data.ground; var m = new MeshLists(); int n = g == null ? 0 : g.cols, r = g == null ? 0 : g.rows; if (g == null) { m.Rect(0, 0, 1, 0, far, far, 0, 0xFFFFFFFF); for (int k = 0; k < 4; k++) { m.Uv[2 * k] = m.Pos[3 * k] / (float)tile; m.Uv[2 * k + 1] = m.Pos[3 * k + 1] / (float)tile; } return m; }
+            double x0 = g.x / 10.0, y0 = g.y / 10.0, step = g.step / 10.0; for (int j = -1; j <= r; j++) for (int i = -1; i <= n; i++)
+            {
+                double x = i < 0 ? x0 - far : i == n ? x0 + (n - 1) * step + far : x0 + i * step, y = j < 0 ? y0 - far : j == r ? y0 + (r - 1) * step + far : y0 + j * step; int a = Math.Max(0, Math.Min(n - 1, i)), b = Math.Max(0, Math.Min(r - 1, j));
+                m.Vert(x, y, g.h[b * n + a] / 100.0, x / tile, -y / tile, 0xFFFFFFFF);
+            }
+            int wide = n + 2; for (int j = 0; j <= r; j++) for (int i = 0; i <= n; i++) { int a = j * wide + i; m.Tri.Add(a); m.Tri.Add(a + 1); m.Tri.Add(a + wide); m.Tri.Add(a + wide + 1); m.Tri.Add(a + wide); m.Tri.Add(a + 1); } // the two triangles of World.Ground
+            return m;
+        }
+
+        /// <summary>Bridges and flyovers: the slab the road lies on, and in "solid" its sides, underside, parapets and columns.</summary>
+        public static MeshLists Decks(World w, SurfaceSet solid)
+        {
+            const double Step = 4, Thick = 0.75, Open = 2.7; const uint pale = 0xC9C6BDFF, grey = 0xA9A69DFF, top = 0xDCD9D0FF; var m = new MeshLists(new Footing(w)); var c = solid.On("concrete"); // lower than Open the space under the road is walled up
+            for (int i = 0; i < w.Strips.Length; i++)
+            {
+                var s = w.Strips[i]; if (s.Up == null) continue; double h = s.Half + (s.Class == "busway" ? 0.45 : 0.9); bool was = false; double wz = 0; var edge = new double[4]; var free = new bool[2]; var parapet = new[] { -1, -1 }; int n = (int)Math.Ceiling(s.Line.Length / Step), a = 0;
+                for (int k = 0; k <= n; k++)
+                {
+                    double d = Math.Min(s.Line.Length, k * Step), z = s.LiftAt(d); s.Line.Sample(d, out var x, out var y, out var tx, out var ty); { s.Line.Sample(Math.Min(s.Line.Length, d + 1.5), out _, out _, out var ax, out var ay); s.Line.Sample(Math.Max(0, d - 1.5), out _, out _, out var bx, out var by); double l = Math.Sqrt((ax + bx) * (ax + bx) + (ay + by) * (ay + by)); if (l > 0.1) { tx = (ax + bx) / l; ty = (ay + by) / l; } }
+                    if (z < 0.05) { was = false; continue; } int v = m.Vert(x - ty * h, y + tx * h, z, (x - ty * h) / 4, (y + tx * h) / 4, 0xF4F1E8FF); m.Vert(x + ty * h, y - tx * h, z, (x + ty * h) / 4, (y - tx * h) / 4, 0xF4F1E8FF); if (was) m.Quad(a, v, v + 1, a + 1); a = v;
+                    var now = new[] { x - ty * h, y + tx * h, x + ty * h, y - tx * h }; var open = new bool[2]; for (int e = 0; e < 2; e++) { double o = e == 0 ? 1 : -1, qx = x - ty * o * (h + 0.7), qy = y + tx * o * (h + 0.7); open[e] = w.RoadGapExcept(qx, qy, i, z) > 0.35; }
+                    int Q(double px, double py, double pz, double u, uint col) => c.Vert(px, py, pz, u * 0.3, pz * 0.3, col);
+                    if (was)
+                    {
+                        bool high = z > Open && wz > Open; if (high) { int q = Q(edge[0], edge[1], wz - Thick, 0, grey); Q(now[0], now[1], z - Thick, Step, grey); Q(now[2], now[3], z - Thick, Step + 9, grey); Q(edge[2], edge[3], wz - Thick, 9, grey); c.Quad(q, q + 1, q + 2, q + 3); }
+                        else if (z > Open || wz > Open) { double qz = Math.Max(z, wz); var at = z > wz ? edge : now; int q = Q(at[0], at[1], -0.3, 0, pale); Q(at[0], at[1], qz - 0.02, 0, pale); Q(at[2], at[3], qz - 0.02, 2 * h, pale); Q(at[2], at[3], -0.3, 2 * h, pale); c.Quad(q, q + 1, q + 2, q + 3); }
+                        for (int e = 0; e < 2; e++)
+                        {
+                            if (!open[e] || !free[e]) continue; double o = e == 0 ? 1 : -1, ix = -ty * -o * 0.28, iy = tx * -o * 0.28, d0 = d - Step; double ax = edge[2 * e], ay = edge[2 * e + 1], bx = now[2 * e], by = now[2 * e + 1], la = high ? wz - Thick : -0.3, lb = high ? z - Thick : -0.3;
+                            void Face(double px, double py, double z0, double z1, double qx, double qy, double z2, double z3, uint col) { int q = Q(px, py, z0, d0, col); Q(px, py, z1, d0, col); Q(qx, qy, z3, d, col); Q(qx, qy, z2, d, col); c.Quad(q, q + 1, q + 2, q + 3); }
+                            Face(ax, ay, la, wz + 0.95, bx, by, lb, z + 0.95, pale); Face(ax + ix, ay + iy, wz, wz + 0.95, bx + ix, by + iy, z, z + 0.95, pale); int t = Q(ax, ay, wz + 0.95, d0, top); Q(ax + ix, ay + iy, wz + 0.95, d0, top); Q(bx + ix, by + iy, z + 0.95, d, top); Q(bx, by, z + 0.95, d, top); c.Quad(t, t + 1, t + 2, t + 3);
+                        }
+                    }
+                    was = true; wz = z; edge = now; free = open; if (z < Open + 0.8 || k % 5 != 0 || s.Class == "busway" || w.InWater(x, y) && k % 10 != 0) continue; bool clear = true; foreach (int r in w.RoadsNear(x, y)) { var o = w.Strips[r >> 12]; if (r >> 12 == i) continue; double near = w.Net.Nearest(r >> 12, x, y, out double q); if (near < o.Half + 1.1 && o.LiftAt(q) < z - 1.5) { clear = false; break; } } if (!clear) continue;
+                    var p = new ModelMaker(c) { Uv = 0.3 }.Place(x, y, tx, ty); p.Rod(0, 0, -0.4, 0, 0, z - 1.3, 0.62, 0.62, pale, 12); p.Box(-0.7, 0.7, h * 0.5, z - 1.35, z - Thick + 0.02, pale, tw: h * 0.85);
                 }
             }
             return m;
@@ -74,12 +141,12 @@ namespace Darace.Sim
         /// <summary>Painted lines: dashes between lanes going the same way, a line down the middle of two-way roads, and edges on the wide ones.</summary>
         public static MeshLists Markings(World w)
         {
-            const uint white = 0xF4F0E4E0, soft = 0xF4F0E4C0, yellow = 0xE8B83AE0; var m = new MeshLists();
+            const uint white = 0xF4F0E4E0, soft = 0xF4F0E4C0, yellow = 0xE8B83AE0; var m = new MeshLists(new Footing(w));
             for (int i = 0; i < w.Strips.Length; i++)
             {
                 var s = w.Strips[i]; if (s.Class == "residential" || s.Class == "unclassified" || s.Class.EndsWith("_link")) continue; int self = i;
                 void Line(double across, double step, double half, double thick, uint col)
-                { for (double d = step / 2; d < s.Line.Length - half; d += step) { s.Line.Sample(d, out var x, out var y, out var tx, out var ty); x -= ty * across; y += tx * across; if (!Crossed(w, self, x, y)) m.Rect(x, y, tx, ty, half, thick, 0, col); } }
+                { for (double d = step / 2; d < s.Line.Length - half; d += step) { s.Line.Sample(d, out var x, out var y, out var tx, out var ty); x -= ty * across; y += tx * across; double z = s.LiftAt(d); if (!Crossed(w, self, x, y, z)) m.Rect(x, y, tx, ty, half, thick, z, col, s.LiftAt(d + half) - s.LiftAt(d - half)); } }
                 if (s.Class == "busway") { for (int e = -1; e <= 1; e += 2) Line(e * (s.Half - 0.15), 4, 2.02, 0.07, yellow); continue; }
                 for (int k = 1; k < s.Each; k++) { double at = (s.LaneAt(k - 1) + s.LaneAt(k)) / 2; Line(at, 7, 1.6, 0.09, white); if (!s.OneWay) Line(-at, 7, 1.6, 0.09, white); }
                 if (!s.OneWay) { if (s.Each > 1) { Line(-0.14, 4, 2.02, 0.07, white); Line(0.14, 4, 2.02, 0.07, white); } else Line(0, 6, 1.5, 0.09, white); }
@@ -87,18 +154,18 @@ namespace Darace.Sim
             }
             return m;
         }
-        static bool Crossed(World w, int self, double x, double y) => w.RoadGapExcept(x, y, self) < 0.6;
+        static bool Crossed(World w, int self, double x, double y, double level) => w.RoadGapExcept(x, y, self, level) < 0.6;
 
         public static MeshLists Holes(World w)
         {
-            var m = new MeshLists(); int i = 0; foreach (var h in w.Holes) { double a = i++ * 2.4; m.Rect(h.X, h.Y, Math.Cos(a), Math.Sin(a), h.R * 1.1, h.R * 1.1, 0, 0xFFFFFFFF); }
+            var m = new MeshLists(new Footing(w)); int i = 0; foreach (var h in w.Holes) { double a = i++ * 2.4; m.Rect(h.X, h.Y, Math.Cos(a), Math.Sin(a), h.R * 1.1, h.R * 1.1, 0, 0xFFFFFFFF); }
             return m;
         }
 
         /// <summary>Speed humps: a low rounded ridge across the street, painted in stripes.</summary>
         public static MeshLists Humps(World w)
         {
-            var m = new MeshLists(); foreach (var h in w.Humps)
+            var m = new MeshLists(new Footing(w)); foreach (var h in w.Humps)
             {
                 int blocks = Math.Max(4, (int)(h.Half * 2 / 0.8)); double half = h.Half - 0.15, wide = 2 * half / blocks;
                 for (int b = 0; b < blocks; b++)
@@ -145,8 +212,11 @@ namespace Darace.Sim
         /// <summary>Paved yards round blocks of flats and offices. In the middle of town they grow together and leave no grass.</summary>
         public static MeshLists Yards(World w)
         {
-            var m = new MeshLists(); void Yard(double X, double Y, double ux, double uy, double w2, double d2)
-            { int o = m.Count; for (int k = 0; k < 4; k++) { double a = k == 0 || k == 3 ? -w2 : w2, c = k < 2 ? -d2 : d2, x = X + ux * a - uy * c, y = Y + uy * a + ux * c; m.Vert(x, y, 0, x / Tile, y / Tile, 0xDCC8A8FF); } m.Quad(o, o + 1, o + 2, o + 3); }
+            var m = new MeshLists(new Footing(w)); void Yard(double X, double Y, double ux, double uy, double w2, double d2)
+            {   // in pieces, so that it follows the slope
+                int o = m.Count, n = (int)Math.Ceiling(w2 / 7), e = (int)Math.Ceiling(d2 / 7); for (int j = 0; j <= e; j++) for (int i = 0; i <= n; i++) { double a = -w2 + 2 * w2 * i / n, c = -d2 + 2 * d2 * j / e, x = X + ux * a - uy * c, y = Y + uy * a + ux * c; m.Vert(x, y, 0, x / Tile, y / Tile, 0xDCC8A8FF); }
+                for (int j = 0; j < e; j++) for (int i = 0; i < n; i++) { int q = o + j * (n + 1) + i; m.Quad(q, q + 1, q + n + 2, q + n + 1); }
+            }
             foreach (var b in w.Buildings) if (b.Style <= 3) Yard(b.X, b.Y, b.Ux, b.Uy, b.W + 5, b.D + 5);
             foreach (var q in w.Data.landmarks) { double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), more = q.n == "landmark_stadium" ? 40 : q.n == "landmark_kariakoo" ? 12 : 0; if (more > 0) Yard(q.x / 10.0, q.y / 10.0, q.tx / l, q.ty / l, q.w / 10.0 + more, q.d / 10.0 + more); }
             return m;

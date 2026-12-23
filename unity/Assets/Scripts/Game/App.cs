@@ -102,7 +102,7 @@ namespace Darace
         /// <summary>Shows the way on from here, whichever road the player is on.</summary>
         void Lead()
         {
-            guide.Update(race.X, race.Y, race.Hx, race.Hy, 300); toGo.Update(race.X, race.Y); view.ShowWay(guide); hud.Lead(guide, race.Route.To, (float)(toGo.Remaining / toGo.Length * race.Route.Ways[WayIndex].Km));
+            guide.Update(race.X, race.Y, race.Hx, race.Hy, 300, race.Level); toGo.Update(race.X, race.Y); view.ShowWay(guide); hud.Lead(guide, race.Route.To, (float)(toGo.Remaining / toGo.Length * race.Route.Ways[WayIndex].Km));
         }
 
         /// <summary>Seconds of driving left by the best road, so positions are fair whichever way people go.</summary>

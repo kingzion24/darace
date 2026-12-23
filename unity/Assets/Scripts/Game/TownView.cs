@@ -20,55 +20,56 @@ namespace Darace
         {
             if (!sky) { Light(); if (Application.isMobilePlatform) Less(1); }
             else { StopAllCoroutines(); foreach (var f in root.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh) Destroy(f.sharedMesh); Destroy(root.gameObject); signs.Clear(); names.Clear(); built.Clear(); raised.Clear(); nextName = 0; }
-            world = w; root = new GameObject("Town of " + w.Routes[0].To).transform; root.SetParent(transform, false); var g = new MeshLists(); const float s = 12000, t = 7; // one big sheet of ground
-            g.Quad(g.Vert(-s, -s, 0, -s / t, -s / t, 0xFFFFFFFF), g.Vert(s, -s, 0, s / t, -s / t, 0xFFFFFFFF), g.Vert(s, s, 0, s / t, s / t, 0xFFFFFFFF), g.Vert(-s, s, 0, -s / t, s / t, 0xFFFFFFFF));
-            Add("Ground", g, 0, "grass", Color.white, "Earth"); Add("Sea", MapMesh.Water(w), 1, "", Color.white, "Sea"); Add("Yards", MapMesh.Yards(w), 2, "concrete", Color.white); Add("Paving", MapMesh.Roads(w, 1.9, MapMesh.Paving, 4, true), 3, "slabs", Color.white); Add("Verges", MapMesh.Roads(w, 0.85, MapMesh.Grass, ends: false), 4, "grass", Color.white); Add("Roads", MapMesh.Roads(w, 0, MapMesh.Tarmac), 5, "road", Color.white);
+            world = w; root = new GameObject("Town of " + w.Routes[0].To).transform; root.SetParent(transform, false);
+            Vector3 On(double x, double y, float high = 0) => Art.At(x, y, (float)w.Ground(x, y) + high); var solid = new SurfaceSet(w);
+            Add("Ground", MapMesh.Ground(w), 0, "grass", Color.white, "Earth"); Add("Bridges", MapMesh.Decks(w, solid), 1, "concrete", Color.white, "Earth"); foreach (var q in solid) foreach (var m in MapMesh.Split(q.Value)) Art.Solid(root, "Under the bridges", Art.ToMesh(m), Art.Surface(q.Key)); Add("Sea", MapMesh.Water(w), 1, "", Color.white, "Sea"); Add("Yards", MapMesh.Yards(w), 2, "concrete", Color.white); Add("Paving", MapMesh.Roads(w, 1.9, MapMesh.Paving, 4, true), 3, "slabs", Color.white); Add("Verges", MapMesh.Roads(w, 0.85, MapMesh.Grass, ends: false), 4, "grass", Color.white); Add("Roads", MapMesh.Roads(w, 0, MapMesh.Tarmac), 5, "road", Color.white);
             Add("Markings", MapMesh.Markings(w), 6, "", Color.white); Add("Potholes", MapMesh.Holes(w), 7, "pothole", new Color(0.55f, 0.55f, 0.55f)); foreach (var m in MapMesh.Split(MapMesh.Humps(w))) Art.Solid(root, "Speed humps", Art.ToMesh(m), Art.Surface("concrete")).shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             walls = new GameObject("Buildings").transform; walls.SetParent(root, false); blocks = TownMesh.Plan(w); foreach (var k in blocks.Keys) if (Far(k, from) < Config.SeeTo) { var set = TownMesh.Raise(w, blocks[k]); var block = Block(raised, k, walls); foreach (var q in set) if (q.Value.Count > 0) Art.Solid(block, q.Key, Art.ToMesh(q.Value), Art.Surface(q.Key)); }
             street = new GameObject("Close by").transform; street.SetParent(root, false); plans = TownMesh.Details(w); StartCoroutine(Furnish()); StartCoroutine(Raise());
 
-            foreach (var m in MapMesh.Split(MapMesh.Roads(w, 1.5, r => r.Class == "service" ? 0xFFFFFF60u : 0xFFFFFFFFu))) Art.Show(root, "Corner map roads", Art.ToMesh(m), Art.Flat(""), 0, MapLayer);
+            foreach (var m in MapMesh.Split(MapMesh.Roads(w, 1.5, r => r.Class == "service" ? 0xFFFFFF60u : 0xFFFFFFFFu, flat: true))) Art.Show(root, "Corner map roads", Art.ToMesh(m), Art.Flat(""), 0, MapLayer);
             var blue = MapMesh.Water(w); for (int i = 0; i < blue.Col.Count; i += 4) { blue.Col[i] = 40; blue.Col[i + 1] = 150; blue.Col[i + 2] = 170; } Art.Show(root, "Corner map sea", Art.ToMesh(blue), Art.Flat(""), -1, MapLayer);
 
             foreach (var z in w.Police)
             {
-                w.Kerb(z, -40, 0.9, out var px, out var py); var r = Art.Stamp(root, "sign_50", 5); r.transform.localPosition = Art.At(px, py, 2.4f); r.transform.localRotation = Art.Board(z.Tx, z.Ty); r.transform.localScale = Vector3.one * 0.7f;
+                w.Kerb(z, -40, 0.9, out var px, out var py); var r = Art.Stamp(root, "sign_50", 5); r.transform.localPosition = On(px, py, 2.4f); r.transform.localRotation = Art.Board(z.Tx, z.Ty); r.transform.localScale = Vector3.one * 0.7f;
             }
             // street names on the corners, the way people remember turns
             foreach (var q in w.Data.signs)
             {
-                var o = new GameObject("Sign " + q.n).transform; o.SetParent(root, false); o.localPosition = Art.At(q.x / 10.0, q.y / 10.0, 3.5f); o.localScale = Vector3.one * 0.62f;
+                var o = new GameObject("Sign " + q.n).transform; o.SetParent(root, false); o.localPosition = On(q.x / 10.0, q.y / 10.0, 3.5f); o.localScale = Vector3.one * 0.62f;
                 var back = Art.Stamp(o, "sign_street", 12); back.transform.localScale = new Vector3(0.3f + q.n.Length * 0.135f, 1, 1); var name = Art.Words(o, q.n, 0.22f, Color.white, 13); signs.Add(new Sign { T = o, Back = back, Name = name, NameDraw = name.GetComponent<MeshRenderer>() });
             }
             // landmarks and parts of town: signs above the roofs that you can read from far off, and dots on the corner map
             void Pin(string n, double x, double y, float high, Color back, bool over = false)
             {
-                var o = new GameObject("Place " + n).transform; o.SetParent(root, false); o.localPosition = Art.At(x, y, high); var b = Art.Stamp(o, "sign_street", 12, back); b.transform.localScale = new Vector3(0.3f + n.Length * 0.135f, 1, 1); var t = Art.Words(o, n, 0.22f, Color.white, 13); signs.Add(new Sign { Far = true, Over = over, T = o, Back = b, Name = t, NameDraw = t.GetComponent<MeshRenderer>() });
+                var o = new GameObject("Place " + n).transform; o.SetParent(root, false); o.localPosition = On(x, y, high); var b = Art.Stamp(o, "sign_street", 12, back); b.transform.localScale = new Vector3(0.3f + n.Length * 0.135f, 1, 1); var t = Art.Words(o, n, 0.22f, Color.white, 13); signs.Add(new Sign { Far = true, Over = over, T = o, Back = b, Name = t, NameDraw = t.GetComponent<MeshRenderer>() });
             }
             foreach (var q in w.Data.landmarks) { if (Known(q.n) == "") continue; Pin(Known(q.n), q.x / 10.0, q.y / 10.0, High(q.n), new Color(1, 0.72f, 0.4f), true); var d = Art.Stamp(root, "ui_dot", 6, Config.Red); d.gameObject.layer = MapLayer; d.transform.localPosition = Art.At(q.x / 10.0, q.y / 10.0, 1); d.transform.localScale = Vector3.one * 9; }
             foreach (var q in w.Data.places) Pin(q.n, q.x, q.y, 10, Color.white);
             foreach (var q in signs) q.At = q.T.position;
             // the names of real buildings on their fronts, and of the mwendokasi stations at both ends
-            void Fixed(string text, double x, double y, double z, double tx, double ty, double size) { var t = Art.Words(root, text, (float)size, Color.white, 11); t.transform.localPosition = Art.At(x, y, (float)z); t.transform.localRotation = Art.Board(tx, ty); t.gameObject.SetActive(false); names.Add(t.gameObject); }
-            foreach (var q in w.Data.named) { Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out var size, out _, out _); Fixed(q.n, x, y, z, tx, ty, size); }
+            void Fixed(string text, double x, double y, double z, double tx, double ty, double size) { // z counts from the sea
+                var t = Art.Words(root, text, (float)size, Color.white, 11); t.transform.localPosition = Art.At(x, y, (float)z); t.transform.localRotation = Art.Board(tx, ty); t.gameObject.SetActive(false); names.Add(t.gameObject); }
+            foreach (var q in w.Data.named) { Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out var size, out _, out _); Fixed(q.n, x, y, w.FloorAt(x + tx, y + ty) + z, tx, ty, size); }
             foreach (var q in w.Data.stops)
             {
                 double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, end = q.w / 10.0 - 4 + 1.0; string text = (q.n == "" ? "Mwendokasi" : q.n).ToUpper(); double size = Math.Min(0.095, 4.4 / (2.7 * text.Length));
-                foreach (int e in new[] { -1, 1 }) Fixed(text, q.x / 10.0 + tx * end * e, q.y / 10.0 + ty * end * e, 3.78, -tx * e, -ty * e, size);
+                foreach (int e in new[] { -1, 1 }) Fixed(text, q.x / 10.0 + tx * end * e, q.y / 10.0 + ty * end * e, w.Ground(q.x / 10.0 + tx * end * e, q.y / 10.0 + ty * end * e) + 3.78, -tx * e, -ty * e, size);
             }
             var seen = new HashSet<string>();
             foreach (var r in w.Routes)
             {
                 r.Ways[0].Line.Sample(r.Ways[0].Line.Length, out var x, out var y, out var tx, out var ty); if (!seen.Add(r.To)) continue; w.RoadGap(x, y, out int on); double half = on < 0 ? 6.5 : w.Strips[on].Half + 1.2;
-                var arch = Art.Solid(root, "Finish " + r.To, Art.ToMesh(Models.Finish(half)), Art.Surface("paint")).transform; arch.localPosition = Art.At(x, y); arch.localRotation = Art.Facing(tx, ty); Label(arch, r.To.ToUpper(), 0.3f, Config.Sun, -0.3f, 6.25f);
+                var arch = Art.Solid(root, "Finish " + r.To, Art.ToMesh(Models.Finish(half)), Art.Surface("paint")).transform; arch.localPosition = On(x, y); arch.localRotation = Art.Facing(tx, ty); Label(arch, r.To.ToUpper(), 0.3f, Config.Sun, -0.3f, 6.25f);
             }
         }
         /// <summary>Words on the back of something, readable from behind it.</summary>
         public static TextMesh Label(Transform on, string text, float size, Color colour, float y, float height)
         { var t = Art.Words(on, text, size, colour, 14); t.transform.localPosition = new Vector3(0, y, -height); t.transform.localRotation = Quaternion.LookRotation(Vector3.up, Art.Up); return t; }
 
-        void Add(string name, MeshLists m, int place, string surface, Color tint, string shader = "Layer") { if (m.Count == 0) return; var look = Art.Layer(place, surface, tint, shader); foreach (var part in place < 2 ? new List<MeshLists> { m } : MapMesh.Split(m)) Art.Show(root, name, Art.ToMesh(part), look, 0).receiveShadows = true; }
+        void Add(string name, MeshLists m, int place, string surface, Color tint, string shader = "Layer") { if (m.Count == 0) return; var look = Art.Layer(place, surface, tint, shader); foreach (var part in name == "Sea" ? new List<MeshLists> { m } : MapMesh.Split(m)) Art.Show(root, name, Art.ToMesh(part), look, 0).receiveShadows = true; }
 
         /// <summary>One sun with real shadows. Light from the sky and the mirror images in glass come from the same photo, coloured for the hour.</summary>
         void Light()
@@ -91,7 +92,7 @@ namespace Darace
         public static string Known(string n)
         {
             switch (n) { case "landmark_askari": return "Askari Monument"; case "landmark_clocktower": return "Clock Tower"; case "landmark_stjoseph": return "St Joseph"; case "landmark_azania": return "Azania Front"; case "landmark_uhuru": return "Uhuru Torch"; case "landmark_kariakoo": return "Kariakoo Market"; case "landmark_stadium": return "Mkapa Stadium"; case "landmark_askaricentre": return "Askari Centre"; case "landmark_mkapatowers": return "Mkapa Towers"; case "landmark_pssf": return "PSSSF Towers"; case "landmark_tpa": return "TPA Tower"; case "landmark_jubilee": return "Golden Jubilee Towers"; case "landmark_sgr": return "SGR Station"; case "landmark_tazara": return "TAZARA Station"; case "landmark_airport": return "JNIA Terminal 3";
-                case "landmark_millennium": return "Millennium Towers"; case "landmark_magufuli": return "Magufuli Bus Terminal"; case "landmark_stpeter": return "St Peter"; case "landmark_nyerere": return "Nyerere Bridge"; case "landmark_flyover": return "Ubungo Flyover"; default: return ""; } // petrol stations, cranes and the toll gate say what they are themselves
+                case "landmark_millennium": return "Millennium Towers"; case "landmark_magufuli": return "Magufuli Bus Terminal"; case "landmark_stpeter": return "St Peter"; case "landmark_nyerere": return "Nyerere Bridge"; default: return ""; } // petrol stations, cranes and the toll gate say what they are themselves
         }
         /// <summary>How high above the ground the sign of a landmark hangs.</summary>
         static float High(string n)
@@ -122,7 +123,7 @@ namespace Darace
             {
                 yield return null; var c = Camera.main; if (!c) continue; Vector2 p = c.transform.position; long best = 0; double near = see; foreach (var k in blocks.Keys) if (!raised.ContainsKey(k)) { double d = Far(k, p); if (d < near) { near = d; best = k; } }
                 foreach (var k in raised.Keys) if (Far(k, p) > see + 120) { Clear(raised, k); break; }
-                if (near >= see) continue; var all = blocks[best]; var set = new SurfaceSet(); var block = Block(raised, best, walls);
+                if (near >= see) continue; var all = blocks[best]; var set = new SurfaceSet(world); var block = Block(raised, best, walls);
                 for (int i = 0; i < all.Count; i += 40) { TownMesh.Raise(world, all.GetRange(i, Math.Min(40, all.Count - i)), set); if (near > 260) yield return null; } // no hurry while it is still in the haze
                 foreach (var k in set) if (k.Value.Count > 0) { Art.Solid(block, k.Key, Art.ToMesh(k.Value), Art.Surface(k.Key)); if (near > 260) yield return null; }
             }
@@ -138,7 +139,7 @@ namespace Darace
                 long best = 0; double near = detail; foreach (var k in plans.Keys) if (!built.ContainsKey(k)) { double d = Away(k); if (d < near) { near = d; best = k; } }
                 foreach (var k in built.Keys) if (Away(k) > detail + 70) { Clear(built, k); break; }
                 if (near >= detail) continue;
-                var set = new SurfaceSet(); clock.Restart(); foreach (var make in plans[best]) { make(set); if (clock.ElapsedMilliseconds > (near < 100 ? 8 : 3)) { yield return null; clock.Restart(); } }
+                var set = new SurfaceSet(world); clock.Restart(); foreach (var make in plans[best]) { make(set); if (clock.ElapsedMilliseconds > (near < 100 ? 8 : 3)) { yield return null; clock.Restart(); } }
                 var block = Block(built, best, street); foreach (var k in set) if (k.Value.Count > 0) { yield return null; Art.Solid(block, k.Key, Art.ToMesh(k.Value), Art.Surface(k.Key)); }
             }
         }
@@ -158,7 +159,7 @@ namespace Darace
 
         void LateUpdate()
         {
-            var c = Camera.main; if (!c || !sky) return; var p = c.transform.position; sky.position = new Vector3(p.x, p.y, 0);
+            var c = Camera.main; if (!c || !sky) return; var p = c.transform.position; sky.position = p;
             foreach (var s in signs)
             {   // always readable, whichever way you come
                 float d = Vector3.Distance(p, s.At); float reach = s.Far ? 300 : 130; bool on = d < reach; if (s.T.gameObject.activeSelf != on) s.T.gameObject.SetActive(on); if (!on) continue;

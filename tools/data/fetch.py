@@ -8,6 +8,7 @@ data/dar-ways.json (the races), data/dar-roads.geojson and data/dar-town.json. R
 Overture has no lane counts and no bus lanes, so those come from OpenStreetMap: the lane counts by asking
 for the main roads by number, the bus lanes from data/dar-busways.geojson. Few buildings have a height either:
 where Overture has none it is measured from Google's Open Buildings 2.5D Temporal (2023, CC BY 4.0).
+How high the ground lies comes from the Copernicus DEM GLO-30, one height every 30 metres.
 """
 import json, math, os, subprocess, sys, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -42,10 +43,17 @@ def layer(path, columns):
 
 # ---- roads: all of them first, then the ways of each race, then only the roads near those ways ----------------
 KEEP = {'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified'}; BIG = {'trunk', 'primary', 'secondary', 'tertiary'}
-roads = [r for r in layer('theme=transportation/type=segment', 'id, names.primary as name, class, subclass, subtype, access_restrictions, sources[1].record_id as rid') if r['subtype'] == 'road' and r['class'] in KEEP]
+roads = [r for r in layer('theme=transportation/type=segment', 'id, names.primary as name, class, subclass, subtype, access_restrictions, road_flags, level_rules, sources[1].record_id as rid') if r['subtype'] == 'road' and r['class'] in KEEP]
+def bridges(r):
+    """[floor, from, to] for every part of a road on a bridge, as shares of its length. Floor 2 is a bridge over a bridge."""
+    out = []
+    for f in r['road_flags'] or []:
+        if 'is_bridge' not in f['values']: continue
+        a, b = f['between'] or (0, 1); level = max([v['value'] for v in r['level_rules'] or [] if (v['between'] or (0, 1))[0] < b and (v['between'] or (0, 1))[1] > a] or [1]); out.append([max(1, level), round(a, 4), round(b, 4)])
+    return out
 def feature(r):
     one = any(a['access_type'] == 'denied' and a.get('when') and a['when'].get('heading') == 'backward' and not a['when'].get('mode') for a in r['access_restrictions'] or [])
-    return {'type': 'Feature', 'properties': {'name': r['name'] or '', 'highway': r['class'] + ('_link' if r['subclass'] == 'link' else ''), 'one': int(one)}, 'geometry': {'type': 'LineString', 'coordinates': [[round(c[0], 6), round(c[1], 6)] for c in r['g']['coordinates']]}}
+    return {'type': 'Feature', 'properties': {'name': r['name'] or '', 'highway': r['class'] + ('_link' if r['subclass'] == 'link' else ''), 'one': int(one), **({'up': bridges(r)} if bridges(r) else {})}, 'geometry': {'type': 'LineString', 'coordinates': [[round(c[0], 6), round(c[1], 6)] for c in r['g']['coordinates']]}}
 every = os.path.join(work, 'all-roads.geojson'); json.dump({'features': [feature(r) for r in roads]}, open(every, 'w'))
 subprocess.run(['node', os.path.join(data, '../tools/data/ways.mjs'), every, os.path.join(data, 'dar-ways.json')], check=True)
 ways = unary_union([LineString([metres(c) for c in w['p']]) for r in json.load(open(os.path.join(data, 'dar-ways.json'))) for w in r['ways']])
@@ -83,6 +91,25 @@ for r in roads:
 features.sort(key=lambda f: (f['properties']['highway'], f['properties']['name'], f['geometry']['coordinates'][0]))
 with open(os.path.join(data, 'dar-roads.geojson'), 'w') as f: f.write('{"type":"FeatureCollection","features":[\n' + ',\n'.join(json.dumps(x, ensure_ascii=False, separators=(',', ':')) for x in features) + '\n]}\n')
 print(len(features), 'roads,', sum('lanes' in f['properties'] for f in features), 'with a lane count')
+
+# ---- how high the ground lies: one height every 50 metres --------------------------------------------------
+# The satellite sees roofs and trees too, so take a low value from the neighbourhood and smooth it.
+file = os.path.join(work, 'dem.tif')
+if not os.path.exists(file): urllib.request.urlretrieve('https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S07_00_E039_00_DEM/Copernicus_DSM_COG_10_S07_00_E039_00_DEM.tif', file)
+def blur(a, sigma):
+    k = np.exp(-np.arange(-8, 9) ** 2 / (2 * sigma * sigma)); k /= k.sum()
+    for axis in (0, 1): a = np.apply_along_axis(lambda v: np.convolve(np.pad(v, 8, 'edge'), k, 'valid'), axis, a)
+    return a
+with rasterio.open(file) as t:
+    (r0, c0), (r1, c1) = t.index(WEST - .02, NORTH + .02), t.index(EAST + .02, SOUTH - .02); z = t.read(1, window=Window(c0, r0, c1 - c0, r1 - r0)).astype(float)
+    low = np.percentile(np.stack([np.roll(z, (i, j), (0, 1)) for i in range(-2, 3) for j in range(-2, 3)]), 25, axis=0); z = blur(low, 2.2)
+    STEP = 50; x0, y0 = metres((WEST, SOUTH)); x1, y1 = metres((EAST, NORTH)); nx, ny = int((x1 - x0) / STEP) + 1, int((y1 - y0) / STEP) + 1; rows = []
+    for j in range(ny):
+        for i in range(nx):
+            fx, fy = ((x0 + i * STEP) / KX + LON0 - t.bounds.left) / t.res[0] - c0 - .5, (t.bounds.top - (y0 + j * STEP) / KY - LAT0) / t.res[1] - r0 - .5; a, b = int(fx), int(fy); u, v = fx - a, fy - b
+            rows.append(round(float((z[b, a] * (1 - u) + z[b, a + 1] * u) * (1 - v) + (z[b + 1, a] * (1 - u) + z[b + 1, a + 1] * u) * v) * 10))
+with open(os.path.join(data, 'dar-heights.json'), 'w') as f: json.dump({'source': 'Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA', 'west': WEST, 'south': SOUTH, 'step': STEP, 'across': nx, 'heights': rows}, f, separators=(',', ':'))
+print('heights', nx, 'x', ny, 'from', min(rows) / 10, 'to', max(rows) / 10)
 
 # ---- buildings: every outline becomes one box, or a few when it is L- or U-shaped ----------------------
 # deep beside the ways themselves, one row beside the other big roads nearby, and all of Posta and Kariakoo

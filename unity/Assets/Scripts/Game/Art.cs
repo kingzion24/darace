@@ -52,7 +52,7 @@ namespace Darace
         /// <summary>A flat layer on the ground. Later ones cover earlier ones.</summary>
         public static Material Layer(int place, string name, Color tint, string shader = "Layer")
         {
-            var m = new Material(Resources.Load<Shader>("Shaders/" + shader)) { renderQueue = 1980 + place }; if (shader == "Layer") m.SetColor("_Tint", tint); if (name == "pothole") { m.mainTexture = Resources.Load<Texture2D>("Sprites/pothole"); m.SetFloat("_Mix", 0); } else if (name != "") Dress(m, name); if (name == "slabs") m.SetFloat("_Mix", 0.1f); if (shader == "Earth") m.SetTexture("_Bare", Resources.Load<Texture2D>("Surfaces/soil")); return m;
+            var m = new Material(Resources.Load<Shader>("Shaders/" + shader)) { renderQueue = 1980 + place }; if (shader == "Layer") m.SetColor("_Tint", tint); if (name == "pothole") { m.mainTexture = Resources.Load<Texture2D>("Sprites/pothole"); m.SetFloat("_Mix", 0); } else if (name != "") Dress(m, name); if (name == "slabs") m.SetFloat("_Mix", 0.1f); if (shader == "Earth") m.SetTexture("_Bare", Resources.Load<Texture2D>("Surfaces/" + (name == "grass" ? "soil" : name))); return m;
         }
         static void Dress(Material m, string name, string folder = "Surfaces/") { m.mainTexture = Resources.Load<Texture2D>(folder + name); if (!m.mainTexture) Debug.LogError("Missing surface " + name); var d = Resources.Load<Texture2D>(folder + name + "_m"); if (d) m.SetTexture("_Detail", d); }
         static readonly Dictionary<string, Mesh> models = new Dictionary<string, Mesh>();
@@ -98,6 +98,8 @@ namespace Darace
         public static readonly Vector3 Up = new Vector3(0, 0, -1);
         /// <summary>Turns an upright board so that people travelling along (hx, hy) can read it.</summary>
         public static Quaternion Board(double hx, double hy) => Quaternion.LookRotation(new Vector3((float)hx, (float)-hy, 0), Up);
+        /// <summary>Tilts something that stands facing d (Unity directions) with the slope: along is how steep it climbs forwards, across to its right.</summary>
+        public static Quaternion Slope(Vector2 d, float along, float across) => Quaternion.FromToRotation(Up, new Vector3(-(along * d.x + across * d.y), -(along * d.y - across * d.x), -1));
         public static Quaternion Facing(double hx, double hy) => Quaternion.Euler(0, 0, Mathf.Atan2((float)-hy, (float)hx) * Mathf.Rad2Deg - 90);
     }
 }

@@ -10,7 +10,7 @@ class Program
     {
         string dir = AppContext.BaseDirectory; while (!Directory.Exists(Path.Combine(dir, "unity/Assets/Resources/Maps"))) dir = Path.GetDirectoryName(dir);
         T Read<T>(string name) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(dir, "unity/Assets/Resources/Maps", name + ".json")), new JsonSerializerOptions { IncludeFields = true });
-        Handling(); Sky(); // give the name of a race to test only that one
+        Handling(); Slopes(); Sky(); // give the name of a race to test only that one
         Parallel.ForEach(Read<RaceList>("races").races.Where(r => a.Length == 0 || a.Contains(r.id)), r => { said = new List<string>(); try { Town(new World(Read<MapData>(r.id)), r); } catch (Exception e) { Check(false, r.id + ": " + e); } var all = said; said = null; lock (typeof(Program)) foreach (var line in all) Console.WriteLine(line); });
         return bad == 0 ? 0 : 1;
     }
@@ -36,7 +36,7 @@ class Program
             var sw = Stopwatch.StartNew(); int again = Replay.Verify(w, route, v, best.b); Check(again == best.t, $"{id} replays to the same tick ({sw.ElapsedMilliseconds} ms)");
             Check(Replay.Verify(w, route, (v + 1) % 3, best.b) != best.t, id + " replay does not count for another vehicle");
         }
-        Police(w); Crashes(w); Pedals(w); Cars(w); Guides(w);
+        Police(w); Crashes(w); Pedals(w); Cars(w); Guides(w); Hills(w); Flyovers(w); Mwendokasi(w);
         Check(Replay.Verify(w, 0, 0, new byte[] { 255, 255, 255, 255, 255, 255 }) == -1, "garbage replay is refused");
         Check(Replay.Verify(w, 0, 0, new byte[] { 80 }) == -1, "unfinished replay is refused");
     }
@@ -116,11 +116,11 @@ class Program
     /// <summary>The guide leads along each road to the finish, and from anywhere in town.</summary>
     static void Guides(World w)
     {
-        bool Follow(Guide g, int route, double x, double y, double hx, double hy, Polyline way, out double off, out double gone)
+        bool Follow(Guide g, int route, double x, double y, double hx, double hy, Polyline way, out double off, out double gone, double level = 0)
         {
             off = gone = 0; double fx = w.Routes[route].FinishX, fy = w.Routes[route].FinishY; for (int t = 0; t < 4500; t++)
             {
-                if ((x - fx) * (x - fx) + (y - fy) * (y - fy) < 225) return true; g.Update(x, y, hx, hy); if (g.Lost || g.X.Count < 2) return false; int k = 0; while (k < g.X.Count - 1 && (g.X[k] - x) * (g.X[k] - x) + (g.Y[k] - y) * (g.Y[k] - y) < 49) k++;
+                if ((x - fx) * (x - fx) + (y - fy) * (y - fy) < 225) return true; w.Under(x, y, ref level, out _); g.Update(x, y, hx, hy, 160, level); if (g.Lost || g.X.Count < 2) return false; int k = 0; while (k < g.X.Count - 1 && (g.X[k] - x) * (g.X[k] - x) + (g.Y[k] - y) * (g.Y[k] - y) < 49) k++;
                 double dx = g.X[k] - x, dy = g.Y[k] - y, d = Math.Sqrt(dx * dx + dy * dy); if (d < 0.1) return false; hx = dx / d; hy = dy / d; x += hx * 3; y += hy * 3; gone += 3; if (way == null || t % 4 != 0) continue;
                 double m = 1e9; for (double s = 0; s < way.Length; s += 4) { way.Sample(s, out var px, out var py, out _, out _); m = Math.Min(m, (px - x) * (px - x) + (py - y) * (py - y)); } off = Math.Max(off, Math.Sqrt(m));
             }
@@ -132,6 +132,55 @@ class Program
             for (int i = 7 * r + c; i < w.Strips.Length; i += 23) { var st = w.Strips[i]; if (st.Class == "busway" || st.Class == "service") continue; st.Line.Sample(st.Line.Length / 2, out x, out y, out hx, out hy); tried++; if (Follow(g, r, x, y, hx, hy, null, out _, out _)) home++; }
         }
         Say($"      furthest from the picked road {worst:0.0} m; from {tried} other streets it found the finish {home} times"); Check(bad == 0 && worst < 8, "the guide leads along every road"); Check(home >= tried * 0.93, "the guide finds the way from other streets");
+    }
+    /// <summary>A straight road up a hill of six in a hundred and down again: the weight counts, and nobody rolls away.</summary>
+    static void Slopes()
+    {
+        World Hill(double steep) => new World(new MapData { names = new[] { "Test" }, roads = new[] { new RoadData { c = "trunk", hw = 9000, one = 0, ln = 2, p = new[] { 0, 0, 40000, 0 } } }, buildings = new int[0], trees = new int[0], water = new[] { 90000, 90000, 90010, 90000, 90010, 90010 }, holes = new int[0], police = new int[0], left = new int[0], signs = new SignData[0], landmarks = new SpotData[0], stops = new SpotData[0], places = new PlaceData[0],
+            ground = new GroundData { x = -10000, y = -10000, step = 10000, cols = 7, rows = 3, h = Enumerable.Range(0, 21).Select(k => (int)(k % 7 * 100000 * steep)).ToArray() }, routes = new[] { new RouteData { id = "t", from = "a", to = "b", ways = new[] { new WayData { name = "t", km = 4, secs = 99, p = new[] { 0, 0, 40000, 0 } } } } } });
+        var up = Hill(0.06); var flat = Hill(0); var down = Hill(-0.06); for (int v = 0; v < 3; v++)
+        {
+            double Top(World w, out double stop, out double rest) { var r = new Race(w, 0, v, false) { X = 300, Vx = 15 }; for (int t = 0; t < 60 * 40; t++) r.Step(Input.Gas); double top = r.Speed; stop = r.X; while (r.Speed > 0.05) r.Step(Input.Brake); stop = r.X - stop; rest = r.X; for (int t = 0; t < 300; t++) r.Step(Input.None); rest = Math.Abs(r.X - rest); return top; }
+            double a = Top(up, out double sa, out double ra), b = Top(flat, out double sb, out _), c = Top(down, out double sc, out double rc); Say($"      {VehicleSpec.All[v].Id}: top speed {a * 3.6:0} km/h uphill, {b * 3.6:0} on the flat, {c * 3.6:0} downhill"); Check(a < b - 0.5 && c > b + 0.2 && sa < sc && ra < 0.3 && rc < 0.3, VehicleSpec.All[v].Id + " climbs slower, runs down faster, stops later downhill and does not roll away");
+        }
+    }
+    /// <summary>Morogoro Road climbs and drops where it does in life.</summary>
+    static void Hills(World w)
+    {
+        double H(string stop) { foreach (var z in w.Data.stops) if (z.n == stop) return w.Ground(z.x / 10.0, z.y / 10.0); return double.NaN; }
+        if (w.Routes[0].Id == "mbezi") { double u = H("Ubungo Maji"), k = H("Kibo"), t = H("Baruti"), b = H("Bucha"), g = H("Kimara Korogwe"); Say($"      above the sea: Ubungo Maji {u:0} m, Kibo {k:0}, Baruti {t:0}, Bucha {b:0}, Kimara Korogwe {g:0}"); Check(k > u + 10 && b < t - 3 && g > b + 5, "Morogoro Road climbs to Kibo, drops to Bucha and climbs to Kimara Korogwe"); }
+    }
+    /// <summary>Each flyover can be driven over the top, and each road below it underneath, without anyone falling through or being caught by the road above.</summary>
+    static void Flyovers(World w)
+    {
+        int over = 0, under = 0, bad = 0; double highest = 0; for (int i = 0; i < w.Strips.Length; i++)
+        {
+            var s = w.Strips[i]; if (s.Class == "busway" || s.Up == null) continue; double top = s.Up.Max(); if (top < 4) continue; int k = Array.IndexOf(s.Up, top); double peak = s.Line.S[k];
+            bool Drive(Strip st, double from, double to, double want, out double level)
+            {
+                int dir = to > from ? 1 : -1; st.Line.Sample(from, out var x, out var y, out var tx, out var ty); double lift = st.LiftAt(from); level = 0; double side = st.OneWay ? 0 : dir * st.LaneAt(0); var r = new Race(w, 0, 1, false) { X = x - ty * side, Y = y + tx * side, Hx = tx * dir, Hy = ty * dir, Vx = tx * dir * 12, Vy = ty * dir * 12, Level = lift };
+                for (int t = 0; t < 60 * 40; t++) { double near = w.Net.Nearest(Array.IndexOf(w.Strips, st), r.X, r.Y, out double now); if (near > st.Half + 2) return false; if ((now - to) * dir > -3) return Math.Abs(r.Level - want) < 0.6; level = r.Level; double q = Math.Max(0, Math.Min(st.Line.Length, now + dir * 9)); st.Line.Sample(q, out var gx, out var gy, out var ux, out var uy); gx -= uy * side; gy += ux * side; double c = r.Hx * (gy - r.Y) - r.Hy * (gx - r.X); r.Step((r.Speed < 13 ? Input.Gas : 0) | (c > 0.25 ? Input.Right : c < -0.25 ? Input.Left : 0)); }
+                return false;
+            }
+            over++; highest = Math.Max(highest, top); if (!Drive(s, Math.Max(3, peak - 110), peak, top, out double got)) { bad++; Say($"      not over {s.Name} at {s.Line.X[k]:0}, {s.Line.Y[k]:0}: level {got:0.0} of {top:0.0}"); }
+            // whatever passes below
+            for (int j = 0; j < w.Strips.Length; j++)
+            {
+                var o = w.Strips[j]; if (j == i || o.Class == "busway") continue; double near = w.Net.Nearest(j, s.Line.X[k], s.Line.Y[k], out double q); double low = o.LiftAt(q); if (near > 3 || low > top - 4 || o.Line.Length < 40) continue; double a = Math.Max(2, q - 60), b = Math.Min(o.Line.Length - 2, q + 30); under++;
+                if (!Drive(o, a, b, o.LiftAt(b), out got)) { bad++; Say($"      not under it on {o.Name} {o.Class} at {s.Line.X[k]:0}, {s.Line.Y[k]:0}: level {got:0.0}"); }
+            }
+        }
+        if (over == 0) return; Say($"      {over} raised roads, the highest {highest:0.0} m; {under} roads below them"); Check(bad == 0, "flyovers can be driven over and under");
+    }
+    /// <summary>Where a road has mwendokasi, its two lanes run on without a gap, and there is a station every so often.</summary>
+    static void Mwendokasi(World w)
+    {
+        var line = w.Routes[0].Ways.Select(q => new RouteTracker(q)).ToArray(); bool Near(double x, double y) { foreach (var q in line) { q.S = 0; q.Update(x, y); if (q.Off < 60) return true; } return false; } // the other roads end at the edge of the map
+        var has = new[] { "Morogoro Road", "Kilwa Road", "Nyerere Road" }; double with = 0, all = 0, longest = 0; string where = ""; foreach (var s in w.Strips) if (has.Contains(s.Name) && s.Class == "trunk" && s.OneWay)
+        {
+            double gap = 0; for (double q = 0; q < s.Line.Length; q += 5) { s.Line.Sample(q, out var x, out var y, out _, out _); if (s.Name == "Morogoro Road" && x < -6330) continue; if (Math.Abs(x - w.Routes[0].FinishX) + Math.Abs(y - w.Routes[0].FinishY) < 60 || !Near(x, y)) continue; all += 5; bool lane = false; foreach (int v in w.RoadsNear(x, y)) if (w.Strips[v >> 12].Class == "busway") lane = true; if (!lane) for (int k = 0; k < 8 && !lane; k++) foreach (int v in w.RoadsNear(x + (k % 3 - 1) * 14, y + (k / 3 - 1) * 14)) if (w.Strips[v >> 12].Class == "busway") lane = true; if (lane) { with += 5; gap = 0; } else { gap += 5; if (gap > longest) { longest = gap; where = $"{s.Name} at {x:0}, {y:0}"; } } }
+        }
+        if (all < 300) return; Say($"      mwendokasi beside {with / all * 100:0}% of the roads that have it, {w.Data.stops.Length} stations, longest gap {longest:0} m {where}"); Check(with > all * 0.97 && longest < 60, "mwendokasi lanes have no gaps");
     }
     /// <summary>The sun over Dar on known days.</summary>
     static void Sky()

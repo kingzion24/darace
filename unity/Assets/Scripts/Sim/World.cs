@@ -8,7 +8,10 @@ using System.Collections.Generic;
 // Game coordinates are metres, x east and y SOUTH. The view flips y.
 namespace Darace.Sim
 {
-    [Serializable] public class RoadData { public int n; public string c; public int hw; public int one; public int ln; public int[] p; }
+    [Serializable] public class RoadData { public int n; public string c; public int hw; public int one; public int ln; public int[] p; /// <summary>On a bridge or flyover: how many centimetres above the ground each point is. Empty for a road on the ground.</summary>
+        public int[] up; }
+    /// <summary>Heights of the ground above the sea in centimetres, on a grid of squares, row by row from the north.</summary>
+    [Serializable] public class GroundData { public int x, y, step, cols, rows; public int[] h; }
     [Serializable] public class WayData { public string name; public double km; public int secs; public int[] p; }
     [Serializable] public class SignData { public string n; public int x, y, tx, ty; }
     [Serializable] public class RouteData { public string id, from, to; public WayData[] ways; }
@@ -20,7 +23,7 @@ namespace Darace.Sim
     [Serializable] public class SpotData { public string n; public int x, y, tx, ty, w, d, z; }
     [Serializable] public class MapData
     {
-        public string attribution; public string[] names; public RoadData[] roads; public RouteData[] routes;
+        public string attribution; public string[] names; public GroundData ground; public RoadData[] roads; public RouteData[] routes;
         public int[] buildings, trees, water, holes, police, left; public PlaceData[] places; public SpotData[] landmarks, stops, named; public SignData[] signs;
     }
 
@@ -54,13 +57,22 @@ namespace Darace.Sim
     {
         public Polyline Line; public double Half; public bool OneWay; public string Class, Name; /// <summary>All lanes, both ways together.</summary>
         public int Lanes = 2;
+        /// <summary>How high the road runs above the ground at each point, in metres. Null when it lies on the ground.</summary>
+        public double[] Up;
+        /// <summary>How high above the ground the road is, this far along it.</summary>
+        public double LiftAt(double s)
+        {
+            if (Up == null) return 0; var S = Line.S; int a = 0, b = S.Length - 1; while (b - a > 1) { int m = (a + b) >> 1; if (S[m] <= s) a = m; else b = m; }
+            double l = Math.Max(1e-9, S[b] - S[a]), t = Math.Max(0, Math.Min(1, (s - S[a]) / l)); return Up[a] + (Up[b] - Up[a]) * t;
+        }
         /// <summary>Lanes in one direction, and how wide each is.</summary>
         public int Each => OneWay ? Lanes : Math.Max(1, Lanes / 2);
         public double LaneWidth => (2 * Half - 0.8) / (OneWay ? Each : 2 * Each);
         /// <summary>How far to the right of the road's middle a lane runs, seen by its own drivers. Lane 0 is at the kerb; Tanzania drives on the left.</summary>
         public double LaneAt(int lane) => OneWay ? (lane - (Each - 1) / 2.0) * LaneWidth : (lane - Each + 0.5) * LaneWidth;
     }
-    public class Building { public double X, Y, Ux, Uy, W, D, H; public int Style; /// <summary>In the row behind: only looked at, drawn simply, never hit.</summary>
+    public class Building { public double X, Y, Ux, Uy, W, D, H; public int Style; /// <summary>How high its ground floor lies above the sea, once worked out. For the picture only.</summary>
+        public double Floor = double.NaN; /// <summary>In the row behind: only looked at, drawn simply, never hit.</summary>
         public bool Behind; }
     public class Way { public string Name; public double Km; public int Seconds; public Polyline Line; }
     /// <summary>A race from A to B with three suggested roads, quickest first. The game suggests the middle one. Any street counts: only the finish matters.</summary>
@@ -88,12 +100,13 @@ namespace Darace.Sim
 
         public World(MapData d)
         {
-            Data = d; Strips = new Strip[d.roads.Length];
+            Data = d; land = d.ground != null && d.ground.h != null && d.ground.h.Length > 0 ? d.ground : null; Strips = new Strip[d.roads.Length];
             double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
             for (int i = 0; i < Strips.Length; i++)
             {
                 var r = d.roads[i]; var l = new Polyline(r.p);
                 Strips[i] = new Strip { Line = l, Half = r.hw / 10.0, OneWay = r.one == 1, Class = r.c, Name = d.names[r.n], Lanes = Math.Max(1, r.ln) };
+                if (r.up != null && r.up.Length == l.X.Length) { var up = Strips[i].Up = new double[r.up.Length]; for (int k = 0; k < up.Length; k++) up[k] = r.up[k] / 100.0; }
                 x0 = Math.Min(x0, l.MinX); y0 = Math.Min(y0, l.MinY); x1 = Math.Max(x1, l.MaxX); y1 = Math.Max(y1, l.MaxY);
             }
             minX = x0 - 64; minY = y0 - 64; cols = (int)((x1 - minX + 64) / Cell) + 1; rows = (int)((y1 - minY + 64) / Cell) + 1;
@@ -147,6 +160,65 @@ namespace Darace.Sim
             Net = new RoadNet(this);
         }
 
+        readonly GroundData land;
+        /// <summary>How high the ground is above the sea, in metres. Each square of the grid is two flat triangles, the same ones as on screen.</summary>
+        public double Ground(double x, double y)
+        {
+            if (land == null) return 0; double u = Math.Max(0, Math.Min(land.cols - 1.001, (x - land.x / 10.0) * 10 / land.step)), v = Math.Max(0, Math.Min(land.rows - 1.001, (y - land.y / 10.0) * 10 / land.step));
+            int i = (int)u, j = (int)v, k = j * land.cols + i; u -= i; v -= j; double a = land.h[k], b = land.h[k + 1], c = land.h[k + land.cols], d = land.h[k + land.cols + 1]; return (u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v)) / 100;
+        }
+        /// <summary>The floor of a building on a slope lies level with the highest ground along its front, the side nearest a road. Lower ground shows the base of its walls.</summary>
+        public double FloorOf(Building b)
+        {
+            if (!double.IsNaN(b.Floor)) return b.Floor; if (b.Behind) return b.Floor = Ground(b.X, b.Y); double near = 1e9, high = 0;
+            for (int k = 0; k < 4; k++)
+            {
+                double s = k % 2 == 0 ? 1 : -1, fx = k < 2 ? b.Ux * b.W * s : -b.Uy * b.D * s, fy = k < 2 ? b.Uy * b.W * s : b.Ux * b.D * s, ax = k < 2 ? -b.Uy * b.D : b.Ux * b.W, ay = k < 2 ? b.Ux * b.D : b.Uy * b.W, x = b.X + fx, y = b.Y + fy, l = Math.Max(1e-6, Math.Sqrt(fx * fx + fy * fy)), g = RoadGap(x + fx / l * 2, y + fy / l * 2, out _);
+                if (g < near) { near = g; high = Math.Max(Ground(x, y), Math.Max(Ground(x + ax, y + ay), Ground(x - ax, y - ay))); }
+            }
+            return b.Floor = near > 90 ? Ground(b.X, b.Y) : high;
+        }
+        /// <summary>The same for a landmark, which looks along (tx, ty). The bridge and its toll gate stand on the road.</summary>
+        public double FloorOf(SpotData q)
+        {
+            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0; if (q.n == "landmark_nyerere" || q.n == "landmark_toll") { double lift = 0; foreach (int v in RoadsNear(x, y)) lift = Math.Max(lift, LiftOn(v >> 12, x, y)); return Ground(x, y) + lift; }
+            double fx = x + tx * q.w / 10.0, fy = y + ty * q.w / 10.0, d = q.d / 10.0; return Math.Max(Ground(fx, fy), Math.Max(Ground(fx - ty * d, fy + tx * d), Ground(fx + ty * d, fy - tx * d)));
+        }
+        /// <summary>The floor of whatever stands at a point, for a name on its wall. The ground when nothing does.</summary>
+        public double FloorAt(double x, double y)
+        {
+            foreach (int i in BuildingsNear(x, y)) { var b = Buildings[i]; double dx = x - b.X, dy = y - b.Y; if (b.Style != 10 && Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + 0.5 && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + 0.5) return FloorOf(b); }
+            foreach (var q in Data.landmarks) { double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), dx = x - q.x / 10.0, dy = y - q.y / 10.0, a = (dx * q.tx + dy * q.ty) / l, c = (-dx * q.ty + dy * q.tx) / l; if (Math.Abs(a) < q.w / 10.0 + 1 && Math.Abs(c) < q.d / 10.0 + 1) return FloorOf(q); }
+            return Ground(x, y);
+        }
+        /// <summary>Roads further than this above or below you are on another floor: you cannot get there from here.</summary>
+        public const double Reach = 0.7;
+        /// <summary>The road under a vehicle that is 'level' metres above the ground: the one it is already on if it still is, and otherwise the nearest on this floor. Gives the distance to the road's edge, and moves level along with the road.</summary>
+        public double Under(double x, double y, ref double level, out int strip)
+        {
+            double gap = 99, best = 1e9, to = level; strip = -1; double any = 1e9, back = 0;
+            foreach (int v in At(roadCells, x, y))
+            {
+                double g = Piece(v, x, y, out double lift, out _, out _), off = Math.Abs(lift - level); if (g < 2 && off < any) { any = off; back = lift; } if (off > Reach) continue; if (g < gap) { gap = g; strip = v >> 12; }
+                double half = Strips[v >> 12].Half, score = g > 0.3 ? 10 + g : off + 0.8 * (g + half) / half; // where two roads part on a ramp, you are on the one whose middle is nearer
+                     if (score < best) { best = score; to = lift; }
+            }
+            if (strip < 0 && any < 1e9) { level = back; return Under(x, y, ref level, out strip); }
+            level = to; return gap;
+        }
+        /// <summary>How high one road runs above the ground at the place on it nearest to a point.</summary>
+        public double LiftOn(int strip, double x, double y)
+        {
+            if (strip < 0 || Strips[strip].Up == null) return 0; double best = 1e9, z = 0; foreach (int v in At(roadCells, x, y)) { if (v >> 12 != strip) continue; double g = Piece(v, x, y, out double lift, out _, out _); if (g < best) { best = g; z = lift; } }
+            return z;
+        }
+        /// <summary>Distance from a point to the edge of one straight piece of road, how high the road is there, and the way from its middle to the point.</summary>
+        double Piece(int v, double x, double y, out double lift, out double nx, out double ny)
+        {
+            var st = Strips[v >> 12]; int k = v & 4095; var l = st.Line; double ax = l.X[k - 1], ay = l.Y[k - 1], dx = l.X[k] - ax, dy = l.Y[k] - ay, q = dx * dx + dy * dy, t = q > 0 ? Math.Max(0, Math.Min(1, ((x - ax) * dx + (y - ay) * dy) / q)) : 0, ex = x - ax - t * dx, ey = y - ay - t * dy, far = Math.Sqrt(ex * ex + ey * ey);
+            lift = st.Up == null ? 0 : st.Up[k - 1] + (st.Up[k] - st.Up[k - 1]) * t; nx = far > 0 ? ex / far : 0; ny = far > 0 ? ey / far : 0; return far - st.Half;
+        }
+
         void Fill(List<int>[] g, int v, double x0, double y0, double x1, double y1)
         {
             int a = Math.Max(0, (int)((x0 - minX) / Cell)), b = Math.Min(cols - 1, (int)((x1 - minX) / Cell)), c = Math.Max(0, (int)((y0 - minY) / Cell)), e = Math.Min(rows - 1, (int)((y1 - minY) / Cell));
@@ -180,13 +252,13 @@ namespace Darace.Sim
             for (int i = 1; i < n; i++) if (Blocked(ax + dx * i / n, ay + dy * i / n, 0)) return false; return true;
         }
         /// <summary>What a driver at x, y heading (hx, hy) is doing wrong by being on this road. Where roads cross, any road that allows it is enough.</summary>
-        public Offence RoadRule(double x, double y, double hx, double hy)
+        public Offence RoadRule(double x, double y, double hx, double hy, double level = 0)
         {
             var found = Offence.None;
             foreach (int v in At(roadCells, x, y))
             {
                 var st = Strips[v >> 12]; int k = v & 4095; var l = st.Line; double ax = l.X[k - 1], ay = l.Y[k - 1], dx = l.X[k] - ax, dy = l.Y[k] - ay, q = dx * dx + dy * dy; if (q < 1e-6) continue;
-                double t = Math.Max(0, Math.Min(1, ((x - ax) * dx + (y - ay) * dy) / q)), ex = x - ax - t * dx, ey = y - ay - t * dy; if (ex * ex + ey * ey > st.Half * st.Half) continue;
+                double t = Math.Max(0, Math.Min(1, ((x - ax) * dx + (y - ay) * dy) / q)), ex = x - ax - t * dx, ey = y - ay - t * dy; if (ex * ex + ey * ey > st.Half * st.Half) continue; if (st.Up != null || level > Reach) { double lift = st.Up == null ? 0 : st.Up[k - 1] + (st.Up[k] - st.Up[k - 1]) * t; if (Math.Abs(lift - level) > Reach) continue; }
                 if (st.Class == "busway") { if (found == Offence.None) found = Offence.BusLane; continue; }
                 if (!st.OneWay || (dx * hx + dy * hy) / Math.Sqrt(q) > -0.7) return Offence.None; found = Offence.WrongWay;
             }
@@ -201,7 +273,9 @@ namespace Darace.Sim
         public double RoadGap(double x, double y, out int strip) => Gap(x, y, -1, out strip, out _, out _);
         /// <summary>The same, with the way from the nearest road's middle line to here.</summary>
         public double RoadGap(double x, double y, out double nx, out double ny) => Gap(x, y, -1, out _, out nx, out ny);
-        public double RoadGapExcept(double x, double y, int skip) => Gap(x, y, skip, out _, out _, out _);
+        /// <summary>The same, counting only roads on the floor you are on.</summary>
+        public double RoadGapAt(double x, double y, double level, out double nx, out double ny) => Gap(x, y, -1, out _, out nx, out ny, level);
+        public double RoadGapExcept(double x, double y, int skip, double level = -1) => Gap(x, y, skip, out _, out _, out _, level);
         /// <summary>Which way a road runs at the place on it nearest to a point.</summary>
         public void Along(int strip, double x, double y, out double tx, out double ty)
         {
@@ -211,16 +285,13 @@ namespace Darace.Sim
                 if (far < best) { best = far; double n = Math.Sqrt(q); tx = dx / n; ty = dy / n; }
             }
         }
-        double Gap(double x, double y, int skip, out int strip, out double nx, out double ny)
+        double Gap(double x, double y, int skip, out int strip, out double nx, out double ny, double level = -1)
         {
             double best = 99; strip = -1; nx = ny = 0;
             foreach (int v in At(roadCells, x, y))
             {
-                if (v >> 12 == skip) continue;
-                var st = Strips[v >> 12]; int k = v & 4095; var l = st.Line;
-                double ax = l.X[k - 1], ay = l.Y[k - 1], dx = l.X[k] - ax, dy = l.Y[k] - ay, q = dx * dx + dy * dy;
-                double t = q > 0 ? Math.Max(0, Math.Min(1, ((x - ax) * dx + (y - ay) * dy) / q)) : 0, ex = x - ax - t * dx, ey = y - ay - t * dy;
-                double far = Math.Sqrt(ex * ex + ey * ey), g = far - st.Half; if (g < best) { best = g; strip = v >> 12; if (far > 0) { nx = ex / far; ny = ey / far; } }
+                if (v >> 12 == skip) continue; double g = Piece(v, x, y, out double lift, out double ex, out double ey); if (level >= 0 && Math.Abs(lift - level) > Reach) continue;
+                if (g < best) { best = g; strip = v >> 12; if (ex != 0 || ey != 0) { nx = ex; ny = ey; } }
             }
             return best;
         }

@@ -93,10 +93,13 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | The look round before the start | how long: `Opening` in `Config.cs`, and `OpeningMs` in `server/Program.cs` for races with a code; the camera is `Circle` in `RaceView.cs`, the words are `Arrive` in `Hud.cs` |
 | How the driver's body moves, and the gear foot | `Jiggle` in `RaceView.cs`; which parts of the rider move is `Loosen` in `unity/Assets/Scripts/Sim/Models.cs` |
 | How cars drive through town | `MakeTraffic` and `DriveOn` in `Race.cs`; how far away they appear is `Range` |
+| Hills | the real heights are in `data/dar-heights.json`, downloaded by `fetch.py`. `ground` in `tools/build-map.mjs` turns them into the grid in each map and limits how steep a road gets. `World.Ground` reads it. How a climb slows you is `Climb` in `Race.cs` |
+| Flyovers and bridges | `spans`, `FLOOR` (how high) and `RAMP` (how steep) in `tools/build-map.mjs`, then `npm run map`. How they are drawn is `Decks` in `MapMesh.cs` |
+| Which roads have mwendokasi, and station names | `MWENDOKASI` and `SAY` in `tools/build-map.mjs`, then `npm run map` |
 | Speed bumps | `World.cs`, where `humps` is filled |
 | Time of day | `unity/Assets/Scripts/Sim/Daylight.cs` has the colours for each hour. To look at one hour, set `Hour` in `Config.cs` |
 | Vehicles | `unity/Assets/Resources/Models`: a shape (`.bytes`) and two pictures each. To swap one, change its line in `tools/models/build.mjs`, then `npm install` and `npm run models` |
-| Landmarks and mwendokasi stations | `unity/Assets/Scripts/Sim/Landmarks.cs`. The towers at Posta, SGR and TAZARA stations, the bridge, flyover, bus terminal, airport, petrol stations, mosques and churches: `KnownBuildings.cs` next to it. Where they stand: `LAND` in `tools/build-map.mjs`; their names on screen: `Known` in `TownView.cs` |
+| Landmarks and mwendokasi stations | `unity/Assets/Scripts/Sim/Landmarks.cs`. The towers at Posta, SGR and TAZARA stations, the towers of the bridge, bus terminal, airport, petrol stations, mosques and churches: `KnownBuildings.cs` next to it. Where they stand: `LAND` in `tools/build-map.mjs`; their names on screen: `Known` in `TownView.cs` |
 | Doors, steps, sign boards, window frames and porches beside the road | `Front` in `unity/Assets/Scripts/Sim/TownMesh.cs` |
 | Which races there are, and where they start | `races` in `tools/data/ways.mjs`, then `fetch.py` and `npm run map` (see the last line of this table). The order in the list is the number of the race on the score server |
 | Trees, stalls, boats, cones | `unity/Assets/Scripts/Sim/Models.cs` |
@@ -124,6 +127,8 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - Each race has its own town, 700 metres round its three roads, so a phone loads one and not all six. The score server loads them all.
 - A race opens with 10 seconds at the starting point: the camera circles the vehicle and the screen names the place, the street and the nearest landmark, then 3, 2, 1. It comes closer where buildings stand close. Playing alone you can skip to the countdown.
 - You pick one of the three roads. A turn panel at the top and a line on the corner map show the way; nothing is drawn on the road. Turn off it and they lead you back, or on by a better street. Signs over landmarks and parts of town can be read from 300 metres.
+- The ground has the real hills of Dar: Morogoro Road climbs from Ubungo to Kibo and Baruti, drops to Bucha and climbs again to Kimara Korogwe. Going up costs speed, going down gives it. Everything stands on the same ground (`World.Ground`), so a road cannot be higher or lower than the land beside it, also in a bend.
+- Flyovers have a road on top and a road below, and you can drive both. At Ubungo, Morogoro Road goes over the junction on one level, another road goes over it on a second, and the slip roads stay on the ground. A vehicle knows which level it is on (`Race.Level`), and traffic, police and kerbs on another level do not touch it.
 - The kerb keeps the vehicle on the road: it slides along instead of leaving the street. Only a narrow strip between two roads can be climbed, with a bump.
 - Behind the front row of buildings stand a second and a third, as dense as the city is. They have walls and a roof and nothing else, so they cost little to draw, and nobody can reach them.
 - Cars drive from street to street and come into view far away. Beyond about 60 metres they use a light shape (`_far` in `Resources/Models`), so that phones keep up.
@@ -148,13 +153,17 @@ Real, from the open map of Dar: the roads and street names, where the mwendokasi
 
 Building heights: the real floor count where the map has one, otherwise measured from satellites by Google's Open Buildings, so roughly right.
 
+Ground heights: real, measured by satellite (Copernicus), every 32 metres in the game and smoothed. Heights are full size but distances are half, so hills are about twice as steep as in life, up to about 9%. How high flyovers stand is our own number; which roads cross over which is from the map.
+
+Mwendokasi: the lanes run without gaps on the roads where they are open or nearly finished: Morogoro, Kawawa, Msimbazi, Kilwa, Chang'ombe, Nyerere, Uhuru and in town. Bagamoyo Road and Ali Hassan Mwinyi Road are still being built, and Mandela Road is only planned, so they have none. Stations stand in the middle; some are added where the map has none, named after the nearest bus stop.
+
 Not real: how each building looks. In the back rows, about half of the houses are made up to fill free ground, and so are many street trees. Most shop signs, stalls, boats, potholes, speed bumps and police spots are made up. The sun is where it really is at that minute; clouds and moon are not. The names on petrol stations, shops, mosques and churches are real where the open map has them; the other shop signs are painted. Landmarks stand in the right place and are modelled by hand from memory, written descriptions and a look at them from above, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
 
 Distances are drawn at half size so that a race takes four to eight minutes, but vehicles and lanes are full size. So buildings shrink, and some small ones are left out where there is no room.
 
 ## Credits
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and [Overture Maps Foundation](https://overturemaps.org), under the ODbL. Building heights: Google [Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal), CC BY 4.0, made from Copernicus Sentinel data. Names of shops, petrol stations and places of worship: [Overture Places](https://docs.overturemaps.org/attribution/), CDLA Permissive 2.0. Mwendokasi lanes by way of [Dar-BRT-Project-Qgis](https://github.com/Heed725/Dar-BRT-Project-Qgis). Keep this credit wherever the game is shown.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and [Overture Maps Foundation](https://overturemaps.org), under the ODbL. Building heights: Google [Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal), CC BY 4.0, made from Copernicus Sentinel data. Ground heights: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. Names of shops, petrol stations and places of worship: [Overture Places](https://docs.overturemaps.org/attribution/), CDLA Permissive 2.0. Mwendokasi lanes by way of [Dar-BRT-Project-Qgis](https://github.com/Heed725/Dar-BRT-Project-Qgis). Keep this credit wherever the game is shown.
 
 Vehicles, and the soldier on the Askari Monument, are free models from [mint.gg](https://mint.gg/free-3d-models), CC0, with fewer triangles and some new colours.
 

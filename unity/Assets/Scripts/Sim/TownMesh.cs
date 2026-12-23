@@ -4,7 +4,9 @@ using System.Collections.Generic;
 namespace Darace.Sim
 {
     /// <summary>Meshes sorted by the surface they are made of (a picture in Resources/Surfaces).</summary>
-    public class SurfaceSet : Dictionary<string, MeshLists> { public MeshLists On(string surface) { if (!TryGetValue(surface, out var m)) this[surface] = m = new MeshLists(); return m; } }
+    public class SurfaceSet : Dictionary<string, MeshLists> { /// <summary>What the next thing stands on: a slope, or its own level floor. Light on the ground always follows the ground.</summary>
+        public readonly Footing Foot; readonly Footing ground; public SurfaceSet(World w = null) { if (w != null) { Foot = new Footing(w); ground = new Footing(w); } }
+        public MeshLists On(string surface) { if (!TryGetValue(surface, out var m)) this[surface] = m = new MeshLists(surface == "pool" ? ground : Foot); return m; } }
 
     /// <summary>The solid town: walls and roofs everywhere, and near you the balconies, awnings, tanks, poles, wires, trees and people.</summary>
     public static class TownMesh
@@ -60,11 +62,11 @@ namespace Darace.Sim
         /// <summary>Walls, roofs and landmarks of one block.</summary>
         public static SurfaceSet Raise(World w, List<int> block, SurfaceSet into = null)
         {
-            var set = into ?? new SurfaceSet();
+            var set = into ?? new SurfaceSet(w);
             foreach (int at in block)
             {
-                if (at < 0) { Landmarks.Build(set, w.Data.landmarks[-1 - at], w); continue; }
-                var b = w.Buildings[at]; int seed = at + 1; var c = Corners(b); double t = 0.88 + 0.12 * Rnd(seed); uint col = b.Style == 12 || b.Style == 13 ? Grey(0.9 + 0.1 * Rnd(seed), 0.02) : b.Style == 4 || b.Style == 5 || b.Style == 6 ? Grey(t, (Rnd(seed + 5000) - 0.5) * 0.07) : Paint(seed, t);
+                if (at < 0) { var known = w.Data.landmarks[-1 - at]; set.Foot.Hold(w.FloorOf(known)); Landmarks.Build(set, known, w); set.Foot.Follow(); continue; }
+                var b = w.Buildings[at]; set.Foot.Hold(w.FloorOf(b)); int seed = at + 1; var c = Corners(b); double t = 0.88 + 0.12 * Rnd(seed); uint col = b.Style == 12 || b.Style == 13 ? Grey(0.9 + 0.1 * Rnd(seed), 0.02) : b.Style == 4 || b.Style == 5 || b.Style == 6 ? Grey(t, (Rnd(seed + 5000) - 0.5) * 0.07) : Paint(seed, t);
                 for (int k = 0; k < 4; k++)
                 {
                     int n = (k + 1) % 4; double x0 = c[2 * k], y0 = c[2 * k + 1], x1 = c[2 * n], y1 = c[2 * n + 1], l = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)); int bays = Bays(l), from = (int)(Rnd(seed + k * 31) * 4), row = seed + k & 1;
@@ -95,7 +97,7 @@ namespace Darace.Sim
                 string roof = b.Style == 6 ? "container" : "concrete"; var r = set.On(roof); int q = r.Count; double s4 = b.Style == 6 ? 0.02 : 0.25;
                 for (int k = 0; k < 4; k++) r.Vert(c[2 * k], c[2 * k + 1], b.H, (k == 0 || k == 3 ? 0 : 2 * b.W) * s4, (k < 2 ? 0 : 2 * b.D) * s4 + (b.Style == 6 ? 0.05 : 0), col); r.Quad(q, q + 1, q + 2, q + 3);
             }
-            return set;
+            set.Foot.Follow(); return set;
         }
 
         /// <summary>What to build close to the player, by small block of town.</summary>
@@ -111,7 +113,7 @@ namespace Darace.Sim
 
         static void Dress(World w, SurfaceSet s, Building b, int seed)
         {
-            if (b.Style == 6 || b.Style == 8 || b.Style == 10) return; bool pitched = Pitched(b, seed); var c = Corners(b); var top = On(s, "concrete", b.X, b.Y, b.Ux, b.Uy, 0.25); uint slab = Grey(0.86 + 0.1 * Rnd(seed + 9));
+            if (b.Style == 6 || b.Style == 8 || b.Style == 10) return; s.Foot.Hold(w.FloorOf(b)); bool pitched = Pitched(b, seed); var c = Corners(b); var top = On(s, "concrete", b.X, b.Y, b.Ux, b.Uy, 0.25); uint slab = Grey(0.86 + 0.1 * Rnd(seed + 9));
             if (b.Style < 4) top.Box(-b.W - 0.35, b.W + 0.35, b.D + 0.35, Ground - 0.16, Ground + 0.12, slab);
             if (b.Style < 4 && !pitched)
             {   // raised edge round the roof and water tanks
@@ -144,14 +146,14 @@ namespace Darace.Sim
                     var m = On(s, tin ? "iron" : "paint", x0 + dx * at, y0 + dy * at, dx, dy, 0.5); m.Sheet(-bay * 0.46, bay * 0.46, -0.05, z + 0.1, -deep, z - 0.42, 0.04, col); var p = On(s, "paint", x0 + dx * at, y0 + dy * at, dx, dy); foreach (int e in new[] { -1, 1 }) p.Bar(e * bay * 0.43, -deep + 0.08, 0, e * bay * 0.43, -deep + 0.08, z - 0.42, 0.03, 0x54504AC0);
                 }
             }
-            if (b.Style <= 4 || b.Style == 9) for (int k = 0; k < 4; k++)
+            s.Foot.Follow(); if (b.Style <= 4 || b.Style == 9) for (int k = 0; k < 4; k++)
             {   // people outside the shops: alone, or two talking
                 if (Rnd(seed * 3 + k * 19) > 0.07) continue; int n = (k + 1) % 4, who = seed * 4 + k; double x0 = c[2 * k], y0 = c[2 * k + 1], dx = c[2 * n] - x0, dy = c[2 * n + 1] - y0, l = Math.Sqrt(dx * dx + dy * dy); dx /= l; dy /= l; double at = l * (0.2 + 0.6 * Rnd(who + 7)), x = x0 + dx * at + dy * 1.0, y = y0 + dy * at - dx * 1.0; double gap = w.RoadGap(x, y, out _); if (gap < 0.7 || gap > 9) continue;
                 ModelMaker Crowd(double px, double py, double hx, double hy) { var m = On(s, "paint", px, py, hx, hy, 0); m.Coarse = true; return m; }
                 if (Rnd(who + 3) < 0.5) People.Standing(Crowd(x, y, dy, -dx), who); else { People.Standing(Crowd(x, y, dx, dy), who); People.Standing(Crowd(x + dx * 0.85, y + dy * 0.85, -dx, -dy), who + 1); }
             }
             if (pitched)
-            {   // boards along the edge of the roof, caps on its ridges, and a small window or a water tank up there
+            {   s.Foot.Hold(w.FloorOf(b)); // boards along the edge of the roof, caps on its ridges, and a small window or a water tank up there
                 string sheet = RoofOf(b, seed, out uint cover, out bool gable); double over = 0.6, W = b.W + over, D = b.D + over, z0 = b.H - 0.1, rise = Rise(b), z1 = b.H + rise; bool turn = W < D; double L = turn ? D : W, S = turn ? W : D, ridge = gable ? L : Math.Max(0, L - S * 0.9); var m = turn ? On(s, "paint", b.X, b.Y, -b.Uy, b.Ux, 0) : On(s, "paint", b.X, b.Y, b.Ux, b.Uy, 0);
                 uint board = seed % 3 == 0 ? 0x7A5238D0u : 0xF3EADAD0u, cap = ModelMaker.Shade(sheet == "rust" ? 0x9A5A3CFFu : cover, 0.75) & 0xFFFFFF00 | 0xC8;
                 foreach (int e in new[] { -1, 1 }) { m.Box(-L, L, 0.04, z0 - 0.2, z0 + 0.03, board, x: e * S); if (!gable) m.Slab(e * L, 0, 0.04, S, z0 - 0.2, z0 + 0.03, board); foreach (int f in new[] { -1, 1 }) m.Bar(e * L, f * S, z0 + 0.04, e * ridge, 0, z1 + 0.04, 0.09, cap); }
@@ -163,7 +165,7 @@ namespace Darace.Sim
                     int g = m.V(x + e * 0.56, y - 0.62, z + 0.85, 0xF6EEDCD0); m.V(x + e * 0.56, y + 0.62, z + 0.85, 0xF6EEDCD0); m.V(x + e * 0.56, y, z + 1.26, 0xF6EEDCD0); m.Mesh.Tri.Add(g); m.Mesh.Tri.Add(g + 1); m.Mesh.Tri.Add(g + 2);
                 }
             }
-            Garden(w, s, b, seed, c);
+            s.Foot.Follow(); Garden(w, s, b, seed, c);
         }
         /// <summary>What stands out from a wall beside the road: steps, pillars and sign boards of shops, open doors, window sills and porches. It lies exactly over the same things in the painted picture.</summary>
         static void Front(SurfaceSet s, Building b, int seed, int k, double x0, double y0, double dx, double dy, double l)
@@ -216,7 +218,7 @@ namespace Darace.Sim
             // kerb stones, painted in black and white near junctions
             if (r.Class != "service") for (int side = -1; side <= 1; side += 2) for (double d = 1; d + 2 < r.Line.Length; d += 2)
             {
-                r.Line.Sample(d + 1, out x, out y, out tx, out ty); double kx = x - ty * side * (r.Half + 0.12), ky = y + tx * side * (r.Half + 0.12); if (!OffRoad(w, index, d, kx, ky, 2.2)) continue;
+                if (r.LiftAt(d + 1) > 0.05) continue; r.Line.Sample(d + 1, out x, out y, out tx, out ty); double kx = x - ty * side * (r.Half + 0.12), ky = y + tx * side * (r.Half + 0.12); if (!OffRoad(w, index, d, kx, ky, 2.2)) continue;
                 bool paint = big && ((int)(d / 40) % 3 == 0); double hx = tx, hy = ty; uint col = paint ? ((int)(d / 2) % 2 == 0 ? 0xF2EFE6FFu : 0x2A2A2CFFu) : 0xC9C3B6FFu; at(kx, ky, s => On(s, "concrete", kx, ky, hx, hy, 0.5).Box(-1, 0.97, 0.13, 0, 0.17, col, -0.99, 0.96, 0.1));
                 if (!MapMesh.HasVerge(r) || d % 4 > 2) continue; int tuft = (int)d * 3 + index * 7 + side; if (Rnd(tuft) < 0.3) continue; double gx = kx - ty * side * 0.4, gy = ky + tx * side * 0.4; at(gx, gy, s => Models.Tuft(s, gx, gy, 0.55 + 0.35 * Rnd(tuft + 5), tuft));
             }
@@ -224,7 +226,7 @@ namespace Darace.Sim
             if (r.Class == "service" || r.Line.Length < 40) return; double gap = 34; int sd = index % 2 == 0 ? 1 : -1; double[] last = null;
             for (double d = 12; d < r.Line.Length - 8; d += gap)
             {
-                r.Line.Sample(d, out x, out y, out tx, out ty); double px = x - ty * sd * (r.Half + 2.1), py = y + tx * sd * (r.Half + 2.1); if (!OffRoad(w, index, d, px, py, 2.0) || w.InWater(px, py) || Built(w, px, py)) { last = null; continue; }
+                r.Line.Sample(d, out x, out y, out tx, out ty); double px = x - ty * sd * (r.Half + 2.1), py = y + tx * sd * (r.Half + 2.1); if (r.LiftAt(d) > 0.05 || !OffRoad(w, index, d, px, py, 2.0) || w.InWater(px, py) || Built(w, px, py)) { last = null; continue; }
                 double hx = tx, hy = ty; int seed = (int)d + index; var from = last; last = new[] { px, py }; at(px, py, s =>
                 {
                     var m = On(s, big ? "concrete" : "bark", px, py, hx, hy, 0.5); m.Rod(0, 0, 0, 0, 0, 8.6, 0.17, 0.11, big ? 0xD8D4CAFFu : 0xFFFFFFFFu, 8); m.Box(-0.06, 0.06, 1.0, 7.9, 8.05, 0xA08A70FF);

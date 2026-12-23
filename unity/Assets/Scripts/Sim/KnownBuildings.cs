@@ -27,7 +27,6 @@ namespace Darace.Sim
                 case "landmark_stpeter": StPeter(On, w, d); break;
                 case "landmark_nyerere": Bridge(On, w, d - 7.2, gap); break;
                 case "landmark_toll": Toll(On, d, gap); break;
-                case "landmark_flyover": Flyover(On, w, d, gap); break;
                 case "landmark_crane": Crane(On); break;
             }
         }
@@ -154,14 +153,10 @@ namespace Darace.Sim
             Lancet(p, false, w - 2.97, 0, 0, 3.6, 0.9, 0x4A2F1EFF); p.Rod(0, w - 3, 6.4, 0, w - 2.93, 6.4, 1, 1, Pane, 16, true); m.Slab(w - 1.6, -d + 1.4, 1.2, 1.2, 0, 13, White); on("tiles", 0.25).Box(w - 3, w - 0.2, 1.4, 13, 16.4, Clay, w - 1.65, w - 1.55, 0.05, -d + 1.4); p.Slab(w - 0.38, -d + 1.4, 0.03, 0.5, 10.4, 12.2, Dark); p.Slab(w - 1.6, -d + 1.4, 0.06, 0.06, 16.2, 18, Gold); p.Slab(w - 1.6, -d + 1.4, 0.06, 0.45, 17.2, 17.35, Gold);
         }
 
-        // ---- bridge, toll gate, flyover, port ----
+        // ---- bridge, toll gate, port ----
         static void Bridge(Func<string, double, ModelMaker> on, double w, double half, Func<double, double, double> gap)
         {
-            var m = on("concrete", 0.3); var p = on("paint", 0); foreach (int e in new[] { -1, 1 })
-            {   // the parapet stands where the paving ends, and follows it
-                double Edge(double y) { double x = 2; for (double q = 2; q < half + 12; q += 0.25) if (gap(y, e * q) < 1.9) x = q; return e * (x + 0.25); } double last = Edge(-w); for (double y = -w; y < w - 1; y += 6)
-                { double to = Math.Min(w, y + 6), next = Edge(to); foreach (double o in new[] { 0, e * 0.35 }) Facet(m, new[] { last + o, y, 0 }, new[] { last + o, y, 1 }, new[] { next + o, to, 1 }, new[] { next + o, to, 0 }, 0xD9D6CCFF); Facet(m, new[] { last, y, 1 }, new[] { last + e * 0.35, y, 1 }, new[] { next + e * 0.35, to, 1 }, new[] { next, to, 1 }, 0xE6E3DAFF); p.Bar(y, last + e * 0.17, 1.33, to, next + e * 0.17, 1.33, 0.05, Steel); p.Slab(y, last + e * 0.17, 0.05, 0.05, 1.0, 1.33, Steel); last = next; }
-            }
+            var m = on("concrete", 0.3); var p = on("paint", 0); // the slab, the parapets and the columns are drawn by MapMesh.Decks
             foreach (int e in new[] { -1, 1 })
             {   // a slim white mast in the middle of the deck, and one fan of cables on each side of it
                 double at = e * w * 0.42, x = 0; for (double q = 0; q < 6 && gap(at, x) < 0.7; q += 0.25) x = gap(at, q) > gap(at, -q) ? q : -q; m.Slab(at, x, 1.5, 0.55, 0, 1.2, 0xD9D6CCFF); p.Box(at - 0.75, at + 0.75, 0.42, 1.2, 31, 0xF4F4F0D0, at - 0.45, at + 0.45, 0.34, x); p.Box(at - 0.6, at + 0.6, 0.42, 31, 32.4, 0xF4F4F0D0, at - 0.2, at + 0.2, 0.2, x);
@@ -173,17 +168,6 @@ namespace Darace.Sim
             var p = on("paint", 0); for (double x = -d; x <= d + 0.1; x += 1.5) { if (gap(0, x) < 0.75 || Math.Abs(x) < d - 1 && gap(0, x) > 3 && (int)(x / 1.5) % 3 != 0) continue; p.Slab(0, x, 0.6, 0.45, 0, 6, 0xF2DC9AE0); p.Slab(0, x, 0.7, 0.55, 0, 0.8, 0x1D1D20E0); }
             const uint red = 0x8E1F22C0; p.Box(-1.5, 1.5, d + 1, 6, 6.5, 0xF2DC9AE0); p.Box(-1.6, 1.6, d + 1.1, 7.2, 9.2, red); p.Box(-2.4, 2.4, d + 1.4, 9.2, 9.5, 0xF4F2EAE0); int n = Math.Max(3, (int)(d / 4)); for (int i = 0; i < n; i++) { double a = 2 * (d + 1) / n, x = -d - 1 + (i + 0.5) * a; for (int k = 0; k < 8; k++) { double u = Math.PI * k / 8, v = Math.PI * (k + 1) / 8; p.Bar(0, x + Math.Cos(u) * a / 2, 9.4 + Math.Sin(u) * 1.9, 0, x + Math.Cos(v) * a / 2, 9.4 + Math.Sin(v) * 1.9, 0.22, red); } }
             p.Box(-1.45, 1.45, d, 6.5, 7.2, 0x1D5FA8C0);
-        }
-        /// <summary>A long flyover on round columns, sloping down to the ground at both ends.</summary>
-        static void Flyover(Func<string, double, ModelMaker> on, double w, double d, Func<double, double, double> gap)
-        {
-            var m = on("concrete", 0.2); const uint c = 0xC4C1B8FF; double Z(double y) { double t = Math.Max(0, Math.Min(1, (w - Math.Abs(y)) / (w * 0.52))); return 0.1 + 7.4 * t * t * (3 - 2 * t); } const int n = 32; for (int i = 0; i < n; i++)
-            {
-                double a = -w + 2 * w * i / n, b = -w + 2 * w * (i + 1) / n, za = Z(a), zb = Z(b), u = Math.Max(0, za - 1.5), v = Math.Max(0, zb - 1.5); if (za < 4.6 || zb < 4.6) u = v = 0; double s = u > 0 ? d * 0.6 : d;
-                Facet(m, new[] { -d, a, za }, new[] { d, a, za }, new[] { d, b, zb }, new[] { -d, b, zb }, 0x77757AFF); Facet(m, new[] { -s, a, u }, new[] { s, a, u }, new[] { s, b, v }, new[] { -s, b, v }, 0x9D9A92FF);
-                foreach (int e in new[] { -1, 1 }) { Facet(m, new[] { e * s, a, u }, new[] { e * d, a, Math.Max(u, za - 0.5) }, new[] { e * d, b, Math.Max(v, zb - 0.5) }, new[] { e * s, b, v }, 0xB0ADA4FF); Facet(m, new[] { e * d, a, Math.Max(u, za - 0.5) }, new[] { e * d, a, za + 1 }, new[] { e * d, b, zb + 1 }, new[] { e * d, b, Math.Max(v, zb - 0.5) }, c); Facet(m, new[] { e * (d - 0.25), a, za }, new[] { e * (d - 0.25), a, za + 1 }, new[] { e * (d - 0.25), b, zb + 1 }, new[] { e * (d - 0.25), b, zb }, c); Facet(m, new[] { e * (d - 0.25), a, za + 1 }, new[] { e * d, a, za + 1 }, new[] { e * d, b, zb + 1 }, new[] { e * (d - 0.25), b, zb + 1 }, 0xDAD7CEFF); }
-                if (u > 0 && i % 2 == 0 && gap(a, 0) > 1.6) { m.Rod(0, a, 0, 0, a, u - 0.7, 0.85, 0.85, c, 12); m.Box(a - 0.8, a + 0.8, 1.0, u - 1.2, u + 0.05, c, tw: d * 0.6); }
-            }
         }
         /// <summary>A tall crane on the quay, with its arm out over the water.</summary>
         static void Crane(Func<string, double, ModelMaker> on)
