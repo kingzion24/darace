@@ -107,7 +107,7 @@ app.MapPost("/api/run", async (HttpContext x, RunIn b) =>
     Cmd(c, @"INSERT INTO runs(version,route,vehicle,player,name,ms,day,at,track) VALUES($v,$r,$k,$p,$n,$ms,$d,$at,$t)
         ON CONFLICT(version,route,vehicle,player,day) DO UPDATE SET name=$n, ms=$ms, at=$at, track=$t WHERE $ms < ms",
         ("$v", Race.Version), ("$r", b.route), ("$k", b.vehicle), ("$p", b.player), ("$n", name), ("$ms", ms), ("$d", Day()), ("$at", DateTimeOffset.UtcNow.ToUnixTimeSeconds()), ("$t", v.track)).ExecuteNonQuery();
-    Cmd(c, "INSERT OR IGNORE INTO roads VALUES($v,$r,$w,$p)", ("$p", b.player), ("$v", Race.Version), ("$r", b.route), ("$w", Track.Road(worlds[b.route].Routes[0], v.track))).ExecuteNonQuery();
+    Cmd(c, "INSERT OR IGNORE INTO roads VALUES($v,$r,$w,$p)", ("$p", b.player), ("$v", Race.Version), ("$r", b.route), ("$w", Track.Road(worlds[b.route], v.track))).ExecuteNonQuery();
     Cmd(c, "UPDATE runs SET name=$n WHERE player=$p", ("$n", name), ("$p", b.player)).ExecuteNonQuery();
     if (b.room != null && rooms.TryGetValue(b.room.ToUpperInvariant(), out var room) && room.Route == b.route) lock (room) if (room.Players.TryGetValue(b.player, out var me)) me.ms = ms;
     var today = Board(c, b.route, -1, Day(), b.player, 5, out int tr, out _); Board(c, b.route, -1, "", b.player, 0, out int ar, out _);
@@ -177,21 +177,21 @@ static class Track
 {
     public const int Hz = 5;
     /// <summary>Which suggested road a drive followed: at least 85% of it within 30 m. -1 when they found their own way.</summary>
-    public static int Road(Darace.Sim.Route r, byte[] t)
+    public static int Road(World w, byte[] t)
     {
-        int best = -1; double most = 0.85;
+        var r = w.Routes[0]; int best = -1; double most = 0.85;
         for (int k = 0; k < r.Ways.Length; k++)
         {
-            var g = new RouteTracker(r.Ways[k]); int on = 0, n = t.Length / 4; for (int i = 0; i < n; i++) { g.Update(BitConverter.ToInt16(t, 4 * i) / 4.0, BitConverter.ToInt16(t, 4 * i + 2) / 4.0); if (g.Off < 30) on++; }
+            var g = new RouteTracker(r.Ways[k]); int on = 0, n = t.Length / 4; for (int i = 0; i < n; i++) { g.Update(w.MidX + BitConverter.ToInt16(t, 4 * i) / 4.0, w.MidY + BitConverter.ToInt16(t, 4 * i + 2) / 4.0); if (g.Off < 30) on++; }
             if ((double)on / n > most) { most = (double)on / n; best = k; }
         }
         return best;
     }
-    /// <summary>Drives the race again. Returns the finishing tick and where the vehicle was, 5 times a second, as int16 x,y in quarter metres.</summary>
+    /// <summary>Drives the race again. Returns the finishing tick and where the vehicle was, 5 times a second, as int16 x,y in quarter metres from the middle of the map (World.MidX, MidY).</summary>
     public static (int, byte[]) Verify(World w, int route, int vehicle, byte[] inputs)
     {
         var runs = Replay.Decode(inputs); if (runs == null) return (-1, null); var r = new Race(w, route, vehicle); var o = new List<byte>();
-        void Put() { foreach (double v in new[] { r.X, r.Y }) { short s = (short)Math.Clamp(Math.Round(v * 4), -32768, 32767); o.Add((byte)s); o.Add((byte)(s >> 8)); } }
+        void Put() { foreach (double v in new[] { r.X - w.MidX, r.Y - w.MidY }) { short s = (short)Math.Clamp(Math.Round(v * 4), -32768, 32767); o.Add((byte)s); o.Add((byte)(s >> 8)); } }
         Put(); foreach (var k in runs) for (int i = 0; i < k.Value; i++) { r.Step(k.Key); if (r.Finished) { Put(); return (r.Tick, o.ToArray()); } if (r.Tick % (Race.Hz / Hz) == 0) Put(); }
         return (-1, null);
     }

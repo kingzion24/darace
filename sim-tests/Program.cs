@@ -25,7 +25,7 @@ class Program
 
     static void Town(World w, World server, RaceInfo info)
     {
-        Say($"---- {info.from} to {info.to}: {w.Strips.Length} streets, {w.Buildings.Length} buildings"); Check(w.Routes[0].Id == info.id, "the map is the one the menu names"); Lights(w);
+        Say($"---- {info.from} to {info.to}: {w.Strips.Length} streets, {w.Buildings.Length} buildings"); Check(w.Routes[0].Id == info.id, "the map is the one the menu names"); Lights(w); double wide = w.Strips.Max(s => Math.Max(Math.Max(w.MidX - s.Line.MinX, s.Line.MaxX - w.MidX), Math.Max(w.MidY - s.Line.MinY, s.Line.MaxY - w.MidY))); Check(wide + 20 < short.MaxValue / 4.0 && server.MidX == w.MidX && server.MidY == w.MidY, $"ghosts can be stored everywhere on the map ({wide:0} m from its middle, at most {short.MaxValue / 4} fit)");
         for (int route = 0; route < w.Routes.Length; route++) for (int v = 0; v < 3; v++)
         {
             var best = (t: int.MaxValue, b: new byte[0], crash: 0, slip: 0, resc: 0, top: 0.0);

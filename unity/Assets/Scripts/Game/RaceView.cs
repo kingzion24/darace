@@ -7,7 +7,8 @@ namespace Darace
     /// <summary>Someone else on the road who cannot touch you: an earlier player's ghost, or a friend racing live.</summary>
     public class Rival
     {
-        public string Name; public int Vehicle, Ms; public short[] Track; public int Id;
+        public string Name; public int Vehicle, Ms; public short[] Track; public int Id; /// <summary>The middle of the map, from where a recorded track counts.</summary>
+        public Vector2 Middle;
         public Vector2 Pos, Dir = Vector2.up, From, To, ToDir = Vector2.up; public float Blend = 1, Left = 1e9f; public double Level; public bool Live, Done, Out;
         public MeshRenderer Body; public TextMesh Label;
 
@@ -15,7 +16,7 @@ namespace Darace
         public void Play(float t, int hz)
         {
             int n = Track.Length / 2; float f = t * hz; int i = Mathf.Clamp((int)f, 0, n - 1), j = Mathf.Min(i + 1, n - 1); Done = t * 1000 >= Ms;
-            var a = new Vector2(Track[2 * i], -Track[2 * i + 1]) / 4; var b = new Vector2(Track[2 * j], -Track[2 * j + 1]) / 4; Pos = Vector2.Lerp(a, b, f - i); if ((b - a).sqrMagnitude > 0.2f) Dir = Vector2.Lerp(Dir, (b - a).normalized, 0.2f);
+            var a = new Vector2(Track[2 * i], -Track[2 * i + 1]) / 4; var b = new Vector2(Track[2 * j], -Track[2 * j + 1]) / 4; Pos = Middle + Vector2.Lerp(a, b, f - i); if ((b - a).sqrMagnitude > 0.2f) Dir = Vector2.Lerp(Dir, (b - a).normalized, 0.2f);
         }
         public void Hear(float x, float y, float hx, float hy) { From = Pos == Vector2.zero ? new Vector2(x, -y) : Pos; To = new Vector2(x, -y); ToDir = new Vector2(hx, -hy); Blend = 0; }
         public void Glide(float dt, float every) { Blend = Mathf.Min(1.4f, Blend + dt / every); Pos = Vector2.LerpUnclamped(From, To, Blend); if (ToDir.sqrMagnitude > 0.1f) Dir = Vector2.Lerp(Dir, ToDir, dt * 8); }

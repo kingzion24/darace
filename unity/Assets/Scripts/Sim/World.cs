@@ -105,6 +105,8 @@ namespace Darace.Sim
         public const int Back = 20;
         public readonly MapData Data; public readonly Strip[] Strips; public readonly Building[] Buildings; public readonly Route[] Routes;
         public readonly Polyline Shore; public readonly Pothole[] Holes; public readonly Hump[] Humps; public readonly PoliceZone[] Police;
+        /// <summary>The middle of the map. Ghosts are stored as quarter metres from here in 16 bits, which reach 8 kilometres to each side: counted from Posta, the far races would not fit.</summary>
+        public readonly int MidX, MidY;
         readonly double minX, minY; readonly int cols, rows; readonly List<int>[] roadCells, buildingCells, holeCells, leftCells, humpCells;
 
         /// <summary>The roads in each square of the map, as strip << 12 | piece.</summary>
@@ -124,7 +126,7 @@ namespace Darace.Sim
                 if (r.up != null && r.up.Length == l.X.Length) { var up = Strips[i].Up = new double[r.up.Length]; for (int k = 0; k < up.Length; k++) up[k] = r.up[k] / 100.0; }
                 x0 = Math.Min(x0, l.MinX); y0 = Math.Min(y0, l.MinY); x1 = Math.Max(x1, l.MaxX); y1 = Math.Max(y1, l.MaxY);
             }
-            minX = x0 - 64; minY = y0 - 64; cols = (int)((x1 - minX + 64) / Cell) + 1; rows = (int)((y1 - minY + 64) / Cell) + 1;
+            MidX = (int)Math.Floor((x0 + x1) / 2); MidY = (int)Math.Floor((y0 + y1) / 2); minX = x0 - 64; minY = y0 - 64; cols = (int)((x1 - minX + 64) / Cell) + 1; rows = (int)((y1 - minY + 64) / Cell) + 1;
             roadCells = new List<int>[cols * rows]; buildingCells = new List<int>[cols * rows];
             for (int i = 0; i < Strips.Length; i++)
             {

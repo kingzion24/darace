@@ -61,7 +61,7 @@ namespace Darace
             StartCoroutine(Api.Get<GhostReply>($"api/ghosts?route={RouteIndex}&player={Api.Player}&max={Config.Ghosts}" + (board != null && board.allMs > 0 ? "&ms=" + board.allMs : ""), r =>
             {
                 if (r == null || r.ghosts == null || v != visit) return; ghostHz = Mathf.Max(1, r.hz);
-                foreach (var g in r.ghosts) { byte[] b; try { b = Convert.FromBase64String(g.track); } catch (FormatException) { continue; } if (b.Length < 8) continue; var t = new short[b.Length / 2]; for (int i = 0; i < t.Length; i++) t[i] = (short)(b[2 * i] | b[2 * i + 1] << 8); view.Rivals.Add(new Rival { Name = g.name, Vehicle = g.vehicle, Ms = g.ms, Track = t }); }
+                foreach (var g in r.ghosts) { byte[] b; try { b = Convert.FromBase64String(g.track); } catch (FormatException) { continue; } if (b.Length < 8) continue; var t = new short[b.Length / 2]; for (int i = 0; i < t.Length; i++) t[i] = (short)(b[2 * i] | b[2 * i + 1] << 8); view.Rivals.Add(new Rival { Name = g.name, Vehicle = g.vehicle, Ms = g.ms, Track = t, Middle = new Vector2(World.MidX, -World.MidY) }); }
             }));
         }
         int ghostHz = 5;
