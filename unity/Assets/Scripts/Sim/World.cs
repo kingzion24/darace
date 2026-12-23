@@ -199,6 +199,15 @@ namespace Darace.Sim
         /// <summary>The same, with the way from the nearest road's middle line to here.</summary>
         public double RoadGap(double x, double y, out double nx, out double ny) => Gap(x, y, -1, out _, out nx, out ny);
         public double RoadGapExcept(double x, double y, int skip) => Gap(x, y, skip, out _, out _, out _);
+        /// <summary>Which way a road runs at the place on it nearest to a point.</summary>
+        public void Along(int strip, double x, double y, out double tx, out double ty)
+        {
+            var l = Strips[strip].Line; double best = 1e18; tx = 1; ty = 0; for (int k = 1; k < l.X.Length; k++)
+            {
+                double ax = l.X[k - 1], ay = l.Y[k - 1], dx = l.X[k] - ax, dy = l.Y[k] - ay, q = dx * dx + dy * dy; if (q <= 0) continue; double t = Math.Max(0, Math.Min(1, ((x - ax) * dx + (y - ay) * dy) / q)), ex = x - ax - t * dx, ey = y - ay - t * dy, far = ex * ex + ey * ey;
+                if (far < best) { best = far; double n = Math.Sqrt(q); tx = dx / n; ty = dy / n; }
+            }
+        }
         double Gap(double x, double y, int skip, out int strip, out double nx, out double ny)
         {
             double best = 99; strip = -1; nx = ny = 0;

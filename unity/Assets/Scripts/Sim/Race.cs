@@ -75,7 +75,7 @@ namespace Darace.Sim
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 8;
+        public const int Version = 9;
         public const int Hz = 60, MaxTicks = Hz * 60 * 10;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
         public const double BackSpeed = 5, SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
@@ -93,7 +93,7 @@ namespace Darace.Sim
         public int Gear; public double Rpm = 0.3, Draft;
         /// <summary>How far it has tipped over: 0 on its wheels, 1 (left) or -1 (right) on its side. Down counts the seconds until it stands again. Dusty: a wheel runs on the sand at the edge.</summary>
         public double Tip, Down; public bool Dusty; public bool Tipping => Tip != 0 && Down <= 0;
-        double driftSide; int backTicks; bool climbing;
+        double driftSide, upHx, upHy; int backTicks; bool climbing;
         public int StripUnder = -1; public readonly List<RaceEvent> Events = new List<RaceEvent>();
         public readonly List<TrafficCar> Active = new List<TrafficCar>();
         readonly List<TrafficCar> cars = new List<TrafficCar>(); double safeX, safeY, safeHx, safeHy, nextX, nextY, nextHx, nextHy; int stuckTicks, lastHole = -1, seenTicks; readonly bool[] stopped; readonly int[] sins;
@@ -217,11 +217,15 @@ namespace Darace.Sim
             if (!V.Tips) return; double way = Tip != 0 ? (Tip > 0 ? 1 : -1) : Roll > 0 ? 1 : -1, t = Tip * way; tipV += (Roll * way * 9.5 - 8.8 * (1 - t)) * Dt; t += tipV * Dt; if (t <= 0) { t = 0; tipV = 0; }
             Tip = t * way; if (t >= 1) Fall(way);
         }
-        void Fall(double way) { if (Down > 0) return; Down = 2.2; Tip = way; tipV = 0; Drifting = false; Boost = 0; Emit(EventKind.Fall, X, Y, 1); }
+        void Fall(double way) { if (Down > 0) return; Down = 2.2; Tip = way; tipV = 0; upHx = Hx; upHy = Hy; Drifting = false; Boost = 0; Emit(EventKind.Fall, X, Y, 1); }
         /// <summary>On its side: it scrapes along until it stops, then people help it up.</summary>
         void Lie(double f, double lat)
         {
             double v = Math.Sqrt(f * f + lat * lat), left = Math.Max(0, v - 6.5 * Dt); if (v > 1e-6) { Vx *= left / v; Vy *= left / v; } Turn *= 1 - 1.5 * Dt; Rotate(Turn * Dt); Steer = 0; Gear = 0; Rpm = 0.3; pulled = 0; Weight(f); Sliding = left > 1;
+            if (left < 1 && Down < 1.8 && StripUnder >= 0)
+            {   // before it stands they swing it round along the street, the way it was going, so it can drive straight on
+                World.Along(StripUnder, X, Y, out double tx, out double ty); double same = tx * upHx + ty * upHy; if (same < 0) { tx = -tx; ty = -ty; } double off = Hx * ty - Hy * tx, a = Hx * tx + Hy * ty < 0 ? (off < 0 ? -1 : 1) : off; Rotate(Math.Max(-2.6, Math.Min(2.6, a * 8)) * Dt);
+            }
             if (left < 1) { Vx = Vy = Turn = 0; Down -= Dt; if (Down <= 0) { Down = Tip = tipV = Roll = rollV = 0; Emit(EventKind.Rise, X, Y, 1); } }
         }
 

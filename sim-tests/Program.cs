@@ -152,6 +152,10 @@ class Program
             var r = new Race(w, 0, v, false) { X = 1000, Vx = 20 }; int fell = 0, rose = 0, gear = 0; for (int t = 0; t < 900; t++) { r.Step(Input.Gas | (t < 240 ? Input.Right : 0)); gear = Math.Max(gear, r.Gear); foreach (var e in r.Events) { if (e.Kind == EventKind.Fall) fell++; if (e.Kind == EventKind.Rise) rose++; } }
             Check(fell == (v == 2 ? 1 : 0) && rose == fell && gear == VehicleSpec.All[v].Gears.Length - 1 && r.Speed > 15 && r.Tip == 0, VehicleSpec.All[v].Id + (v == 2 ? " tips over when held too hard, stands up and drives on" : " stays up at full lock") + ", and uses all its gears");
         }
+        {   // fallen across the road: they stand it up along the road, facing the way it was going
+            var r = new Race(w, 0, 2, false); for (int t = 0; t < 200; t++) r.Step(Input.Gas); r.Vx = r.Vy = 0; double hx = r.Hx, hy = r.Hy; w.Along(r.StripUnder, r.X, r.Y, out var tx, out var ty); r.Hx = -ty * 0.9 + tx * 0.436; r.Hy = tx * 0.9 + ty * 0.436; r.Vx = -ty * 20; r.Vy = tx * 20; r.Tip = 0.97; r.Roll = 1.2;
+            int n = 0; while (r.Down <= 0 && n++ < 200) r.Step(Input.Gas); bool fell = r.Down > 0; while (r.Down > 0 && n++ < 2000) r.Step(Input.Gas); w.Along(r.StripUnder, r.X, r.Y, out tx, out ty); Check(fell && Math.Abs(r.Hx * tx + r.Hy * ty) > 0.98, "after a fall it stands along the road again, not against the kerb");
+        }
         Check(late[1] < late[2] && late[2] < late[0], "weight moves over quickest on the boda and slowest in the daladala");
     }
 }

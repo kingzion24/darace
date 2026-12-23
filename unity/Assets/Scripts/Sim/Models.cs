@@ -159,6 +159,21 @@ namespace Darace.Sim
                 if (body > 0.01) m.Col[4 * i + 3] = (byte)(125 * (1 - body)); else if (foot > 0.01) m.Col[4 * i + 3] = (byte)(252 - 122 * foot);
             }
         }
+        /// <summary>The bodaboda in two pieces, for a crash: the rider alone, or the bike without him. The model is one piece, so each triangle goes to the one or the other by where it is.</summary>
+        public static MeshLists Thrown(bool rider)
+        {
+            var m = Vehicle("boda"); var all = m.Tri.ToArray(); m.Tri.Clear(); for (int i = 3; i < m.Col.Count; i += 4) m.Col[i] = 255;
+            double Inner(double z) => z < 0.6 ? 0.235 - (z - 0.3) / 0.3 * 0.02 : z < 0.85 ? 0.215 - (z - 0.6) * 0.1 : 0.19 - (z - 0.85) * 0.133; // where the leg ends and the bike begins, from the middle
+            for (int t = 0; t < all.Length; t += 3)
+            {
+                double x = 0, z = 0, y0 = 9, y1 = -9; for (int k = 0; k < 3; k++) { int i = 3 * all[t + k]; x += m.Pos[i] / 3; z -= m.Pos[i + 2] / 3; y0 = Math.Min(y0, m.Pos[i + 1]); y1 = Math.Max(y1, m.Pos[i + 1]); } x = Math.Abs(x);
+                bool body = z > 1.09 && y0 > -0.45 && y1 < 0.17, arm = x > 0.17 && z > 1.3 && y0 > -0.45 && y1 < 0.525 && y0 < 0.49, leg = z <= 1.09 && x > Inner(z) && y0 > -0.45 && y1 < (z < 0.2 ? 0.25 : z > 0.8 ? 0.17 - (z - 0.8) * 0.35 : 0.17), peg = z > 0.42 && z < 0.52 && y1 < -0.2;
+                if (((body || arm || leg) && !peg) == rider) for (int k = 0; k < 3; k++) m.Tri.Add(all[t + k]);
+            }
+            if (rider) return m; const int N = 6; int o = m.Count; // his hands hid the handlebar
+            for (int k = 0; k <= N; k++) for (int e = -1; e <= 1; e += 2) { double a = k * 2 * Math.PI / N, c = Math.Cos(a), s = Math.Sin(a); m.Vert(e * 0.44, -0.47 - c * 0.018, 1.36 + s * 0.018, 0.9175, 0.0511, 0xFFFFFFFF); m.Nrm.Add(0); m.Nrm.Add((float)c); m.Nrm.Add((float)-s); }
+            for (int k = 0; k < N; k++) m.Quad(o + 2 * k, o + 2 * k + 1, o + 2 * k + 3, o + 2 * k + 2); return m;
+        }
         /// <summary>The bajaji's driver on his seat, hands on the bar; and the daladala's konda, who hangs out of the door on the left. Both stand at their own middle so that they can sway.</summary>
         public static MeshLists Crew(string vehicle)
         {
