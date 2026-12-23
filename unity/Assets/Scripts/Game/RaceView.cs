@@ -37,7 +37,7 @@ namespace Darace
             race = r; foreach (var g in Rivals) Drop(g); Rivals.Clear();
             if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "shadow", -10); shape = Solid(); body = shape.transform; skin = shape.GetComponent<MeshRenderer>(); slogan = TownView.Label(body, "", 0.075f, Config.Sun, -3.13f, 1.21f); }
             if (crew) Destroy(crew.gameObject); crew = null; if (r.V.Id != "boda") { crew = Art.Solid(body, "Crew", LampMesh(r.V.Id + " crew", () => Models.Crew(r.V.Id)), Art.Surface("paint")).transform; } loose = looseV = Vector3.zero; shift = 0; gear = 0; HideWay();
-            Art.Wear(shape, r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; back = Config.CameraBack[Kind]; tip = 0; Snap(); prev = now; prevDir = dir; swayBefore = sway; flow = dir;
+            Art.Wear(shape, r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; slogan.characterSize = Mathf.Min(0.075f, 0.63f / Mathf.Max(1, slogan.text.Length)); back = Config.CameraBack[Kind]; tip = 0; Snap(); prev = now; prevDir = dir; swayBefore = sway; flow = dir;
             if (lamps) Destroy(lamps); if (stopLamps) Destroy(stopLamps); double hl = r.V.Half, hw = r.V.Radius; bool one = r.V.Id == "boda"; lamps = Glow(body, LampMesh(r.V.Id + " lights", () => MapMesh.Lights(hl, hw, one, false)), "glow").gameObject; stopLamps = Glow(body, LampMesh(r.V.Id + " brake", () => MapMesh.Lights(hl, hw, one, true)), "glow").gameObject; stopLamps.SetActive(false); camPos = now; camDir = dir; shake = 0; foreach (var p in puffs) { p.Age = 99; p.R.enabled = false; }
         }
         int Kind => System.Array.IndexOf(VehicleSpec.All, race.V);

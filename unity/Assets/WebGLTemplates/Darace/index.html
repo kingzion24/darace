@@ -44,6 +44,8 @@ button:focus-visible,input:focus-visible{outline:4px solid #17868f;outline-offse
   };
   window.daraceReady = () => $('#load').remove();
   document.addEventListener('contextmenu', e => { if (e.target.id === 'game') e.preventDefault(); });
+  // Unity 6.7 mishandles every touch in browsers with this new feature and pops up an error (Unity issue 28227). Without it Unity uses its older way, the same as in Safari
+  try { delete WebAssembly.promising; delete WebAssembly.Suspending; } catch (e) { }
   const s = document.createElement('script'); s.src = 'Build/{{{ LOADER_FILENAME }}}';
   s.onload = () => createUnityInstance($('#game'), {
     dataUrl: 'Build/{{{ DATA_FILENAME }}}', frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',

@@ -10,7 +10,7 @@ namespace Darace
     public class TownView : MonoBehaviour
     {
         public const int MapLayer = 8;      // only the corner-map camera draws this layer
-        class Sign { public bool Far; public Transform T; public SpriteRenderer Back; public TextMesh Name; public MeshRenderer NameDraw; }
+        class Sign { public bool Far, Over; public Vector3 At; public Transform T; public SpriteRenderer Back; public TextMesh Name; public MeshRenderer NameDraw; }
         Transform sky, street; Light key; float nextHour; readonly List<Sign> signs = new List<Sign>(); readonly List<GameObject> names = new List<GameObject>(); int nextName; Dictionary<long, List<Action<SurfaceSet>>> plans; readonly Dictionary<long, Transform> built = new Dictionary<long, Transform>();
         /// <summary>How far away balconies, wires, trees and people are built (metres). Slow phones get less.</summary>
         float detail = 190;
@@ -39,12 +39,13 @@ namespace Darace
                 var back = Art.Stamp(o, "sign_street", 12); back.transform.localScale = new Vector3(0.3f + q.n.Length * 0.135f, 1, 1); var name = Art.Words(o, q.n, 0.22f, Color.white, 13); signs.Add(new Sign { T = o, Back = back, Name = name, NameDraw = name.GetComponent<MeshRenderer>() });
             }
             // landmarks and parts of town: signs above the roofs that you can read from far off, and dots on the corner map
-            void Pin(string n, double x, double y, float high, Color back)
+            void Pin(string n, double x, double y, float high, Color back, bool over = false)
             {
-                var o = new GameObject("Place " + n).transform; o.SetParent(transform, false); o.localPosition = Art.At(x, y, high); var b = Art.Stamp(o, "sign_street", 12, back); b.transform.localScale = new Vector3(0.3f + n.Length * 0.135f, 1, 1); var t = Art.Words(o, n, 0.22f, Color.white, 13); signs.Add(new Sign { Far = true, T = o, Back = b, Name = t, NameDraw = t.GetComponent<MeshRenderer>() });
+                var o = new GameObject("Place " + n).transform; o.SetParent(transform, false); o.localPosition = Art.At(x, y, high); var b = Art.Stamp(o, "sign_street", 12, back); b.transform.localScale = new Vector3(0.3f + n.Length * 0.135f, 1, 1); var t = Art.Words(o, n, 0.22f, Color.white, 13); signs.Add(new Sign { Far = true, Over = over, T = o, Back = b, Name = t, NameDraw = t.GetComponent<MeshRenderer>() });
             }
-            foreach (var q in w.Data.landmarks) { Pin(Known(q.n), q.x / 10.0, q.y / 10.0, q.n == "landmark_stadium" ? 26 : q.n == "landmark_stjoseph" || q.n == "landmark_azania" ? 21 : 13, new Color(1, 0.72f, 0.4f)); var d = Art.Stamp(transform, "ui_dot", 6, Config.Red); d.gameObject.layer = MapLayer; d.transform.localPosition = Art.At(q.x / 10.0, q.y / 10.0, 1); d.transform.localScale = Vector3.one * 9; }
+            foreach (var q in w.Data.landmarks) { Pin(Known(q.n), q.x / 10.0, q.y / 10.0, q.n == "landmark_stadium" ? 26 : q.n == "landmark_stjoseph" || q.n == "landmark_azania" ? 21 : 13, new Color(1, 0.72f, 0.4f), true); var d = Art.Stamp(transform, "ui_dot", 6, Config.Red); d.gameObject.layer = MapLayer; d.transform.localPosition = Art.At(q.x / 10.0, q.y / 10.0, 1); d.transform.localScale = Vector3.one * 9; }
             foreach (var q in w.Data.places) Pin(q.n, q.x, q.y, 10, Color.white);
+            foreach (var q in signs) q.At = q.T.position;
             // the names of real buildings on their fronts, and of the mwendokasi stations at both ends
             void Fixed(string text, double x, double y, double z, double tx, double ty, double size) { var t = Art.Words(transform, text, (float)size, Color.white, 11); t.transform.localPosition = Art.At(x, y, (float)z); t.transform.localRotation = Art.Board(tx, ty); t.gameObject.SetActive(false); names.Add(t.gameObject); }
             foreach (var q in w.Data.named) { Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out var size, out _, out _); Fixed(q.n, x, y, z, tx, ty, size); }
@@ -134,8 +135,10 @@ namespace Darace
             var c = Camera.main; if (!c || !sky) return; var p = c.transform.position; sky.position = new Vector3(p.x, p.y, 0);
             foreach (var s in signs)
             {   // always readable, whichever way you come
-                float d = Vector3.Distance(p, s.T.position); float reach = s.Far ? 300 : 130; bool on = d < reach; if (s.T.gameObject.activeSelf != on) s.T.gameObject.SetActive(on); if (!on) continue;
-                s.T.rotation = c.transform.rotation; int order = 600 - (int)(d * 4); s.Back.sortingOrder = order; s.NameDraw.sortingOrder = order + 1; float a = Mathf.Clamp01((reach - d) / 40); if (s.Far) { s.T.localScale = Vector3.one * Mathf.Clamp(d / 42, 1, 5); a *= Mathf.Clamp01((d - 14) / 12); } var c0 = s.Back.color; c0.a = a; s.Back.color = c0; s.Name.color = new Color(1, 1, 1, a);
+                float d = Vector3.Distance(p, s.At); float reach = s.Far ? 300 : 130; bool on = d < reach; if (s.T.gameObject.activeSelf != on) s.T.gameObject.SetActive(on); if (!on) continue;
+                s.T.rotation = c.transform.rotation; int order = 600 - (int)(d * 4); s.Back.sortingOrder = order; s.NameDraw.sortingOrder = order + 1; float a = Mathf.Clamp01((reach - d) / 40); if (s.Far) { s.T.localScale = Vector3.one * Mathf.Clamp(d / 42, 1, 5); a *= Mathf.Clamp01((d - 14) / 12); } else a *= Mathf.Clamp01((d - 7) / 6); // and none fills the screen when you pass it
+                if (s.Over) { float k = Mathf.Min(1, 6 / d); s.T.position = Vector3.Lerp(p, s.At, k); s.T.localScale *= k; } // a landmark's sign is drawn close by at the same size on screen, so no building hides it
+                var c0 = s.Back.color; c0.a = a; s.Back.color = c0; s.Name.color = new Color(1, 1, 1, a);
             }
             for (int k = 0; k < 40 && names.Count > 0; k++) { var g = names[nextName++ % names.Count]; bool on = (p - g.transform.position).sqrMagnitude < 120 * 120; if (g.activeSelf != on) g.SetActive(on); } // a few at a time is enough
             if (Time.unscaledTime > nextHour) SetHour(); Watch(Time.unscaledDeltaTime);

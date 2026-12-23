@@ -25,6 +25,10 @@ const LIST = [
   ['police_car', 'police-pickup-truck', 5.1, 4500],
   ['soldier', 'world-war-i-soldier', 0, 5000, null, 2.6],
 ];
+// the daladala comes with a bare back: a window and tail lights, on the part of its picture where the back is (its roof side is on the left)
+const BACK = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><defs><linearGradient id="g"><stop offset="0" stop-color="#1b2228"/><stop offset="0.55" stop-color="#3d4850"/><stop offset="1" stop-color="#232a30"/></linearGradient></defs>
+  <rect x="746" y="806" width="84" height="178" rx="12" fill="#15181b"/><rect x="750" y="810" width="76" height="170" rx="9" fill="url(#g)"/><rect x="750" y="893" width="76" height="4" fill="#15181b"/>
+  <rect x="884" y="790" width="22" height="20" rx="3" fill="#b3170f"/><rect x="884" y="811" width="22" height="9" rx="2" fill="#e08a1c"/><rect x="884" y="980" width="22" height="20" rx="3" fill="#b3170f"/><rect x="884" y="970" width="22" height="9" rx="2" fill="#e08a1c"/></svg>`;
 const [work, ...only] = process.argv.slice(2), out = new URL('../../unity/Assets/Resources/Models/', import.meta.url); mkdirSync(out, { recursive: true }); mkdirSync(work, { recursive: true });
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS); await MeshoptSimplifier.ready;
 
@@ -57,7 +61,7 @@ for (const [name, slug, length, want, paint, height, fit] of LIST) {
     const h = 60 * (top === r ? ((g - b) / c + 6) % 6 : top === g ? (b - r) / c + 2 : (r - g) / c + 4), away = Math.abs(((h - paint[0] + 540) % 360) - 180); if (away > paint[2]) continue;
     const sat = Math.min(1, c / top * paint[3]), v = Math.min(1, top * paint[4]), q = k => { const t = (k + paint[1] / 60) % 6; return 255 * (v - v * sat * Math.max(0, Math.min(1, t, 4 - t))); }; data[i] = q(5); data[i + 1] = q(3); data[i + 2] = q(1);
   }
-  await sharp(data, { raw: { width: size, height: size, channels: 3 } }).jpeg({ quality: 88 }).toFile(new URL(name + '.jpg', out).pathname);
+  await sharp(data, { raw: { width: size, height: size, channels: 3 } }).composite(name === 'daladala' ? [{ input: Buffer.from(BACK) }] : []).jpeg({ quality: 88 }).toFile(new URL(name + '.jpg', out).pathname);
   const half = 512, bump = await sharp(Buffer.from(mat.getNormalTexture().getImage())).resize(half, half).removeAlpha().raw().toBuffer(), rough = await sharp(Buffer.from(mat.getMetallicRoughnessTexture().getImage())).resize(half, half).removeAlpha().raw().toBuffer(), m = Buffer.alloc(half * half * 3);
   for (let i = 0; i < m.length; i += 3) { m[i] = bump[i]; m[i + 1] = bump[i + 1]; m[i + 2] = Math.max(20, rough[i + 1]); }
   await sharp(m, { raw: { width: half, height: half, channels: 3 } }).png().toFile(new URL(name + '_m.png', out).pathname);
