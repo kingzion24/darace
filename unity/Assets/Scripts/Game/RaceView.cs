@@ -37,7 +37,7 @@ namespace Darace
             race = r; foreach (var g in Rivals) Drop(g); Rivals.Clear();
             if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "shadow", -10); shape = Solid(); body = shape.transform; skin = shape.GetComponent<MeshRenderer>(); slogan = TownView.Label(body, "", 0.075f, Config.Sun, -3.13f, 1.21f); }
             if (crew) Destroy(crew.gameObject); crew = null; if (r.V.Id != "boda") { crew = Art.Solid(body, "Crew", LampMesh(r.V.Id + " crew", () => Models.Crew(r.V.Id)), Art.Surface("paint")).transform; } loose = looseV = Vector3.zero; shift = 0; gear = 0; HideWay();
-            Art.Wear(shape, r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; slogan.characterSize = Mathf.Min(0.075f, 0.63f / Mathf.Max(1, slogan.text.Length)); back = Config.CameraBack[Kind]; tip = 0; Snap(); prev = now; prevDir = dir; swayBefore = sway; flow = dir;
+            Art.Wear(shape, r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; slogan.characterSize = Mathf.Min(0.075f, 0.63f / Mathf.Max(1, slogan.text.Length)); back = Config.CameraBack[Kind]; ring = null; tip = 0; Snap(); prev = now; prevDir = dir; swayBefore = sway; flow = dir;
             if (lamps) Destroy(lamps); if (stopLamps) Destroy(stopLamps); double hl = r.V.Half, hw = r.V.Radius; bool one = r.V.Id == "boda"; lamps = Glow(body, LampMesh(r.V.Id + " lights", () => MapMesh.Lights(hl, hw, one, false)), "glow").gameObject; stopLamps = Glow(body, LampMesh(r.V.Id + " brake", () => MapMesh.Lights(hl, hw, one, true)), "glow").gameObject; stopLamps.SetActive(false); camPos = now; camDir = dir; shake = 0; foreach (var p in puffs) { p.Age = 99; p.R.enabled = false; }
         }
         int Kind => System.Array.IndexOf(VehicleSpec.All, race.V);
@@ -75,7 +75,8 @@ namespace Darace
         }
 
         /// <summary>a is how far we are between the last two physics ticks (0..1).</summary>
-        public void Draw(float a, float dt, bool cinematic)
+        /// <param name="tour">Before the start the camera circles the vehicle: 0 at the beginning, 1 when it is back behind it.</param>
+        public void Draw(float a, float dt, bool cinematic, float tour = 1)
         {
             if (race == null) return;
             Vector2 p = Vector2.Lerp(prev, now, a), d = Vector2.Lerp(prevDir, dir, a).normalized; float speed = (float)race.Speed; var s4 = Vector4.Lerp(swayBefore, sway, a);
@@ -121,7 +122,7 @@ namespace Darace
                 if (!q.R.enabled) continue; q.Age += dt; if (q.Age >= q.Life) { q.R.enabled = false; continue; }
                 float k = q.Age / q.Life; q.R.transform.localPosition += q.V * dt; q.R.transform.localScale = Vector3.one * (q.Smoke ? 0.35f + q.Grow * 0.5f * Mathf.Sqrt(k) : 1 + q.Grow * k); if (!q.Flat) q.R.transform.localRotation = cam.transform.rotation * Quaternion.Euler(0, 0, q.Spin); var c = q.R.color; c.a = q.Alpha * (1 - k); q.R.color = c;
             }
-            MoveCamera(p, d, speed, dt, cinematic);
+            MoveCamera(p, d, speed, dt, cinematic); if (tour < 1) Circle(p, d, tour); else ring = null;
         }
         /// <summary>The driver is not bolted on: his body follows the ride late and wobbles, potholes lift him off the seat, and the boda rider's left foot kicks each gear in.</summary>
         void Jiggle(Vector4 s, float speed, float dt)
@@ -176,6 +177,25 @@ namespace Darace
             var pos = new Vector3(at.x, at.y, -up) + jog; cam.transform.position = pos; cam.transform.rotation = Quaternion.LookRotation(new Vector3(see.x, see.y, -1.6f) - pos, Art.Up);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, Mathf.Clamp(2 * Mathf.Atan(0.36f / cam.aspect) * Mathf.Rad2Deg, 52, Config.CameraWide) + speed / 40 * 9 + (race.Boost > 0 ? 5 : 0), 1 - Mathf.Exp(-dt * 4));
         }
+        // ---- the look round before the start ----
+        const int Steps = 72; float[] ring; // how far out the camera can go in each direction before a building is in the way
+        static float RingHeight(float far) => 5.8f + far * 0.2f;
+        void Circle(Vector2 p, Vector2 d, float t)
+        {
+            if (ring == null) ring = Clear(p, d); float turn = Mathf.SmoothStep(0, 1, t) * Steps, part = turn - Mathf.Floor(turn); int i = (int)turn % Steps; float far = Mathf.Lerp(ring[i], ring[(i + 1) % Steps], part);
+            var way = Way(d, turn); var at = p + way * far; var pos = new Vector3(at.x, at.y, -RingHeight(far)); var turned = Quaternion.LookRotation(new Vector3(p.x, p.y, -4.6f) - pos, Art.Up);
+            float home = Mathf.SmoothStep(0, 1, (t - 0.85f) / 0.15f); var c = cam.transform; c.position = Vector3.Lerp(pos, c.position, home); c.rotation = Quaternion.Slerp(turned, c.rotation, home);
+        }
+        /// <summary>Directions round the vehicle, from right behind it.</summary>
+        static Vector2 Way(Vector2 d, float step) { float a = step * 2 * Mathf.PI / Steps, c = Mathf.Cos(a), s = Mathf.Sin(a); return new Vector2(-d.x * c + d.y * s, -d.y * c - d.x * s); }
+        float[] Clear(Vector2 p, Vector2 d)
+        {
+            var near = new List<Building>(); foreach (var b in race.World.Buildings) if (System.Math.Abs(b.X - p.x) < 70 && System.Math.Abs(b.Y + p.y) < 70) near.Add(b); // all rows, also the ones you cannot bump into
+            var free = new float[Steps]; for (int i = 0; i < Steps; i++) { var way = Way(d, i); float far = 5; while (far < 26 && !near.Exists(b => Covers(b, p + way * (far + 2), RingHeight(far)))) far += 0.5f; free[i] = far; }
+            var low = new float[Steps]; for (int i = 0; i < Steps; i++) { low[i] = 99; for (int k = -3; k <= 3; k++) low[i] = Mathf.Min(low[i], free[(i + k + Steps) % Steps]); }
+            var even = new float[Steps]; for (int i = 0; i < Steps; i++) for (int k = -3; k <= 3; k++) even[i] += low[(i + k + Steps) % Steps] / 7; return even; // an even path that never goes further out than it can
+        }
+        static bool Covers(Building b, Vector2 q, float height) { double x = q.x - b.X, y = -q.y - b.Y; return b.H > height - 1 && System.Math.Abs(x * b.Ux + y * b.Uy) < b.W + 0.6 && System.Math.Abs(-x * b.Uy + y * b.Ux) < b.D + 0.6; }
         bool Inside(Vector2 q, float height)
         {
             var near = race.World.BuildingsNear(q.x, -q.y); if (near == null) return false;

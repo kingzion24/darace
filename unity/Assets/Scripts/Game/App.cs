@@ -12,7 +12,7 @@ namespace Darace
         public World World { get; private set; } public Sound Sound { get; private set; } public int RouteIndex { get; private set; } public int VehicleIndex { get; private set; }
         /// <summary>Which of the three roads the player picked. The guide follows it.</summary>
         public int WayIndex { get; private set; } = 1; Guide guide; RouteTracker toGo; float guideT, idle;
-        static App self; Mode mode; Race race; Replay replay; Bot bot; RaceView view; Hud hud; Camera cam; float clock, startAt; int lastBeep, shownPlace; float placeT; BoardReply board; int visit;
+        static App self; Mode mode; Race race; Replay replay; Bot bot; RaceView view; Hud hud; Camera cam; float clock, startAt, tour; int lastBeep, shownPlace; float placeT; BoardReply board; int visit;
         // friends
         string room; int round; RoomReply roomNow; bool wantStart, inRoom, lobbyOpen; string lobbyKey = ""; RunReply lastReply; int lastMs; byte[] card;
 
@@ -48,7 +48,7 @@ namespace Darace
         // ---- race ----
         public void StartSolo()
         {
-            inRoom = false; room = null; Begin(3.2f); int v = visit;
+            inRoom = false; room = null; Begin(Config.Opening); int v = visit;
             StartCoroutine(Api.Get<GhostReply>($"api/ghosts?route={RouteIndex}&player={Api.Player}&max={Config.Ghosts}" + (board != null && board.allMs > 0 ? "&ms=" + board.allMs : ""), r =>
             {
                 if (r == null || r.ghosts == null || v != visit) return; ghostHz = Mathf.Max(1, r.hz);
@@ -58,16 +58,18 @@ namespace Darace
         int ghostHz = 5;
         void Begin(float wait)
         {
-            visit++; lobbyOpen = false; race = new Race(World, RouteIndex, VehicleIndex); replay = new Replay(); bot = null; view.Begin(race); clock = 0; mode = Mode.Waiting; startAt = Time.unscaledTime + wait; lastBeep = 99; lastReply = null; card = null; shownPlace = 1;
-            behind = 0; isOut = false; hud.Racing(); guide = new Guide(World, RouteIndex, WayIndex); toGo = new RouteTracker(race.Route.Ways[WayIndex]); guideT = 0; idle = 0; Lead();
+            visit++; lobbyOpen = false; race = new Race(World, RouteIndex, VehicleIndex); replay = new Replay(); bot = null; view.Begin(race); clock = 0; mode = Mode.Waiting; startAt = Time.unscaledTime + wait; tour = wait > 5 ? wait - 3 : 0; lastBeep = 99; lastReply = null; card = null; shownPlace = 1;
+            behind = 0; isOut = false; hud.Racing(); guide = new Guide(World, RouteIndex, WayIndex); toGo = new RouteTracker(race.Route.Ways[WayIndex]); guideT = 0; idle = 0; Lead(); if (tour > 0) hud.Arrive(race, !inRoom);
         }
+        /// <summary>Straight to the countdown, for people who know the place by now.</summary>
+        public void SkipOpening() { if (mode == Mode.Waiting && !inRoom) { startAt = Mathf.Min(startAt, Time.unscaledTime + 3); tour = 0; } }
 
         void Update()
         {
-            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f); var input = Sim.Input.None;
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f), shown = 1; var input = Sim.Input.None;
             if (mode == Mode.Waiting)
             {
-                float left = startAt - Time.unscaledTime; int n = Mathf.CeilToInt(left); if (n != lastBeep) { lastBeep = n; if (n > 0) { Sound.Beep(); hud.Say(n.ToString(), Hint, 1.1f); } }
+                float left = startAt - Time.unscaledTime; int n = Mathf.CeilToInt(left); if (tour > 0) shown = Mathf.Clamp01(1 - (left - 3) / tour); hud.Touring(shown < 1, n); if (n != lastBeep) { lastBeep = n; if (n > 0 && n <= 3) { Sound.Beep(); hud.Say(n.ToString(), Hint, 1.1f); } }
                 if (left <= 0) { mode = Mode.Racing; Sound.Go(); hud.Say("TWENDE!", "", 1); }
             }
             if (mode == Mode.Menu || mode == Mode.Racing)
@@ -83,7 +85,7 @@ namespace Darace
             if (mode == Mode.Racing) { guideT += dt; if (guideT > 0.1f) { guideT = 0; Lead(); } idle = race.Speed < 1 && input == Sim.Input.None && race.Held <= 0 ? idle + dt : 0; if (idle > 2) { idle = 0; hud.Say("", Hint, 1.8f); } } else if (mode != Mode.Waiting) view.HideWay();
             float secs = race.Tick / (float)Race.Hz; foreach (var g in view.Rivals) if (g.Live) g.Glide(dt, 0.25f); else g.Play(mode == Mode.Racing ? secs + clock : secs, ghostHz);
             view.Braking = (input & Sim.Input.Brake) != 0; Sound.Skid(mode == Mode.Racing && race.Drifting ? Mathf.Clamp01((float)race.Speed / 25) : 0);
-            view.Draw(mode == Mode.Waiting || mode == Mode.Done ? 1 : Mathf.Clamp01(clock * Race.Hz), dt, mode == Mode.Menu); Sound.Engine(Mathf.Clamp01((float)(race.Speed / race.V.Top)), VehicleIndex, mode == Mode.Racing || mode == Mode.Waiting);
+            view.Draw(mode == Mode.Waiting || mode == Mode.Done ? 1 : Mathf.Clamp01(clock * Race.Hz), dt, mode == Mode.Menu, shown); Sound.Engine(Mathf.Clamp01((float)(race.Speed / race.V.Top)), VehicleIndex, mode == Mode.Racing || mode == Mode.Waiting);
             if (mode == Mode.Waiting || mode == Mode.Racing) { placeT += dt; if (placeT > 1f / 3) { placeT = 0; shownPlace = Place(); if (mode == Mode.Racing) CheckOut(); } if (mode == Mode.Done) return; hud.Tick(race, view, input, shownPlace, view.Rivals.Count + 1); }
         }
 
