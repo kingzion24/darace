@@ -155,7 +155,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - The camera rides low behind the vehicle. Trees and people are built only when you come near them, to keep phones fast.
 - `art/topdown` holds the first, top-down drawings of the vehicles and town. The game no longer loads them; use them for posters and posts.
 - Ghosts are the real drives of earlier players. A race loads up to 60; the server allows 200.
-- In a code race (up to four people), whoever falls too far behind the group is out.
+- In a code race (up to four people), whoever falls too far behind the group is out. The next race with the same code can start when nobody is driving any more, and the lobby shows who still is.
 
 Checks: `dotnet run -c Release --project sim-tests` drives every race with every vehicle.
 

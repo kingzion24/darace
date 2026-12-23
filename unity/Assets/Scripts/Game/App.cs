@@ -17,7 +17,7 @@ namespace Darace
         public int WayIndex { get; private set; } = 1; Guide guide; RouteTracker toGo; float guideT, idle;
         static App self; Mode mode; Race race; Replay replay; Bot bot; RaceView view; Hud hud; Camera cam; float clock, startAt, tour; int lastBeep, shownPlace; float placeT; BoardReply board; int visit;
         // friends
-        string room; int round; RoomReply roomNow; bool wantStart, inRoom, lobbyOpen; string lobbyKey = ""; RunReply lastReply; int lastMs; byte[] card;
+        string room; int round, raced; RoomReply roomNow; bool wantStart, inRoom, lobbyOpen; string lobbyKey = ""; RunReply lastReply; int lastMs; byte[] card;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot() { if (!self) new GameObject("Darace").AddComponent<App>(); }
@@ -68,7 +68,7 @@ namespace Darace
         int ghostHz = 5;
         void Begin(float wait)
         {
-            visit++; lobbyOpen = false; race = new Race(World, 0, VehicleIndex); replay = new Replay(); bot = null; view.Begin(race); clock = 0; mode = Mode.Waiting; startAt = Time.unscaledTime + wait; tour = wait > 5 ? wait - 3 : 0; lastBeep = 99; lastReply = null; card = null; shownPlace = 1;
+            visit++; raced = round; lobbyOpen = false; race = new Race(World, 0, VehicleIndex); replay = new Replay(); bot = null; view.Begin(race); clock = 0; mode = Mode.Waiting; startAt = Time.unscaledTime + wait; tour = wait > 5 ? wait - 3 : 0; lastBeep = 99; lastReply = null; card = null; shownPlace = 1;
             behind = 0; isOut = false; hud.Racing(); guide = new Guide(World, 0, WayIndex); toGo = new RouteTracker(race.Route.Ways[WayIndex]); guideT = 0; idle = 0; Lead(); if (tour > 0) hud.Arrive(race, !inRoom);
         }
         /// <summary>Straight to the countdown, for people who know the place by now.</summary>
@@ -152,7 +152,7 @@ namespace Darace
         /// <summary>Sends the race to the score server. Also the button "Send again" when that did not work.</summary>
         public void Submit()
         {
-            int v = visit; hud.Results(lastMs, lastReply, lastReply == null, inRoom ? roomNow : null, Share); var send = new RunSend { version = Race.Version, route = RouteIndex, vehicle = VehicleIndex, player = Api.Player, name = Api.Name, replay = Convert.ToBase64String(replay.ToBytes()), room = inRoom ? room : null };
+            int v = visit; hud.Results(lastMs, lastReply, lastReply == null, inRoom ? roomNow : null, Share); var send = new RunSend { version = Race.Version, route = RouteIndex, vehicle = VehicleIndex, player = Api.Player, name = Api.Name, replay = Convert.ToBase64String(replay.ToBytes()), room = inRoom ? room : null, round = raced };
             StartCoroutine(Api.Post<RunReply>("api/run", send, r => { if (v != visit) return; lastReply = r; card = null; board = null; hud.Results(lastMs, r, false, inRoom ? roomNow : null, Share); }, 60)); // the server drives the whole race again, and others may be waiting for that too
         }
         void Share()
@@ -171,7 +171,7 @@ namespace Darace
                 room = r.code; round = r.round; inRoom = lobbyOpen = true; RouteIndex = Mathf.Clamp(r.route, 0, Races.Length - 1); Load(); lobbyKey = ""; Heard(r); StartCoroutine(Talk(room));
             }));
         }
-        RoomSend Me() => new RoomSend { player = Api.Player, name = Tidy(Api.Name), vehicle = VehicleIndex, code = room, x = (float)race.X, y = (float)race.Y, hx = (float)race.Hx, hy = (float)race.Hy, @out = isOut };
+        RoomSend Me() => new RoomSend { player = Api.Player, name = Tidy(Api.Name), vehicle = VehicleIndex, code = room, x = (float)race.X, y = (float)race.Y, hx = (float)race.Hx, hy = (float)race.Hy, @out = isOut, driving = mode == Mode.Waiting || mode == Mode.Racing };
         IEnumerator Talk(string code)
         {
             while (room == code)
@@ -183,7 +183,7 @@ namespace Darace
         void Heard(RoomReply r)
         {
             roomNow = r; if (r.round > round) { round = r.round; if (r.startsIn > -2000) { Begin(Mathf.Max(0.1f, r.startsIn / 1000f)); } }
-            string key = lobbyOpen ? "L" : "R"; foreach (var p in r.players) key += p.id + p.name + p.vehicle + "," + p.ms + p.host + p.@out + ";";
+            string key = lobbyOpen ? "L" : "R"; foreach (var p in r.players) key += p.id + p.name + p.vehicle + "," + p.ms + p.host + p.@out + p.driving + ";";
             if (mode == Mode.Waiting || mode == Mode.Racing)
             {
                 foreach (var p in r.players) { if (p.id == r.you) continue; var g = view.Rivals.Find(q => q.Id == p.id); if (g == null) view.Rivals.Add(g = new Rival { Id = p.id, Name = p.name, Vehicle = p.vehicle, Live = true }); g.Done = p.ms > 0; g.Out = p.@out; g.Hear(p.x, p.y, p.hx, p.hy); }
@@ -192,7 +192,7 @@ namespace Darace
             else if (key != lobbyKey) { if (lobbyOpen) hud.Lobby(r, Array.Exists(r.players, p => p.id == r.you && p.host)); else if (mode == Mode.Done && !isOut && Api.Name != "") hud.Results(lastMs, lastReply, lastReply == null, r, Share); }
             lobbyKey = key;
         }
-        public void StartRoom() { if (roomNow != null && roomNow.players.Length > 1) wantStart = true; }
+        public void StartRoom() { if (roomNow != null && roomNow.players.Length > 1 && !Array.Exists(roomNow.players, p => p.driving)) wantStart = true; }
         public void LobbyVehicle(int k) { VehicleIndex = k; PlayerPrefs.SetInt("vehicle", k); lobbyKey = ""; if (roomNow != null) Heard(roomNow); }
         public void BackToLobby() { visit++; lobbyOpen = true; mode = Mode.Menu; isOut = false; race = new Race(World, 0, VehicleIndex); bot = new Bot(race) { Care = 0.8 }; view.Begin(race); lobbyKey = ""; if (roomNow != null) Heard(roomNow); }
 

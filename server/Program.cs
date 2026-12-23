@@ -109,7 +109,7 @@ app.MapPost("/api/run", async (HttpContext x, RunIn b) =>
         ("$v", Race.Version), ("$r", b.route), ("$k", b.vehicle), ("$p", b.player), ("$n", name), ("$ms", ms), ("$d", Day()), ("$at", DateTimeOffset.UtcNow.ToUnixTimeSeconds()), ("$t", v.track)).ExecuteNonQuery();
     Cmd(c, "INSERT OR IGNORE INTO roads VALUES($v,$r,$w,$p)", ("$p", b.player), ("$v", Race.Version), ("$r", b.route), ("$w", Track.Road(worlds[b.route], v.track))).ExecuteNonQuery();
     Cmd(c, "UPDATE runs SET name=$n WHERE player=$p", ("$n", name), ("$p", b.player)).ExecuteNonQuery();
-    if (b.room != null && rooms.TryGetValue(b.room.ToUpperInvariant(), out var room) && room.Route == b.route) lock (room) if (room.Players.TryGetValue(b.player, out var me)) me.ms = ms;
+    if (b.room != null && rooms.TryGetValue(b.room.ToUpperInvariant(), out var room) && room.Route == b.route) lock (room) if (room.Round == b.round && room.Players.TryGetValue(b.player, out var me)) me.ms = ms; // a time from the race before does not count in this one
     var today = Board(c, b.route, -1, Day(), b.player, 5, out int tr, out _); Board(c, b.route, -1, "", b.player, 0, out int ar, out _);
     return Results.Ok(new { ms, todayRank = tr, allRank = ar, best = before == 0 || ms < before, today });
 });
@@ -145,18 +145,18 @@ if (Directory.Exists(web))
 }
 app.Run();
 
-class RunIn { public int version, route, vehicle; public string player, name, replay, room; }
+class RunIn { public int version, route, vehicle, round; public string player, name, replay, room; }
 
 class RoomIn
 {
-    public string code, player, name; public int route, vehicle; public float x, y, hx, hy; public bool start, @out;
+    public string code, player, name; public int route, vehicle; public float x, y, hx, hy; public bool start, @out, driving;
     public bool Ok => player != null && player.Length is >= 16 and <= 64 && vehicle >= 0 && vehicle < VehicleSpec.All.Length && float.IsFinite(x + y + hx + hy);
 }
-class RoomPlayer { public int id; public string name; public int vehicle, ms; public float x, y, hx, hy; public bool host, @out; internal long Seen; }
+class RoomPlayer { public int id; public string name; public int vehicle, ms; public float x, y, hx, hy; public bool host, @out, driving; internal long Seen; }
 class Room
 {
     const int OpeningMs = 10500; // the look round the starting point and the countdown; half a second more than Config.Opening, so that every phone hears of it in time
-    public int Route; public string Host; public Dictionary<string, RoomPlayer> Players = new(); long startAt, touched = Environment.TickCount64; int round, ids;
+    public int Route; public string Host; public Dictionary<string, RoomPlayer> Players = new(); long startAt, touched = Environment.TickCount64; int ids; public int Round;
     public double Idle => (Environment.TickCount64 - touched) / 1000.0;
     /// <summary>Records what a player sent and answers with everybody else. Null when the room is full.</summary>
     public object Say(string code, RoomIn b, string name)
@@ -166,9 +166,9 @@ class Room
             long now = Environment.TickCount64; touched = now; foreach (var k in Players.Where(p => now - p.Value.Seen > 15000).Select(p => p.Key).ToList()) Players.Remove(k);
             if (!Players.TryGetValue(b.player, out var me)) { if (Players.Count >= 4) return null; Players[b.player] = me = new RoomPlayer { id = ++ids }; }
             if (!Players.ContainsKey(Host)) Host = b.player;
-            me.name = name; me.vehicle = b.vehicle; me.x = b.x; me.y = b.y; me.hx = b.hx; me.hy = b.hy; me.@out = b.@out; me.Seen = now; foreach (var p in Players) p.Value.host = p.Key == Host;
-            if (b.start && b.player == Host && now > startAt + 5000) { startAt = now + OpeningMs; round++; foreach (var p in Players.Values) p.ms = 0; }
-            return new { code, route = Route, you = me.id, round, startsIn = round == 0 ? 0 : startAt - now, players = Players.Values.ToArray() };
+            me.name = name; me.vehicle = b.vehicle; me.x = b.x; me.y = b.y; me.hx = b.hx; me.hy = b.hy; me.@out = b.@out; me.driving = b.driving; me.Seen = now; foreach (var p in Players) p.Value.host = p.Key == Host;
+            if (b.start && b.player == Host && now > startAt + 5000 && !Players.Values.Any(p => p.driving)) { startAt = now + OpeningMs; Round++; foreach (var p in Players.Values) p.ms = 0; }
+            return new { code, route = Route, you = me.id, round = Round, startsIn = Round == 0 ? 0 : startAt - now, players = Players.Values.ToArray() };
         }
     }
 }

@@ -99,10 +99,11 @@ namespace Darace
             var code = Ui.Panel(box, Top, 0, -170, 860, 190, Ink); Ui.Label(code.transform, string.Join(" ", room.code.ToCharArray()), 130, Config.Sun, Mid, 0, 0, 800, 170, TextAnchor.MiddleCenter, Art.Display);
             for (int i = 0; i < room.players.Length && i < 4; i++)
             {
-                var q = room.players[i]; var row = Ui.Panel(box, Top, 0, -390 - i * 82, 860, 74, new Color(0, 0, 0, 0.07f)); Ui.Label(row.transform, q.name + (q.id == room.you ? " (you)" : ""), 42, Ink, new Vector2(0, 0.5f), 30, 0, 480, 64, TextAnchor.MiddleLeft); Ui.Label(row.transform, VehicleSpec.All[q.vehicle].Name, 36, Ink, new Vector2(1, 0.5f), -30, 0, 280, 60, TextAnchor.MiddleRight, Art.Text);
+                var q = room.players[i]; var row = Ui.Panel(box, Top, 0, -390 - i * 82, 860, 74, new Color(0, 0, 0, 0.07f)); Ui.Label(row.transform, q.name + (q.id == room.you ? " (you)" : ""), 42, Ink, new Vector2(0, 0.5f), 30, 0, 480, 64, TextAnchor.MiddleLeft); Ui.Label(row.transform, q.driving ? "still driving" : VehicleSpec.All[q.vehicle].Name, 36, Ink, new Vector2(1, 0.5f), -30, 0, 280, 60, TextAnchor.MiddleRight, Art.Text);
             }
             for (int i = 0; i < 3; i++) { int k = i; Ui.Button(box, VehicleSpec.All[i].Name, 30, i == app.VehicleIndex ? Config.Sea : new Color(0.85f, 0.8f, 0.7f), i == app.VehicleIndex ? Color.white : Ink, Low, -290 + i * 290, 300, 280, 90, () => app.LobbyVehicle(k)); }
-            if (host) Ui.Button(box, room.players.Length > 1 ? "START RACE" : "Waiting for a friend", room.players.Length > 1 ? 56 : 40, room.players.Length > 1 ? Config.Red : new Color(0.6f, 0.55f, 0.5f), Color.white, Low, 0, 150, 860, 136, app.StartRoom); else Ui.Label(box, "Waiting for the host to start", 42, Ink, Low, 0, 170, 860, 90);
+            bool alone = room.players.Length < 2, busy = Array.Exists(room.players, q => q.driving), go = !alone && !busy; // the next race waits until everybody is back from the last one
+            if (host) Ui.Button(box, go ? "START RACE" : alone ? "Waiting for a friend" : "A friend is still driving", go ? 56 : 40, go ? Config.Red : new Color(0.6f, 0.55f, 0.5f), Color.white, Low, 0, 150, 860, 136, app.StartRoom); else Ui.Label(box, "Waiting for the host to start", 42, Ink, Low, 0, 170, 860, 90);
             Ui.Button(box, "Leave", 34, Ink, Cream, Low, 0, 40, 860, 90, app.OpenMenu);
         }
 
