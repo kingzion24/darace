@@ -240,11 +240,12 @@ sea = [[list(degrees(*c)) for c in parts[0].simplify(3).exterior.coords[:-1]]]
 trees = [degrees(*metres(t['g']['coordinates'])) for t in layer('theme=base/type=land', 'subtype, class, names.primary as name') if t['class'] == 'tree' and t['g']['type'] == 'Point']
 trees = [list(t) for t in trees if within(town, (t[0] / 1e6, t[1] / 1e6))]
 stops = [[s['name'], *degrees(*metres(s['g']['coordinates']))] for s in layer('theme=base/type=infrastructure', 'names.primary as name, subtype, class') if s['class'] in ('bus_stop', 'bus_station') and s['g']['type'] == 'Point' and s['name'] and within(town, s['g']['coordinates'])]
+lights = [list(degrees(*metres(s['g']['coordinates']))) for s in layer('theme=base/type=infrastructure', 'names.primary as name, subtype, class') if s['class'] == 'traffic_signals' and s['g']['type'] == 'Point' and within(town, s['g']['coordinates'])]
 stations = []
 for s in layer('theme=base/type=infrastructure', 'names.primary as name, subtype, class'):
     if s['class'] not in ('platform', 'bus_stop', 'bus_station') or s['g']['type'] != 'Polygon': continue
     p = Polygon([metres(c) for c in s['g']['coordinates'][0]]); q = boxes(p)
     if q and 15 < q[0][4] * 2 < 190 and q[0][5] * 2 < 14: stations.append([s['name'] or '', *degrees(q[0][0], q[0][1]), round(q[0][2] * 1000), round(q[0][3] * 1000), round(q[0][4] * 10), round(q[0][5] * 10)])
-print(len(trees), 'trees', len(stations), 'long platforms', [s[0] for s in stations])
+print(len(trees), 'trees', len(lights), 'traffic lights', len(stations), 'long platforms', [s[0] for s in stations])
 with open(os.path.join(data, 'dar-town.json'), 'w') as f:
-    f.write('{"source":"Overture Maps, OpenStreetMap contributors and others, ODbL; places: Overture Maps, CDLA Permissive 2.0; heights: Google Open Buildings 2.5D Temporal, CC BY 4.0",\n' + ',\n'.join(f'"{k}":[\n' + ',\n'.join(json.dumps(r, ensure_ascii=False, separators=(',', ':')) for r in v) + ']' for k, v in (('buildings', rows), ('named', named), ('sea', sea), ('trees', trees), ('stations', stations), ('stops', stops), ('places', known), ('rivers', rivers))) + '}\n')
+    f.write('{"source":"Overture Maps, OpenStreetMap contributors and others, ODbL; places: Overture Maps, CDLA Permissive 2.0; heights: Google Open Buildings 2.5D Temporal, CC BY 4.0",\n' + ',\n'.join(f'"{k}":[\n' + ',\n'.join(json.dumps(r, ensure_ascii=False, separators=(',', ':')) for r in v) + ']' for k, v in (('buildings', rows), ('named', named), ('sea', sea), ('trees', trees), ('stations', stations), ('stops', stops), ('places', known), ('rivers', rivers), ('lights', lights))) + '}\n')

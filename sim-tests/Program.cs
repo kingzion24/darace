@@ -5,6 +5,14 @@ class Program
 {
     static int bad; [ThreadStatic] static List<string> said; // the towns are tested side by side, and each reports when it is done
     static void Say(string line) { if (said == null) lock (typeof(Program)) Console.WriteLine(line); else said.Add(line); }
+    /// <summary>Traffic lights: roads that cross never have green together, everybody gets a turn, and each stop line lies on its own road before the junction.</summary>
+    static void Lights(World w)
+    {
+        int clash = 0, off = 0, never = 0, order = 0; foreach (var l in w.LightsOn) for (int i = 1; i < l.Length; i++) if (l[i].S < l[i - 1].S) order++;
+        foreach (var g in w.Lights.GroupBy(q => q.Junction)) { var turns = new HashSet<int>(); for (int t = 0; t < 3600; t += 5) { var go = g.Where(q => World.Shows(q, t) < 2).Select(q => q.Group).Distinct().ToList(); if (go.Count > 1) clash++; turns.UnionWith(go); } if (turns.Count != g.Select(q => q.Group).Distinct().Count()) never++; }
+        foreach (var q in w.Lights) { var s = w.Strips[q.Strip]; if (q.S <= 0 || q.S >= s.Line.Length || s.OneWay && q.Dir < 0 || s.LiftAt(q.S) > 0.5) off++; }
+        Check(w.Lights.Length > 0 && clash + off + never + order == 0, $"{w.Lights.Length} traffic lights at {w.Lights.Select(q => q.Junction).Distinct().Count()} places ({clash} clashes, {off} off the road, {never} stuck, {order} out of order)");
+    }
     static void Check(bool ok, string what) { Say((ok ? "ok    " : "FAIL  ") + what); if (!ok) Interlocked.Increment(ref bad); }
     static int Main(string[] a)
     {
@@ -17,7 +25,7 @@ class Program
 
     static void Town(World w, RaceInfo info)
     {
-        Say($"---- {info.from} to {info.to}: {w.Strips.Length} streets, {w.Buildings.Length} buildings"); Check(w.Routes[0].Id == info.id, "the map is the one the menu names");
+        Say($"---- {info.from} to {info.to}: {w.Strips.Length} streets, {w.Buildings.Length} buildings"); Check(w.Routes[0].Id == info.id, "the map is the one the menu names"); Lights(w);
         for (int route = 0; route < w.Routes.Length; route++) for (int v = 0; v < 3; v++)
         {
             var best = (t: int.MaxValue, b: new byte[0], crash: 0, slip: 0, resc: 0, top: 0.0);

@@ -181,6 +181,12 @@ namespace Darace.Sim
                 if (!s.OneWay) { if (s.Each > 1) { Line(-0.14, 4, 2.02, 0.07, white); Line(0.14, 4, 2.02, 0.07, white); } else Line(0, 6, 1.5, 0.09, white); }
                 if (s.OneWay || s.Each > 1) for (int e = -1; e <= 1; e += 2) Line(e * (s.Half - 0.35), 4, 2.02, 0.07, soft);
             }
+            // at traffic lights: the stop line, and stripes for people crossing behind it
+            foreach (var q in w.Lights)
+            {
+                var s = w.Strips[q.Strip]; double half = s.OneWay ? s.Half - 0.3 : s.Half / 2 - 0.2, off = s.OneWay ? 0 : -s.Half / 2; m.Rect(q.X - q.Ty * off, q.Y + q.Tx * off, q.Tx, q.Ty, 0.2, half, 0, white); if (q.Group == 2 && q.Dir < 0 && !s.OneWay) continue;
+                s.Line.Sample(q.S + q.Dir * 2.2, out var x, out var y, out var tx, out var ty); int n = (int)((s.Half - 0.4) / 0.5); for (int k = -n; k <= n; k += 2) m.Rect(x - ty * k * 0.5, y + tx * k * 0.5, tx, ty, 1.15, 0.27, 0, white);
+            }
             return m;
         }
         static bool Crossed(World w, int self, double x, double y, double level) => w.RoadGapExcept(x, y, self, level) < 0.6;
@@ -220,6 +226,12 @@ namespace Darace.Sim
                 Spot(x, -halfL - 0.05, low, 0.3, 0xC01208FF); Spot(x, -halfL - 0.06, low, 0.1, 0xFF6040FF); Spot(x, halfL + 0.05, low, 0.6, 0xB0A080FF); Spot(x, halfL + 0.06, low, 0.17, 0xFFFFF0FF);
             }
             return m;
+        }
+        /// <summary>The burning lamp of a traffic light, for the middle of its box, which looks forward: 0 green, 1 amber, 2 red.</summary>
+        public static MeshLists Lamp(int shows)
+        {
+            var m = new MeshLists(); double z0 = Models.Lens[shows]; uint[] halo = { 0x0C6A3000, 0x80480400, 0x8A0C0800 }, disc = { 0x30FF9000, 0xFFB01800, 0xFF301800 }; void Spot(double r, double y, uint col) { int a = m.Vert(-r, -y, z0 - r, 0, 0, col); m.Vert(r, -y, z0 - r, 1, 0, col); m.Vert(r, -y, z0 + r, 1, 1, col); m.Vert(-r, -y, z0 + r, 0, 1, col); m.Quad(a, a + 1, a + 2, a + 3); }
+            Spot(0.95, 0.1, halo[shows]); for (int i = 0; i < 2; i++) Spot(0.35, 0.06 + i * 0.01, disc[shows]); return m;
         }
         public static MeshLists Beam(double halfL, double halfW) { var m = new MeshLists(); for (int k = 0; k < 2; k++) m.Rect(0, -halfL - 5.5 - k * 2, 0, -1, 6 + k * 3, halfW + 1 + k, 0.04, 0xA0907AFF); return m; }
 

@@ -26,7 +26,7 @@ namespace Darace.Sim
     [Serializable] public class MapData
     {
         public string attribution; public string[] names; public GroundData ground; public RoadData[] roads; public RouteData[] routes;
-        public int[] buildings, trees, water, holes, police, left, blocks; public BandData[] rivers, works; public PlaceData[] places; public SpotData[] landmarks, stops, named; public SignData[] signs;
+        public int[] buildings, trees, water, holes, police, left, blocks, lights; public BandData[] rivers, works; public PlaceData[] places; public SpotData[] landmarks, stops, named; public SignData[] signs;
     }
 
     /// <summary>A polyline that can be sampled by distance along it.</summary>
@@ -85,6 +85,18 @@ namespace Darace.Sim
     /// <summary>A speed hump (tuta) across a street. T runs along the street, and Half is half the street's width.</summary>
     public class Hump { public double X, Y, Tx, Ty, Half; }
     public class Pothole { public double X, Y, R; }
+
+    /// <summary>One traffic light: it stops the traffic that runs in one direction on one road.</summary>
+    public class TrafficLight
+    {
+        /// <summary>All lights with the same junction number share one cycle.</summary>
+        public int Junction; /// <summary>The road it stops, as an index in World.Strips, and which way: 1 along that road, -1 against it.</summary>
+        public int Strip, Dir; /// <summary>0 for the main road, 1 for the road across, 2 for a crossing where only people cross.</summary>
+        public int Group; /// <summary>Metres along the road to the stop line, always counted from the road's beginning.</summary>
+        public double S; /// <summary>Where the stop line is, the way its traffic goes, and where the pole stands. HasPole is false where there was no room for one.</summary>
+        public double X, Y, Tx, Ty, Px, Py; public bool HasPole; /// <summary>How far the pole stands to the right of the middle of the road, seen by the traffic. Negative on the left.</summary>
+        public double Side;
+    }
 
     public class World
     {
@@ -159,15 +171,36 @@ namespace Darace.Sim
                 double tx = d.police[4 * i + 2], ty = d.police[4 * i + 3], n = Math.Sqrt(tx * tx + ty * ty);
                 Police[i] = new PoliceZone { X = d.police[4 * i] / 10.0, Y = d.police[4 * i + 1] / 10.0, Tx = tx / n, Ty = ty / n }; Kerb(Police[i], 0, 0.7, out Police[i].Px, out Police[i].Py);
             }
+            // traffic lights, and for each road the ones along it, nearest to its beginning first
+            var li = d.lights ?? new int[0]; Lights = new TrafficLight[li.Length / 6]; var along = new List<TrafficLight>[Strips.Length]; for (int i = 0; i < Lights.Length; i++)
+            {
+                int o = i * 6; var q = Lights[i] = new TrafficLight { Junction = li[o], Strip = li[o + 1], Dir = li[o + 2], S = li[o + 3] / 10.0, Group = li[o + 4], Side = li[o + 5] / 10.0, HasPole = li[o + 5] != 0 };
+                Strips[q.Strip].Line.Sample(q.S, out q.X, out q.Y, out q.Tx, out q.Ty); q.Tx *= q.Dir; q.Ty *= q.Dir; q.Px = q.X - q.Ty * q.Side; q.Py = q.Y + q.Tx * q.Side;
+                var l = along[q.Strip] ??= new List<TrafficLight>(); int at = l.Count; while (at > 0 && l[at - 1].S > q.S) at--; l.Insert(at, q);
+            }
+            LightsOn = new TrafficLight[Strips.Length][]; for (int i = 0; i < along.Length; i++) LightsOn[i] = along[i] == null ? NoLights : along[i].ToArray();
             Net = new RoadNet(this);
             // what stands beside the road and stops a vehicle: trunks, poles, stalls, the columns of flyovers
             var posts = new List<Post>(); postCells = new List<int>[cols * rows]; void Stands(double x, double y, double r, bool onRoad = false) { double g = RoadGap(x, y, out _); if (!onRoad && g - r < 0.3 || g > Verge + 1) return; Fill(postCells, posts.Count, x - 4, y - 4, x + 4, y + 4); posts.Add(new Post { X = x, Y = y, R = r }); }
             var t = d.trees; for (int i = 0; i + 3 < t.Length; i += 4) if (t[i + 3] < 4) Stands(t[i] / 10.0, t[i + 1] / 10.0, t[i + 3] == 0 ? 0.4 : t[i + 3] == 1 ? 0.27 : 0.8);
-            foreach (var q in TownMesh.Poles(this)) Stands(q.X, q.Y, 0.17); foreach (var q in MapMesh.Columns(this)) Stands(q.X, q.Y, 0.65); foreach (var q in d.signs) Stands(q.x / 10.0, q.y / 10.0, 0.08);
+            foreach (var q in TownMesh.Poles(this)) Stands(q.X, q.Y, 0.17); foreach (var q in MapMesh.Columns(this)) Stands(q.X, q.Y, 0.65); foreach (var q in d.signs) Stands(q.x / 10.0, q.y / 10.0, 0.08); foreach (var q in Lights) if (q.HasPole) Stands(q.Px, q.Py, 0.13);
             foreach (var z in Police) { Stands(z.Px, z.Py, 0.35); Kerb(z, 7, 1.7, out double px, out double py); Stands(px, py, 1.1); }
             var blocks = d.blocks ?? new int[0]; for (int i = 0; i + 3 < blocks.Length; i += 4) foreach (int e in new[] { -1, 1 }) Stands(blocks[i] / 10.0 + e * 0.5 * blocks[i + 2] / 1000.0, blocks[i + 1] / 10.0 + e * 0.5 * blocks[i + 3] / 1000.0, 0.25, true); // the concrete between cars and buses at Jangwani
             Posts = posts.ToArray();
         }
+
+        public readonly TrafficLight[] Lights; /// <summary>The lights along each road, in order of S, for both directions. Never null.</summary>
+        public readonly TrafficLight[][] LightsOn; static readonly TrafficLight[] NoLights = new TrafficLight[0];
+        // One round of a junction in ticks: the main road drives, amber, everybody waits, the road across drives, amber, everybody waits. People crossing get a shorter turn.
+        const int Main = 10 * Race.Hz, Across = 7 * Race.Hz, People = 5 * Race.Hz, Amber = 2 * Race.Hz, Wait = 3 * Race.Hz / 2;
+        /// <summary>What a light shows at a tick of the race: 0 green, 1 amber, 2 red. Whole numbers only, so everybody sees the same.</summary>
+        public static int Shows(TrafficLight q, int tick)
+        {
+            int other = q.Group == 2 ? People : Across, main = q.Group == 2 ? 2 * Main : Main, round = main + other + 2 * Amber + 2 * Wait, t = (int)((tick + q.Junction * 437L) % round); if (t < 0) t += round;
+            if (q.Group == 1) { t -= main + Amber + Wait; return t < 0 ? 2 : t < other ? 0 : t < other + Amber ? 1 : 2; }
+            return t < main ? 0 : t < main + Amber ? 1 : 2;
+        }
+        public static bool Red(TrafficLight q, int tick) => Shows(q, tick) == 2;
 
         /// <summary>How far from the tarmac a vehicle can ever get, in metres.</summary>
         public const double Verge = 8.5;

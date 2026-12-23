@@ -94,7 +94,7 @@ namespace Darace
             if (mode == Mode.Racing) { guideT += dt; if (guideT > 0.1f) { guideT = 0; Lead(); } idle = race.Speed < 1 && input == Sim.Input.None && race.Held <= 0 ? idle + dt : 0; if (idle > 2) { idle = 0; hud.Say("", Hint, 1.8f); } } else if (mode != Mode.Waiting) view.HideWay();
             float secs = race.Tick / (float)Race.Hz; foreach (var g in view.Rivals) if (g.Live) g.Glide(dt, 0.25f); else g.Play(mode == Mode.Racing ? secs + clock : secs, ghostHz);
             view.Braking = (input & Sim.Input.Brake) != 0; Sound.Skid(mode == Mode.Racing && race.Sliding ? Mathf.Clamp01((float)race.Speed / 25) : 0);
-            view.Draw(mode == Mode.Waiting || mode == Mode.Done ? 1 : Mathf.Clamp01(clock * Race.Hz), dt, mode == Mode.Menu, shown); Sound.Engine((float)race.Rpm, Mathf.Clamp01((float)(Math.Abs(race.Speed) / race.V.Top)), VehicleIndex, mode == Mode.Racing || mode == Mode.Waiting);
+            town.Signals(race.Tick); view.Draw(mode == Mode.Waiting || mode == Mode.Done ? 1 : Mathf.Clamp01(clock * Race.Hz), dt, mode == Mode.Menu, shown); Sound.Engine((float)race.Rpm, Mathf.Clamp01((float)(Math.Abs(race.Speed) / race.V.Top)), VehicleIndex, mode == Mode.Racing || mode == Mode.Waiting);
             if (mode == Mode.Waiting || mode == Mode.Racing) { placeT += dt; if (placeT > 1f / 3) { placeT = 0; shownPlace = Place(); if (mode == Mode.Racing) CheckOut(); } if (mode == Mode.Done) return; hud.Tick(race, view, input, shownPlace, view.Rivals.Count + 1); }
         }
 

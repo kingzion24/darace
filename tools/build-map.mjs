@@ -343,6 +343,51 @@ const riverCells = new Map(); for (const r of rivers) for (const p of resample(r
 const spots = CROSSINGS.flatMap(c => c.at.map(q => q[1])); for (const s of strips) if (s.lift) for (const p of resample(s.p, 3)) if (spots.some(q => dist(p, q) < 75) && s.lift(p) > 0.02) put(riverCells, p[0], p[1], [p, s.hw + 2.6]);   // no house squeezed against a bridge
 const soaked = p => { for (const [q, w] of around(riverCells, p[0], p[1])) if (dist(p, q) < w + 1) return true; return wet(p); };
 
+// ---- traffic lights --------------------------------------------------------------------------------------
+// From the open map, and where the makers of the roads say they are: at the junctions of the mwendokasi roads, and on Kilwa Road also at both ends of every station, for people
+// who cross to it (TANROADS, 11 September 2024). To add a junction, put its place in TOLD_LIGHTS: [[39.2434, -6.8335]]. A light: junction, strip, which way its traffic goes (1 along the
+// strip, -1 against it), metres along the strip to the stop line, group (0 the main road, 1 the road across, 2 a crossing for people), and how far to the side its pole stands.
+const TOLD_LIGHTS = [].map(P), lights = [];
+{
+  const ground = (s, p) => !s.lift || s.lift(p) < 0.3, street = s => !/link|service|busway/.test(s.c), near = p => fromSpine(p) < 70;
+  const lines = strips.map(s => { const p = (s.high || s.p).map(q => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]), S = [0]; for (let i = 1; i < p.length; i++) S.push(S[i - 1] + dist(p[i - 1], p[i])); return { s, p, S, len: S.at(-1) }; });
+  // every place where two roads cross on the ground
+  const meet = []; for (let i = 0; i < lines.length; i++) if (!/link|service/.test(lines[i].s.c)) for (let j = i + 1; j < lines.length; j++) if (!/link|service/.test(lines[j].s.c)) {
+    const a = lines[i], b = lines[j]; if (a.s.c === 'busway' && b.s.c === 'busway' || minor(a.s.c) && minor(b.s.c)) continue; a.box ||= [0, 1].flatMap(k => [Math.min(...a.p.map(p => p[k])), Math.max(...a.p.map(p => p[k]))]); b.box ||= [0, 1].flatMap(k => [Math.min(...b.p.map(p => p[k])), Math.max(...b.p.map(p => p[k]))]);
+    if (a.box[0] > b.box[1] + 2 || b.box[0] > a.box[1] + 2 || a.box[2] > b.box[3] + 2 || b.box[2] > a.box[3] + 2) continue;
+    for (let k = 1; k < a.p.length; k++) for (let l = 1; l < b.p.length; l++) {
+      const [p, q, u, v] = [a.p[k - 1], a.p[k], b.p[l - 1], b.p[l]]; if (Math.max(p[0], q[0]) + 2 < Math.min(u[0], v[0]) || Math.max(u[0], v[0]) + 2 < Math.min(p[0], q[0]) || Math.max(p[1], q[1]) + 2 < Math.min(u[1], v[1]) || Math.max(u[1], v[1]) + 2 < Math.min(p[1], q[1])) continue;
+      const A = dist(p, q), B = dist(u, v), x = (q[0] - p[0]) / A, y = (q[1] - p[1]) / A, z = (v[0] - u[0]) / B, w = (v[1] - u[1]) / B, turn = x * w - y * z; if (Math.abs(turn) < 0.5) continue;
+      const m = ((u[0] - p[0]) * w - (u[1] - p[1]) * z) / turn, n = ((u[0] - p[0]) * y - (u[1] - p[1]) * x) / turn; if (m < -1.5 || m > A + 1.5 || n < -1.5 || n > B + 1.5) continue; const at = [p[0] + x * m, p[1] + y * m];
+      if (near(at) && ground(a.s, at) && ground(b.s, at)) meet.push({ at, a: i, b: j, sa: a.S[k - 1] + m, sb: b.S[l - 1] + n, big: !minor(a.s.c) && !minor(b.s.c), bus: a.s.c === 'busway' || b.s.c === 'busway' });
+    }
+  }
+  const seen = [...(town.lights || []).map(T), ...TOLD_LIGHTS].filter(near).map(p => { const l = meet.map(m => [dist(m.at, p), m]).filter(([d]) => d < 42).sort((a, b) => a[0] - b[0]); const pick = l.find(([, m]) => m.big && !m.bus) || l[0]; return pick ? pick[1].at : null; }), alone = (town.lights || []).map(T).filter((p, i) => near(p) && !meet.some(m => dist(m.at, p) < 42));
+  const from = [...seen.filter(Boolean), ...meet.filter(m => m.bus && m.big).map(m => m.at)], groups = [];
+  for (const p of from) { const hit = groups.filter(g => g.some(q => dist(q, p) < 26)); const g = [p, ...hit.flat()]; for (const h of hit) groups.splice(groups.indexOf(h), 1); groups.push(g); }
+  const add = (junction, i, dir, at, group) => {
+    const { s, p, S, len } = lines[i]; if (at < 1 || at > len - 1 || lights.some(q => q.i === i && q.dir === dir && Math.abs(q.at - at) < 14)) return; let k = 1; while (k < S.length - 1 && S[k] < at) k++; const L = S[k] - S[k - 1] || 1, u = [(p[k][0] - p[k - 1][0]) / L, (p[k][1] - p[k - 1][1]) / L], c = [p[k - 1][0] + u[0] * (at - S[k - 1]), p[k - 1][1] + u[1] * (at - S[k - 1])];
+    let side = 0; for (const o of [s.hw + 0.9, s.hw + 0.6, -s.hw - 0.9, -s.hw - 0.6, s.hw + 0.35, -s.hw - 0.35, s.hw + 0.2, -s.hw - 0.2]) { const q = [c[0] + u[1] * dir * o, c[1] - u[0] * dir * o]; if (roadGap(q) > (Math.abs(o) > s.hw + 0.4 ? 0.3 : 0.08) && !soaked(q)) { side = -o; break; } }   // on the left if there is room; positive is to the right of the traffic
+    lights.push({ junction, i, dir, at, group, side, p: c, u: [u[0] * dir, u[1] * dir] });
+  };
+  let n = 0; for (const g of groups) {
+    const mid = g.reduce((t, p) => [t[0] + p[0] / g.length, t[1] + p[1] / g.length], [0, 0]), all = meet.filter(m => g.some(q => dist(q, m.at) < 22) && dist(m.at, mid) < 50), all1 = all.some(m => m.big) ? all.filter(m => m.big || g.some(q => dist(q, m.at) < 8)) : all; if (!all1.length) continue;
+    const arms = new Map(); for (const m of all1) for (const [i, o, at] of [[m.a, m.b, m.sa], [m.b, m.a, m.sb]]) (arms.get(i) || arms.set(i, []).get(i)).push([at, lines[o].s.hw]);
+    const way = (i, at) => { const { p, S } = lines[i]; let k = 1; while (k < S.length - 1 && S[k] < at) k++; const L = S[k] - S[k - 1] || 1; return [(p[k][0] - p[k - 1][0]) / L, (p[k][1] - p[k - 1][1]) / L]; };
+    const main = [...arms].filter(([i]) => lines[i].s.c !== 'busway').sort((a, b) => RANK.indexOf(lines[b[0]].s.c) - RANK.indexOf(lines[a[0]].s.c) || lines[b[0]].s.ln - lines[a[0]].s.ln)[0], axis = way(main[0], main[1][0][0]), before = lights.length;
+    for (const [i, l] of arms) { const { s, len } = lines[i], t = way(i, l[0][0]), group = Math.abs(t[0] * axis[0] + t[1] * axis[1]) > 0.7 ? 0 : 1, a = Math.min(...l.map(([at, hw]) => Math.min(at - hw - 3.5, at - 12))), b = Math.max(...l.map(([at, hw]) => Math.max(at + hw + 3.5, at + 12)));
+      // a road that begins inside the junction has no light: its traffic has passed one already
+      const first = Math.min(...l.map(q => q[0])), last = Math.max(...l.map(q => q[0])); if (first > 13) add(n, i, 1, Math.max(3, a), group); if (!s.one && len - last > 13) add(n, i, -1, Math.min(len - 3, b), group); }
+    if (lights.length > before) n++;
+  }
+  // people crossing: where the open map has a light away from any junction, and at the stations on Kilwa Road
+  const cross = (p, u) => { let any = false; lines.forEach(({ s, p: l, S }, i) => { if (/link|service/.test(s.c) || minor(s.c)) return; for (let k = 1; k < l.length; k++) { const L = S[k] - S[k - 1] || 1, v = [(l[k][0] - l[k - 1][0]) / L, (l[k][1] - l[k - 1][1]) / L], dot = v[0] * u[0] + v[1] * u[1]; if (Math.abs(dot) < 0.9) continue; const m = ((p[0] - l[k - 1][0]) * u[0] + (p[1] - l[k - 1][1]) * u[1]) / dot; if (m < 0 || m >= L) continue; const q = [l[k - 1][0] + v[0] * m, l[k - 1][1] + v[1] * m]; if (dist(p, q) > 24 || !ground(s, q)) continue; for (const dir of s.one ? [1] : [1, -1]) { add(n, i, dir, S[k - 1] + m - dir * 2.2, 2); any = true; } } }); if (any) n++; };
+  for (const p of alone) { let b; for (const { s, p: l } of lines) if (street(s) && !minor(s.c)) { const [d, v] = nearestOn(p, l); if (d < 12 && (!b || d < b[0])) b = [d, v]; } if (b) cross(p, b[1]); }
+  const before = n; for (const z of stations) if (z.gap && strips.some(s => s.n === 'Kilwa Road' && lineDist([z.x, z.y], s.p) < 24)) for (const e of [-1, 1]) { const p = [z.x + z.ux * (z.w + 1.5) * e, z.y + z.uy * (z.w + 1.5) * e]; if (!lights.some(q => q.group < 2 && dist(q.p, p) < 30)) cross(p, [z.ux, z.uy]); }
+  console.log('traffic lights', lights.length, 'at', before, 'junctions and', n - before, 'station crossings, without a pole', lights.filter(q => !q.side).length);
+  if (process.env.LIGHTS) for (let k = 0; k < n; k++) { const l = lights.filter(q => q.junction === k), p = l[0]?.p; if (p) console.log(k, (p[0] / KX + LON0).toFixed(5) + ',' + (-p[1] / KY + LAT0).toFixed(5), l.map(q => `${strips[q.i].n || strips[q.i].c}${q.dir > 0 ? '+' : '-'}g${q.group}${q.side ? '' : '!'}`).join(' | ')); }
+}
+
 // ---- the real buildings ------------------------------------------------------------------------------------
 const pts = b => { const o = [], n = Math.max(1, Math.ceil(b.w / 5)), m = Math.max(1, Math.ceil(b.d / 5)); for (let i = -n; i <= n; i++) for (let j = -m; j <= m; j++) if (Math.abs(i) === n || Math.abs(j) === m) o.push([b.x + b.ux * b.w * i / n - b.uy * b.d * j / m, b.y + b.uy * b.w * i / n + b.ux * b.d * j / m]); return o; };
 const hit = (a, b, pad = 0.5) => {
@@ -599,6 +644,7 @@ const map = {
   routes: races.map(r => ({ id: r.id, from: r.from, to: r.to, ways: routes.filter(q => q.race === r).map(q => ({ name: q.name, km: Math.round(len(q.p) / SCALE / 100) / 10, secs: Math.round(q.time), p: flat(rdp(q.p, 0.3)) })) })),
   buildings: buildings.flatMap(b => [I(b.x), I(b.y), Math.round(b.ux * 1000), Math.round(b.uy * 1000), I(b.w), I(b.d), I(b.h), b.k]),
   trees: clear.flatMap(t => [I(t[0]), I(t[1]), I(t[2]), t[3]]), water: flat(water[0]), rivers: rivers.map(v => ({ hw: I(v.hw), p: flat(rdp(v.p, 0.3)) })), works: torn.map(l => ({ hw: I(TORN), p: flat(rdp(l, 0.2)) })),
+  lights: lights.flatMap(q => [q.junction, q.i, q.dir, I(q.at), q.group, I(q.side)]),
   blocks: blocks.flatMap(b => b.map(I)), holes: holes.flatMap(h => h.map(I)), police: police.flatMap(h => h.map(I)),
   landmarks: landmarks.map(l => ({ n: l.n, x: I(l.x), y: I(l.y), tx: Math.round(l.tx * 1000), ty: Math.round(l.ty * 1000), w: I(l.w), d: I(l.d) })), left,
   stops: stations.filter(z => z.gap).map(z => ({ n: z.n, x: I(z.x), y: I(z.y), tx: Math.round(z.ux * 1000), ty: Math.round(z.uy * 1000), w: I(z.w), d: I(z.d) })),

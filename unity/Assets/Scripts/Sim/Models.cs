@@ -197,6 +197,31 @@ namespace Darace.Sim
             foreach (var s in w.Data.signs) At(s.x / 10.0, s.y / 10.0, 0, 1, m => m.Rod(0, 0, 0, 0, 0, 3.2, 0.06, 0.05, Steel));
             foreach (var q in w.Data.named) { Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out _, out var wide, out var high); uint c = q.c != 0 ? (uint)q.c << 8 | 0xFF : q.n.Length % 3 == 0 ? 0x16305AFFu : q.n.Length % 3 == 1 ? 0x23262BFFu : 0x7A1F1CFFu; put(x, y, s => { s.Foot.Hold(w.FloorAt(x + tx, y + ty)); new ModelMaker(s.On("paint")).Place(x, y, tx, ty).Box(0.03, 0.12, wide, z - high, z + high, c); s.Foot.Follow(); }); }
             foreach (var q in w.Data.stops) put(q.x / 10.0, q.y / 10.0, s => Landmarks.Station(s, q));
+            foreach (var q in w.Lights) if (q.HasPole) put(q.Px, q.Py, s => Signal(s, w, q));
+        }
+        /// <summary>One lamp box of a traffic light: its middle, and the way it looks. X and Y are on the map, Z is metres above the ground at the foot of the pole.</summary>
+        public class Head { public double X, Y, Z, Tx, Ty; }
+        /// <summary>How far the arm of a traffic light reaches over the road: over the second lane on wide roads, 0 on others.</summary>
+        static double Arm(World w, TrafficLight q) { var r = w.Strips[q.Strip]; return r.Class == "busway" || r.Each < 2 || Math.Abs(q.Side) < r.Half ? 0 : Math.Abs(q.Side) - r.Half + 0.4 + r.LaneWidth * 1.35; }
+        /// <summary>The lamp boxes of a light: one on the pole, and one on the arm over the road.</summary>
+        public static List<Head> Heads(World w, TrafficLight q)
+        {
+            var l = new List<Head>(); if (!q.HasPole) return l; l.Add(new Head { X = q.Px - q.Tx * 0.3, Y = q.Py - q.Ty * 0.3, Z = 3.2, Tx = -q.Tx, Ty = -q.Ty }); double arm = Arm(w, q); if (arm > 0) { double to = q.Side < 0 ? arm : -arm; l.Add(new Head { X = q.Px - q.Ty * to - q.Tx * 0.3, Y = q.Py + q.Tx * to - q.Ty * 0.3, Z = 5.7, Tx = -q.Tx, Ty = -q.Ty }); }
+            return l;
+        }
+        /// <summary>Where the three lenses sit in a lamp box, counted from its middle: green, amber, red.</summary>
+        public static readonly double[] Lens = { -0.56, 0, 0.56 };
+        /// <summary>A traffic light: a pole at the stop line, an arm over a wide road, and black boxes with a white edge. The view lights the lamps, because they change.</summary>
+        static void Signal(SurfaceSet s, World w, TrafficLight q)
+        {
+            const uint pole = 0x8E9499C0, black = 0x17181AFF & 0xFFFFFF90, rim = 0xE8E6DEFF; double arm = Arm(w, q), side = q.Side < 0 ? -1 : 1; var m = new ModelMaker(s.On("paint")).Place(q.Px, q.Py, -q.Tx, -q.Ty); m.Rod(0, 0, 0, 0, 0, 0.35, 0.2, 0.2, pole, 8); m.Rod(0, 0, 0.3, 0, 0, arm > 0 ? 6.1 : 4.1, 0.1, 0.075, pole, 8, true);
+            if (arm > 0) { m.Bar(0, 0, 5.6, 0, side * arm, 6.05, 0.055, pole); m.Bar(0, 0, 4.7, 0, side * arm * 0.4, 5.72, 0.035, pole); }
+            for (int i = 0; i < 6; i++) m.Rod(0, 0, 0.35 + i * 0.3, 0, 0, 0.65 + i * 0.3, 0.115, 0.115, i % 2 == 0 ? 0xE0B02AFFu : 0x1B1B1EFFu, 8);
+            foreach (var h in Heads(w, q))
+            {
+                var b = new ModelMaker(s.On("paint")).Place(h.X, h.Y, h.Tx, h.Ty); bool big = h.Z > 4; double wide = big ? 0.64 : 0.46, tall = big ? 1.16 : 1.0; b.Box(-0.2, -0.17, wide, h.Z - tall, h.Z + tall, rim); b.Box(-0.17, -0.15, wide - 0.05, h.Z - tall + 0.05, h.Z + tall - 0.05, black); b.Box(-0.16, 0.02, 0.33, h.Z - 0.88, h.Z + 0.88, black);
+                foreach (double at in Lens) { b.Rod(0, 0.0, h.Z + at, 0, 0.035, h.Z + at, 0.24, 0.24, 0x2C2E30A0, 12, true); b.Box(0.02, 0.26, 0.26, h.Z + at + 0.23, h.Z + at + 0.26, black); }
+            }
         }
         /// <summary>The number of the block of town a point is in, and the middle of a block from its number.</summary>
         public static long Block(double x, double y, double size = MapMesh.Chunk) => ((long)Math.Floor(x / size) + 1000) * 100000 + (long)Math.Floor(y / size) + 1000;

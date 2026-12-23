@@ -12,6 +12,7 @@ namespace Darace
         public const int MapLayer = 8;      // only the corner-map camera draws this layer
         class Sign { public bool Far, Over; public Vector3 At; public Transform T; public SpriteRenderer Back; public TextMesh Name; public MeshRenderer NameDraw; }
         Transform sky, root, walls, street; Dictionary<long, List<int>> blocks; readonly Dictionary<long, Transform> raised = new Dictionary<long, Transform>(); World world; Light key; float nextHour; readonly List<Sign> signs = new List<Sign>(); readonly List<GameObject> names = new List<GameObject>(); int nextName; Dictionary<long, List<Action<SurfaceSet>>> plans; readonly Dictionary<long, Transform> built = new Dictionary<long, Transform>();
+        class Lamp { public TrafficLight Of; public GameObject On; public MeshFilter Shape; public Vector3 At; } readonly List<Lamp> lamps = new List<Lamp>(); readonly Mesh[] burning = new Mesh[3];
         /// <summary>How far away balconies, wires, trees and people are built (metres). Slow phones get less.</summary>
         float detail = 190;
 
@@ -19,7 +20,7 @@ namespace Darace
         public void Build(World w, Vector2 from)
         {
             if (!sky) { Light(); if (Application.isMobilePlatform) Less(1); }
-            else { StopAllCoroutines(); foreach (var f in root.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh) Destroy(f.sharedMesh); Destroy(root.gameObject); signs.Clear(); names.Clear(); built.Clear(); raised.Clear(); nextName = 0; }
+            else { StopAllCoroutines(); foreach (var f in root.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh) Destroy(f.sharedMesh); Destroy(root.gameObject); signs.Clear(); names.Clear(); lamps.Clear(); built.Clear(); raised.Clear(); nextName = 0; }
             world = w; root = new GameObject("Town of " + w.Routes[0].To).transform; root.SetParent(transform, false);
             Vector3 On(double x, double y, float high = 0) => Art.At(x, y, (float)w.Ground(x, y) + high); var solid = new SurfaceSet(w);
             Add("Ground", MapMesh.Ground(w), -2, "grass", Color.white, "Earth"); Add("Banks and road works", MapMesh.Rivers(w, true), -1, "soil", Color.white); Add("Rivers", MapMesh.Rivers(w, false), 0, "", Color.white, "Sea"); Add("Bridges", MapMesh.Decks(w, solid), 1, "concrete", Color.white, "Earth"); foreach (var q in solid) foreach (var m in MapMesh.Split(q.Value)) Art.Solid(root, "Under the bridges", Art.ToMesh(m), Art.Surface(q.Key)); Add("Sea", MapMesh.Water(w), 1, "", Color.white, "Sea"); Add("Yards", MapMesh.Yards(w), 2, "concrete", Color.white); Add("Paving", MapMesh.Roads(w, 1.9, MapMesh.Paving, 4, true), 3, "slabs", Color.white); Add("Verges", MapMesh.Roads(w, 0.85, MapMesh.Grass, ends: false), 4, "grass", Color.white); Add("Roads", MapMesh.Roads(w, 0, MapMesh.Tarmac), 5, "road", Color.white); Add("Mwendokasi lanes", MapMesh.Roads(w, 0, MapMesh.Concrete), 6, "concrete", Color.white);
@@ -36,6 +37,11 @@ namespace Darace
             foreach (var z in w.Police)
             {
                 w.Kerb(z, -40, 0.9, out var px, out var py); var r = Art.Stamp(root, "sign_50", 5); r.transform.localPosition = On(px, py, 2.4f); r.transform.localRotation = Art.Board(z.Tx, z.Ty); r.transform.localScale = Vector3.one * 0.7f;
+            }
+            // the lamps of the traffic lights; Signals lights them
+            foreach (var q in w.Lights) foreach (var h in Models.Heads(w, q))
+            {
+                var r = Art.Show(root, "Traffic light", null, Art.Surface("glow"), 2); r.transform.localPosition = Art.At(h.X, h.Y, (float)(w.Ground(q.Px, q.Py) + h.Z)); r.transform.localRotation = Art.Facing(h.Tx, h.Ty); r.gameObject.SetActive(false); lamps.Add(new Lamp { Of = q, On = r.gameObject, Shape = r.GetComponent<MeshFilter>(), At = r.transform.position });
             }
             // street names on the corners, the way people remember turns
             foreach (var q in w.Data.signs)
@@ -112,6 +118,13 @@ namespace Darace
             key.transform.rotation = Quaternion.LookRotation(-to, Vector3.up); void Set(string name, double[] c, float w = 0) => Shader.SetGlobalVector(name, new Vector4((float)c[0], (float)c[1], (float)c[2], w));
             Set("_DaraceSun", o.Key); Set("_DaraceHaze", o.Haze); Set("_DaraceFromSky", o.FromSky); Set("_DaraceFromSide", o.FromSide); Set("_DaraceFromGround", o.FromGround); Set("_DaraceSkyTint", o.Sky);
             Shader.SetGlobalVector("_DaraceSunDir", new Vector4(to.x, to.y, to.z, Mathf.Sin(height))); Shader.SetGlobalVector("_DaraceNight", new Vector4(Dark, (float)o.Stars, Mathf.Cos(moved), Mathf.Sin(moved))); nextHour = Time.unscaledTime + 15;
+        }
+
+        /// <summary>Shows on every traffic light in sight what it says at this tick of the race.</summary>
+        public void Signals(int tick)
+        {
+            var c = Camera.main; if (!c) return; var p = c.transform.position; for (int i = 0; i < 3; i++) if (!burning[i]) burning[i] = Art.ToMesh(MapMesh.Lamp(i));
+            foreach (var l in lamps) { bool near = (l.At - p).sqrMagnitude < 260 * 260; if (l.On.activeSelf != near) l.On.SetActive(near); if (!near) continue; var m = burning[World.Shows(l.Of, tick)]; if (l.Shape.sharedMesh != m) l.Shape.sharedMesh = m; }
         }
 
         static double Far(long block, Vector2 p) { Models.Middle(block, out var x, out var y); return Math.Sqrt((x - p.x) * (x - p.x) + (y + p.y) * (y + p.y)); }
