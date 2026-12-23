@@ -64,5 +64,12 @@ float3 Light(float3 colour, float rough, float3 n, float3 view, float shade, flo
     if (_DaraceBeam.w > 0) around += Beam(n, view, metres);
     return colour * (around + _DaraceSun.rgb * nl * shade) + _DaraceSun.rgb * glint * nl * shade + mirror * edge * (1 - rough * 0.5);
 }
+float4 _DaraceYou; // the player's vehicle: its middle, and how far it reaches from there
+// Beside the road, trees and umbrellas come between the camera and the vehicle. There they get a hole with a grainy edge, so that you always see yourself.
+void Window(Pixel i, float metres)
+{
+    float3 to = _DaraceYou.xyz - _WorldSpaceCameraPos; float far = length(to), along = dot(i.away, to) / max(far, 0.01); if (_DaraceYou.w <= 0 || along > far - _DaraceYou.w) return;
+    float side = sqrt(max(metres * metres - along * along, 0)), edge = along <= 0.1 ? 0 : side / along * far / 2.6, grain = frac(52.9829 * frac(dot(floor(i.pos.xy), float2(0.06711, 0.005837)))); clip(edge - 0.6 - 0.4 * grain);
+}
 float Shade(Pixel i, float metres) { return lerp(SHADOW_ATTENUATION(i), 1, saturate((metres / _DaraceShadowEnd - 0.8) * 5)); }
 #endif

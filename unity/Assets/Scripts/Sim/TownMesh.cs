@@ -223,11 +223,9 @@ namespace Darace.Sim
                 if (!MapMesh.HasVerge(r) || d % 4 > 2) continue; int tuft = (int)d * 3 + index * 7 + side; if (Rnd(tuft) < 0.3) continue; double gx = kx - ty * side * 0.4, gy = ky + tx * side * 0.4; at(gx, gy, s => Models.Tuft(s, gx, gy, 0.55 + 0.35 * Rnd(tuft + 5), tuft));
             }
             // power poles with wires, and lamps on the big roads
-            if (r.Class == "service" || r.Line.Length < 40) return; double gap = 34; int sd = index % 2 == 0 ? 1 : -1; double[] last = null;
-            for (double d = 12; d < r.Line.Length - 8; d += gap)
+            int sd = Side(index); foreach (var q in Poles(w, index))
             {
-                r.Line.Sample(d, out x, out y, out tx, out ty); double px = x - ty * sd * (r.Half + 2.1), py = y + tx * sd * (r.Half + 2.1); if (r.LiftAt(d) > 0.05 || !OffRoad(w, index, d, px, py, 2.0) || w.InWater(px, py) || Built(w, px, py)) { last = null; continue; }
-                double hx = tx, hy = ty; int seed = (int)d + index; var from = last; last = new[] { px, py }; at(px, py, s =>
+                double px = q.X, py = q.Y, hx = q.Tx, hy = q.Ty; int seed = (int)q.On + index; var from = q.From; at(px, py, s =>
                 {
                     var m = On(s, big ? "concrete" : "bark", px, py, hx, hy, 0.5); m.Rod(0, 0, 0, 0, 0, 8.6, 0.17, 0.11, big ? 0xD8D4CAFFu : 0xFFFFFFFFu, 8); m.Box(-0.06, 0.06, 1.0, 7.9, 8.05, 0xA08A70FF);
                     var p = On(s, "paint", px, py, hx, hy); if (big) { p.Bar(0, 0, 7.2, 0, -sd * 2.2, 8.0, 0.05, 0x8C9296C0u); p.Box(-0.14, 0.14, 0.42, 7.93, 8.05, 0xC9CDD0B0, x: -sd * 2.5); } else if (seed % 5 == 0) p.Rod(0.35, 0, 6.2, 0.35, 0, 7.3, 0.3, 0.3, 0x7F888CC0, 10, true);
@@ -238,6 +236,19 @@ namespace Darace.Sim
                     }
                     if (from == null) return; double ex = from[0] - px, ey = from[1] - py; for (int k = -1; k <= 1; k++) { double sx = -hy * k * 0.9, sy = hx * k * 0.9; Wire(s, px + sx, py + sy, 8.1, px + ex + sx, py + ey + sy, 8.1, 0.7); } Wire(s, px, py, 6.7, px + ex, py + ey, 6.7, 1.0);
                 });
+            }
+        }
+        static int Side(int index) => index % 2 == 0 ? 1 : -1;
+        public class Pole { public double X, Y, Tx, Ty, On; public double[] From; }
+        public static IEnumerable<Pole> Poles(World w) { for (int i = 0; i < w.Strips.Length; i++) foreach (var q in Poles(w, i)) yield return q; }
+        /// <summary>Where the poles of one road stand. From is the pole before it, when a wire hangs between them.</summary>
+        static IEnumerable<Pole> Poles(World w, int index)
+        {
+            var r = w.Strips[index]; if (r.Class == "busway" || r.Class == "service" || r.Line.Length < 40) yield break; int sd = Side(index); double[] last = null;
+            for (double d = 12; d < r.Line.Length - 8; d += 34)
+            {
+                r.Line.Sample(d, out double x, out double y, out double tx, out double ty); double px = x - ty * sd * (r.Half + 2.1), py = y + tx * sd * (r.Half + 2.1); if (r.LiftAt(d) > 0.05 || !OffRoad(w, index, d, px, py, 2.0) || w.InWater(px, py) || Built(w, px, py)) { last = null; continue; }
+                var from = last; last = new[] { px, py }; yield return new Pole { X = px, Y = py, Tx = tx, Ty = ty, On = d, From = from };
             }
         }
         /// <summary>True when a spot beside a road is not on another road, nor on another stretch of the same road coming back.</summary>

@@ -76,7 +76,7 @@ namespace Darace.Sim
     public class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 13;
+        public const int Version = 14;
         public const int Hz = 60, MaxTicks = Hz * 60 * 15;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
         public const double BackSpeed = 5, SpeedLimit = 50 / 3.6, SeeRange = 36, SeeAngle = 0.55, SpeedRange = 28, StopSeconds = 3;
@@ -96,7 +96,9 @@ namespace Darace.Sim
         public int Gear; public double Rpm = 0.3, Draft;
         /// <summary>How far it has tipped over: 0 on its wheels, 1 (left) or -1 (right) on its side. Down counts the seconds until it stands again. Dusty: a wheel runs on the sand at the edge.</summary>
         public double Tip, Down; public bool Dusty; public bool Tipping => Tip != 0 && Down <= 0;
-        double driftSide, upHx, upHy; int backTicks; bool climbing;
+        double driftSide, upHx, upHy; int backTicks; bool kerbed; double rough, triedX, triedY; int tried; uint uneven = 5;
+        /// <summary>Beside the road: 0 on the tarmac, 1 on the paving, 2 on grass or earth.</summary>
+        public int Ground;
         public int StripUnder = -1; public readonly List<RaceEvent> Events = new List<RaceEvent>();
         public readonly List<TrafficCar> Active = new List<TrafficCar>();
         readonly List<TrafficCar> cars = new List<TrafficCar>(); double safeX, safeY, safeHx, safeHy, nextX, nextY, nextHx, nextHy; int stuckTicks, lastHole = -1, seenTicks; readonly bool[] stopped; readonly int[] sins;
@@ -163,7 +165,7 @@ namespace Darace.Sim
         /// <summary>The vehicle on its tyres. Front and back wheels each have the grip their share of the weight gives them, and use it up between turning, braking and pulling away.</summary>
         void Drive(Input input)
         {
-            gap = World.Under(X, Y, ref Level, out StripUnder); Climb(); Dusty = gap + V.Radius > -0.45;
+            gap = World.Under(X, Y, ref Level, out StripUnder); if (gap > 0 && Level < World.Reach) Level *= Math.Max(0, 1 - gap); Climb(); Dusty = gap + V.Radius > -0.45; Ground = gap <= 0 || Level >= Low ? 0 : gap < 1.9 && StripUnder >= 0 && World.Strips[StripUnder].Class != "service" ? 1 : 2;
             double f = Speed, lat = Vy * Hx - Vx * Hy; Boost = Math.Max(0, Boost - Dt); Stun = Math.Max(0, Stun - Dt); if (Down > 0) { Lie(f, lat); return; }
             double want = ((input & Input.Right) != 0 ? 1 : 0) - ((input & Input.Left) != 0 ? 1 : 0), step = V.SteerRate * Dt; Steer += Math.Max(-step, Math.Min(step, want - Steer));
             bool brake = (input & Input.Brake) != 0, gas = (input & Input.Gas) != 0 && !brake, back = brake && Held <= 0; if (Held > 0) { Held = Math.Max(0, Held - (f < 1 ? Dt : 0)); brake = true; }
@@ -176,13 +178,13 @@ namespace Darace.Sim
             // engine and gearbox
             var gears = V.Gears; shiftT = Math.Max(0, shiftT - Dt); Rpm = Math.Max(0.3, Math.Min(1.05, f / gears[Gear]));
             if (shiftT <= 0) { if (f > gears[Gear] * 0.96 && Gear < gears.Length - 1 && gas) { Gear++; shiftT = V.Shift; } else if (Gear > 0 && f < gears[Gear - 1] * 0.75) Gear--; }
-            double ratio = gears[0] / gears[Gear], pull = 0, drag = V.Drag * (1 - 0.6 * Draft) * f * Math.Abs(f) + (f > 0.1 ? 0.15 : 0);
+            double ratio = gears[0] / gears[Gear], pull = 0, drag = V.Drag * (1 - 0.6 * Draft) * f * Math.Abs(f) + (f > 0.1 ? 0.15 + (Ground == 2 ? 0.5 + 0.03 * f : Ground == 1 ? 0.3 : 0) : 0); // grass and earth hold the wheels back a little
             if (gas && Stun <= 0 && shiftT <= 0) pull = f < 0 ? V.Pull : Rpm >= 1.05 ? 0 : V.Pull * ratio * (1 - 1.1 * (Rpm - 0.65) * (Rpm - 0.65)); if (gas && Boost > 0) pull += 2.5;
             if (!gas && !brake && f > 0) drag += 0.9 + 3 * ratio * Rpm; // foot off the gas: the engine holds it back
             backTicks = back && f < 0.5 ? backTicks + 1 : 0; bool reverse = backTicks > Hz / 5; if (reverse) { brake = false; pull = f > -BackSpeed ? -5 : 0; drag = 0; }
 
             // where the weight is: forward under braking, off the road over a bump, and less grip until it has gone over in a corner
-            double load = (1 - Math.Min(0.75, V.Hop * Math.Max(0, Z))) * (Dusty ? 0.82 : 1) * (1 - V.Sway * Math.Min(1, Math.Abs(Steer - Roll))), front = Math.Max(0.12, Math.Min(0.88, 0.5 - V.High * Pitch));
+            double load = (1 - Math.Min(0.75, V.Hop * Math.Max(0, Z))) * (Ground == 2 ? 0.74 : Dusty ? 0.82 : 1) * (1 - V.Sway * Math.Min(1, Math.Abs(Steer - Roll))), front = Math.Max(0.12, Math.Min(0.88, 0.5 - V.High * Pitch));
             double turnF = Math.Max(0.4, Math.Min(0.6, 0.5 - V.High * 0.4 * Pitch)), gripF = V.Corner * load * turnF, gripR = V.Corner * load * (1 - turnF) * 1.25, brakeF = 0, brakeR = 0;
             if (brake) { brakeF = Math.Min(0.95 * gripF, V.Brake * front); brakeR = Math.Min(0.95 * gripR, V.Brake * (1 - front)); }
             pull = Math.Max(-0.95 * gripR, Math.Min(0.95 * gripR, pull));
@@ -246,7 +248,7 @@ namespace Darace.Sim
         }
         void Suspension()
         {
-            double f = Speed; int over = -1;
+            double f = Speed; int over = -1; rough += Math.Abs(f) * Dt; if (Ground > 0 && rough > (Ground == 1 ? 3.5 : 2)) { rough = 0; vz += (Rnd(ref uneven) - 0.35) * Math.Min(1, Math.Abs(f) / 15) * (Ground == 1 ? 0.7 : 1.5) * V.Kick; } // uneven ground
             if (Level < 0.5) foreach (int i in World.HumpsNear(X, Y))
             {
                 var h = World.Humps[i]; double dx = X - h.X, dy = Y - h.Y; if (Math.Abs(dx * h.Tx + dy * h.Ty) > 1 || Math.Abs(-dx * h.Ty + dy * h.Tx) > h.Half + 0.4) continue; over = i; if (i == lastHump || f < 5) continue;
@@ -346,41 +348,64 @@ namespace Darace.Sim
             nx = na * ux - nb * uy; ny = na * uy + nb * ux; return true;
         }
 
+        /// <summary>Walls, trunks, poles and columns. Beside the road a wall is felt before it is touched: the last metre slows you and turns you along it.</summary>
         void HitBuildings()
         {
-            for (int e = -1; e <= 1; e += 2)
+            const double Room = 1.2; bool beside = gap > 0 && Level < Low; for (int e = -1; e <= 1; e += 2)
             {
-                double px = X + Hx * V.Reach * e, py = Y + Hy * V.Reach * e;
+                double px = X + Hx * V.Reach * e, py = Y + Hy * V.Reach * e, nx, ny, pen;
                 foreach (int i in World.BuildingsNear(px, py))
                 {
-                    var b = World.Buildings[i]; double nx, ny, pen; if (Level > b.H) continue;
-                    if (!CircleBox(px - b.X, py - b.Y, V.Radius, b.Ux, b.Uy, b.W, b.D, out nx, out ny, out pen)) continue;
-                    X += nx * pen; Y += ny * pen; px += nx * pen; py += ny * pen; double vn = Vx * nx + Vy * ny; if (vn >= 0) continue;
-                    Vx -= nx * vn * 1.2; Vy -= ny * vn * 1.2; Vx *= 1 - 0.8 * Dt; Vy *= 1 - 0.8 * Dt;
-                    // turn the nose along the wall so nobody gets stuck head-on
-                    Turn *= 0.9; double side = Hx * -ny + Hy * nx; double t = (side >= 0 ? 1 : -1) * 2.2 * Dt * e; double hx = Hx - ny * t, hy = Hy + nx * t, n = Math.Sqrt(hx * hx + hy * hy); Hx = hx / n; Hy = hy / n;
-                    if (-vn > 5) Emit(EventKind.Crash, px - nx * V.Radius, py - ny * V.Radius, Math.Min(1, -vn / 25));
-                    else if (-vn > 1) Emit(EventKind.Scrape, px, py, 0.2);
+                    var b = World.Buildings[i]; if (Level > b.H || !CircleBox(px - b.X, py - b.Y, V.Radius + (beside ? Room : 0), b.Ux, b.Uy, b.W, b.D, out nx, out ny, out pen)) continue;
+                    if (beside) { Ease(-nx, -ny, Math.Min(1, pen / Room)); pen -= Room; if (pen <= 0) continue; } Bounce(ref px, ref py, nx, ny, pen, e);
+                }
+                if (Level < Low) foreach (int i in World.PostsNear(px, py))
+                {
+                    var q = World.Posts[i]; double dx = px - q.X, dy = py - q.Y, d = Math.Sqrt(dx * dx + dy * dy); pen = V.Radius + q.R - d; if (pen > 0 && d > 1e-6) Bounce(ref px, ref py, dx / d, dy / d, pen, e);
                 }
             }
         }
+        /// <summary>Something solid pushes one end of the vehicle out along (nx, ny).</summary>
+        void Bounce(ref double px, ref double py, double nx, double ny, double pen, int e)
+        {
+            X += nx * pen; Y += ny * pen; px += nx * pen; py += ny * pen; double vn = Vx * nx + Vy * ny; if (vn >= 0) return;
+            Vx -= nx * vn * 1.2; Vy -= ny * vn * 1.2; Vx *= 1 - 0.8 * Dt; Vy *= 1 - 0.8 * Dt;
+            // turn the nose along the wall so nobody gets stuck head-on
+            Turn *= 0.9; double side = Hx * -ny + Hy * nx; double t = (side >= 0 ? 1 : -1) * 2.2 * Dt * e; double hx = Hx - ny * t, hy = Hy + nx * t, n = Math.Sqrt(hx * hx + hy * hy); Hx = hx / n; Hy = hy / n;
+            if (-vn > 5) Emit(EventKind.Crash, px - nx * V.Radius, py - ny * V.Radius, Math.Min(1, -vn / 25));
+            else if (-vn > 1) Emit(EventKind.Scrape, px, py, 0.2);
+        }
+        /// <summary>Soft ground that gives way: it takes the speed towards (ox, oy) out bit by bit and brings the nose round. how: 0 to 1.</summary>
+        void Ease(double ox, double oy, double how)
+        {
+            double vn = Vx * ox + Vy * oy; if (vn <= 0) return; double k = Math.Min(1, 14 * how * Dt); Vx -= ox * vn * k; Vy -= oy * vn * k; Vx *= 1 - 0.5 * how * Dt; Vy *= 1 - 0.5 * how * Dt; Along(ox, oy, how * 1.6);
+        }
+        /// <summary>The nose comes round along an edge the shorter way, or the way you steer when you meet it head on.</summary>
+        void Along(double ox, double oy, double rate)
+        {
+            double outward = Hx * ox + Hy * oy; if (Down > 0 || outward <= 0) return; double way = outward > 0.8 && Steer > 0.3 ? 1 : outward > 0.8 && Steer < -0.3 ? -1 : Hy * ox - Hx * oy >= 0 ? 1 : -1; Rotate(way * Math.Min(1, 0.3 + outward * 2) * rate * Dt);
+        }
 
-        /// <summary>The kerb holds the vehicle: it can lean over it a little, never leave the street, except to climb a narrow strip onto the road beside it. It slides along instead of stopping dead.</summary>
+        /// <summary>Below this height beside the road is open ground; on a ramp or a bridge above it, the edge is solid.</summary>
+        const double Low = 0.25;
+        /// <summary>You can leave the road over the kerb and drive on the paving, grass and earth. For 5 metres nothing holds you; after that the ground gets softer and turns you back, before you are among the houses.</summary>
         void KeepOnRoad()
         {
-            double limit = 0.5 - V.Radius; for (int again = 0; again < 3; again++)
+            if (Level >= Low) { Parapet(); return; }
+            bool off = gap > 0; if (off != kerbed) { kerbed = off; if (Speed > 3 && StripUnder >= 0 && World.Strips[StripUnder].Class != "service") { vz += Math.Min(2.2, 0.6 + Speed * 0.07) * V.Kick; Emit(EventKind.Bump, X, Y, Math.Min(0.8, Speed / 40)); } }
+            if (!off) return; double nx, ny, ramp = World.RampGap(X, Y, Level, out nx, out ny) - V.Radius; if (ramp < 0) { double px = X, py = Y; Bounce(ref px, ref py, nx, ny, -ramp, 1); }
+            const double Free = 5; double far = World.RoadGap(X, Y, out nx, out ny); if (far > Free) Ease(nx, ny, Math.Min(1, (far - Free) / (World.Verge - Free)));
+            bool wet = World.InWater(X + nx * 1.5, Y + ny * 1.5); if (!wet && World.InWater(X + nx * 4, Y + ny * 4)) Ease(nx, ny, 0.7);
+            double over = wet ? 0.1 : far - World.Verge; if (over <= 0) return; X -= nx * over; Y -= ny * over; double vn = Vx * nx + Vy * ny; if (vn <= 0) return; Vx -= nx * vn; Vy -= ny * vn; Along(nx, ny, 2.4);
+        }
+        /// <summary>The solid edge of a flyover: you slide along it instead of stopping dead.</summary>
+        void Parapet()
+        {
+            kerbed = false; double limit = 0.5 - V.Radius; for (int again = 0; again < 3; again++)
             {
-                double over = World.RoadGapAt(X, Y, Level, out double nx, out double ny) - limit; if (over <= 0) { if (again == 0) climbing = false; return; }
-                if (World.RoadGapAt(X + nx * (over + 3), Y + ny * (over + 3), Level, out _, out _) < -V.Radius * 0.6)
-                {   // only a low strip between two roads: it can be climbed, with a bump
-                    if (!climbing) { climbing = true; vz += Math.Min(2.4, 0.6 + Speed * 0.09) * V.Kick; Emit(EventKind.Bump, X, Y, Math.Min(1, Math.Abs(Speed) / 30)); } Vx *= 1 - 0.5 * Dt; Vy *= 1 - 0.5 * Dt; return;
-                }
+                double over = World.RoadGapAt(X, Y, Level, out double nx, out double ny) - limit; if (over <= 0) return;
                 X -= nx * over; Y -= ny * over; double vn = Vx * nx + Vy * ny; if (vn <= 0) continue;
-                Vx -= nx * vn; Vy -= ny * vn; Vx *= 1 - 0.6 * Dt; Vy *= 1 - 0.6 * Dt; if (Down > 0) continue;
-                double outward = Hx * nx + Hy * ny; if (outward > 0)
-                {   Turn *= 0.85; // the nose comes round along the kerb the shorter way, or the way you steer when you hit it head on
-                    double way = outward > 0.8 && Steer > 0.3 ? 1 : outward > 0.8 && Steer < -0.3 ? -1 : Hy * nx - Hx * ny >= 0 ? 1 : -1, t = way * Math.Min(1, 0.3 + outward * 2) * 2.4 * Dt, hx = Hx - Hy * t, hy = Hy + Hx * t, n = Math.Sqrt(hx * hx + hy * hy); Hx = hx / n; Hy = hy / n;
-                }
+                Vx -= nx * vn; Vy -= ny * vn; Vx *= 1 - 0.6 * Dt; Vy *= 1 - 0.6 * Dt; Turn *= 0.85; Along(nx, ny, 2.4);
                 if (vn > 3) { vz += Math.Min(1.4, vn * 0.12) * V.Kick; Emit(EventKind.Scrape, X + nx * V.Radius, Y + ny * V.Radius, Math.Min(0.6, vn / 20)); }
             }
         }
@@ -443,7 +468,9 @@ namespace Darace.Sim
             if (StripUnder >= 0 && World.RoadGapAt(X, Y, Level, out _, out _) < -1 && Tick % 60 == 0 && Speed > 6)
             { safeX = nextX; safeY = nextY; safeHx = nextHx; safeHy = nextHy; safeLevel = nextLevel; nextLevel = Level; nextX = X; nextY = Y; nextHx = Hx; nextHy = Hy; }
             double v2 = Vx * Vx + Vy * Vy; stuckTicks = v2 < 4 && (input & Input.Gas) != 0 && (input & Input.Brake) == 0 && Held <= 0 && Down <= 0 ? stuckTicks + 1 : 0;
-            if (stuckTicks < 2 * Hz) return;
+            // caught in a corner between walls beside the road: six seconds of trying without getting anywhere
+            if (Ground == 0 || Held > 0 || Down > 0 || Math.Abs(X - triedX) + Math.Abs(Y - triedY) > 9) { triedX = X; triedY = Y; tried = 0; } else if ((input & (Input.Gas | Input.Brake)) != 0) tried++;
+            if (stuckTicks < 2 * Hz && tried < 6 * Hz) return; tried = 0;
             X = nextX = safeX; Y = nextY = safeY; Hx = nextHx = safeHx; Hy = nextHy = safeHy; Level = nextLevel = safeLevel; Vx = Vy = 0; Roll = rollV = Pitch = pitchV = Z = vz = lastF = Turn = Tip = tipV = Down = 0; Gear = 0; Drifting = false; Stun = 0.3; stuckTicks = 0; Emit(EventKind.Rescue, X, Y, 1);
         }
     }
@@ -534,7 +561,7 @@ namespace Darace.Sim
                 lane = pick * 1.9; blocked = best + Math.Abs(pick * 1.9 - lane) * 2 < f * 0.75 && f > 12;
             }
             l.Sample(Math.Min(l.Length, t.S + 5 + f * 0.42), out x, out y, out tx, out ty); x -= ty * lane; y += tx * lane;
-            l.Sample(t.S, out var wayX, out var wayY, out _, out _); double off = Math.Max(Math.Abs(wayX - r.X), Math.Abs(wayY - r.Y)); if (off < 8) strayed = false; else if (off > 14) strayed = true;
+            l.Sample(t.S, out var wayX, out var wayY, out _, out _); double off = Math.Max(Math.Abs(wayX - r.X), Math.Abs(wayY - r.Y)); if (off > 14 || r.StripUnder < 0) strayed = true; else if (off < 8) strayed = false; // no road here on this floor: it is below the bridge it should be on
             if (strayed)
             {   // ended up in another street: follow the arrows back, like a player
                 if (home == null) home = new Guide(r.World, Array.IndexOf(r.World.Routes, r.Route), way); if (r.Tick % 15 == 0 || hx1 == 0) { home.Update(r.X, r.Y, r.Hx, r.Hy, 60, r.Level); int k = 0; while (k < home.X.Count - 1 && (home.X[k] - r.X) * (home.X[k] - r.X) + (home.Y[k] - r.Y) * (home.Y[k] - r.Y) < 81) k++; if (home.X.Count > 0) { hx1 = home.X[k]; hy1 = home.Y[k]; } }

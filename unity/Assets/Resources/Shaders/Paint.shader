@@ -17,7 +17,7 @@ Shader "Darace/Paint"
             #include "Darace.cginc"
             float4 Frag(Pixel i) : SV_Target
             {
-                float metres = length(i.away); float3 view = -i.away / metres, n = normalize(i.normal); if (dot(n, view) < 0) n = -n;
+                float metres = length(i.away); float3 view = -i.away / metres, n = normalize(i.normal); if (dot(n, view) < 0) n = -n; Window(i, metres);
                 return float4(Finish(Light(i.color.rgb, max(i.color.a, 0.06), n, view, Shade(i, metres), 0, metres), metres), 1);
             }
             ENDCG

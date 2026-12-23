@@ -94,7 +94,7 @@ namespace Darace.Sim
         /// <summary>Bridges and flyovers: the slab the road lies on, and in "solid" its sides, underside, parapets and columns.</summary>
         public static MeshLists Decks(World w, SurfaceSet solid)
         {
-            const double Step = 4, Thick = 0.75, Open = 2.7; const uint pale = 0xC9C6BDFF, grey = 0xA9A69DFF, top = 0xDCD9D0FF; var m = new MeshLists(new Footing(w)); var c = solid.On("concrete"); // lower than Open the space under the road is walled up
+            const double Step = 4, Thick = 0.75; const uint pale = 0xC9C6BDFF, grey = 0xA9A69DFF, top = 0xDCD9D0FF; var m = new MeshLists(new Footing(w)); var c = solid.On("concrete");
             for (int i = 0; i < w.Strips.Length; i++)
             {
                 var s = w.Strips[i]; if (s.Up == null) continue; double h = s.Half + (s.Class == "busway" ? 0.45 : 0.9); bool was = false; double wz = 0; var edge = new double[4]; var free = new bool[2]; var parapet = new[] { -1, -1 }; int n = (int)Math.Ceiling(s.Line.Length / Step), a = 0;
@@ -115,11 +115,28 @@ namespace Darace.Sim
                             Face(ax, ay, la, wz + 0.95, bx, by, lb, z + 0.95, pale); Face(ax + ix, ay + iy, wz, wz + 0.95, bx + ix, by + iy, z, z + 0.95, pale); int t = Q(ax, ay, wz + 0.95, d0, top); Q(ax + ix, ay + iy, wz + 0.95, d0, top); Q(bx + ix, by + iy, z + 0.95, d, top); Q(bx, by, z + 0.95, d, top); c.Quad(t, t + 1, t + 2, t + 3);
                         }
                     }
-                    was = true; wz = z; edge = now; free = open; if (z < Open + 0.8 || k % 5 != 0 || s.Class == "busway" || w.InWater(x, y) && k % 10 != 0) continue; bool clear = true; foreach (int r in w.RoadsNear(x, y)) { var o = w.Strips[r >> 12]; if (r >> 12 == i) continue; double near = w.Net.Nearest(r >> 12, x, y, out double q); if (near < o.Half + 1.1 && o.LiftAt(q) < z - 1.5) { clear = false; break; } } if (!clear) continue;
-                    var p = new ModelMaker(c) { Uv = 0.3 }.Place(x, y, tx, ty); p.Rod(0, 0, -0.4, 0, 0, z - 1.3, 0.62, 0.62, pale, 12); p.Box(-0.7, 0.7, h * 0.5, z - 1.35, z - Thick + 0.02, pale, tw: h * 0.85);
+                    was = true; wz = z; edge = now; free = open;
                 }
             }
+            foreach (var q in Columns(w)) { double h = q.Half; var p = new ModelMaker(c) { Uv = 0.3 }.Place(q.X, q.Y, q.Tx, q.Ty); p.Rod(0, 0, -0.4, 0, 0, q.Top - 1.3, 0.62, 0.62, pale, 12); p.Box(-0.7, 0.7, h * 0.5, q.Top - 1.35, q.Top - Thick + 0.02, pale, tw: h * 0.85); }
             return m;
+        }
+        /// <summary>Lower than this the space under a raised road is walled up. Higher, it stands on columns.</summary>
+        public const double Open = 2.7;
+        public class Column { public double X, Y, Tx, Ty, Top, Half; }
+        /// <summary>The columns under flyovers, never on a road below.</summary>
+        public static List<Column> Columns(World w)
+        {
+            var list = new List<Column>(); for (int i = 0; i < w.Strips.Length; i++)
+            {
+                var s = w.Strips[i]; if (s.Up == null || s.Class == "busway") continue; for (int k = 0; k * 20 <= s.Line.Length; k++)
+                {
+                    double z = s.LiftAt(k * 20); if (z < Open + 0.8) continue; s.Line.Sample(k * 20, out var x, out var y, out var tx, out var ty); if (k % 2 != 0 && w.InWater(x, y)) continue;
+                    bool clear = true; foreach (int r in w.RoadsNear(x, y)) { var o = w.Strips[r >> 12]; if (r >> 12 == i) continue; double near = w.Net.Nearest(r >> 12, x, y, out double q); if (near < o.Half + 1.1 && o.LiftAt(q) < z - 1.5) { clear = false; break; } }
+                    if (clear) list.Add(new Column { X = x, Y = y, Tx = tx, Ty = ty, Top = z, Half = s.Half + 0.9 });
+                }
+            }
+            return list;
         }
 
         /// <summary>Cuts something as big as the town into squares, so that only what the camera sees is drawn.</summary>
@@ -141,13 +158,16 @@ namespace Darace.Sim
         /// <summary>Painted lines: dashes between lanes going the same way, a line down the middle of two-way roads, and edges on the wide ones.</summary>
         public static MeshLists Markings(World w)
         {
-            const uint white = 0xF4F0E4E0, soft = 0xF4F0E4C0, yellow = 0xE8B83AE0; var m = new MeshLists(new Footing(w));
+            const uint white = 0xF4F0E4E0, soft = 0xF4F0E4C0, yellow = 0xE8B83AE0, joint = 0x4A4A4C90; var m = new MeshLists(new Footing(w));
             for (int i = 0; i < w.Strips.Length; i++)
             {
                 var s = w.Strips[i]; if (s.Class == "residential" || s.Class == "unclassified" || s.Class.EndsWith("_link")) continue; int self = i;
                 void Line(double across, double step, double half, double thick, uint col)
                 { for (double d = step / 2; d < s.Line.Length - half; d += step) { s.Line.Sample(d, out var x, out var y, out var tx, out var ty); x -= ty * across; y += tx * across; double z = s.LiftAt(d); if (!Crossed(w, self, x, y, z)) m.Rect(x, y, tx, ty, half, thick, z, col, s.LiftAt(d + half) - s.LiftAt(d - half)); } }
-                if (s.Class == "busway") { for (int e = -1; e <= 1; e += 2) Line(e * (s.Half - 0.15), 4, 2.02, 0.07, yellow); continue; }
+                if (s.Class == "busway")
+                {   // yellow edges, and the joints between the concrete slabs: one across every 5 metres
+                    for (int e = -1; e <= 1; e += 2) Line(e * (s.Half - 0.15), 4, 2.02, 0.07, yellow); Line(0, 5, 0.035, s.Half - 0.25, joint); continue;
+                }
                 for (int k = 1; k < s.Each; k++) { double at = (s.LaneAt(k - 1) + s.LaneAt(k)) / 2; Line(at, 7, 1.6, 0.09, white); if (!s.OneWay) Line(-at, 7, 1.6, 0.09, white); }
                 if (!s.OneWay) { if (s.Each > 1) { Line(-0.14, 4, 2.02, 0.07, white); Line(0.14, 4, 2.02, 0.07, white); } else Line(0, 6, 1.5, 0.09, white); }
                 if (s.OneWay || s.Each > 1) for (int e = -1; e <= 1; e += 2) Line(e * (s.Half - 0.35), 4, 2.02, 0.07, soft);
@@ -226,7 +246,9 @@ namespace Darace.Sim
         public static uint Grass(Strip s) => HasVerge(s) ? 0xFFFFFFFFu : 0u;
         public static bool HasVerge(Strip s) => s.Half > 4 && s.Class != "busway" && s.Class != "service";
         // colours shared by the game and the map picture
+        /// <summary>The mwendokasi lanes are light grey concrete, not tarmac. The tint takes the sand colour out of the picture.</summary>
+        public static uint Concrete(Strip s) => s.Class == "busway" ? 0xC0CCDEFFu : 0u;
         public static uint Kerb(Strip s) => s.Class == "busway" ? 0xB9B2A6FFu : s.Class == "service" ? 0xC9A878FFu : 0xCDBFA8FFu;
-        public static uint Tarmac(Strip s) => s.Class == "busway" ? 0xF0B8A0FFu : s.Class == "service" ? 0xFFE6C0FFu : s.Class == "residential" || s.Class == "unclassified" ? 0xFFF8F0FFu : 0xF6F0F4FFu;
+        public static uint Tarmac(Strip s) => s.Class == "busway" ? 0u : s.Class == "service" ? 0xFFE6C0FFu : s.Class == "residential" || s.Class == "unclassified" ? 0xFFF8F0FFu : 0xF6F0F4FFu;
     }
 }

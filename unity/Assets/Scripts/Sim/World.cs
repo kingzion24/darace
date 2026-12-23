@@ -122,7 +122,7 @@ namespace Darace.Sim
             {
                 int o = i * 8; var q = d.buildings; double ux = q[o + 2], uy = q[o + 3], n = Math.Sqrt(ux * ux + uy * uy);
                 var b = new Building { X = q[o] / 10.0, Y = q[o + 1] / 10.0, Ux = ux / n, Uy = uy / n, W = q[o + 4] / 10.0, D = q[o + 5] / 10.0, H = q[o + 6] / 10.0, Style = q[o + 7] % Back, Behind = q[o + 7] >= Back };
-                Buildings[i] = b; if (b.Behind) continue; double r = Math.Sqrt(b.W * b.W + b.D * b.D) + 3; Fill(buildingCells, i, b.X - r, b.Y - r, b.X + r, b.Y + r);
+                Buildings[i] = b; if (b.Behind && RoadGap(b.X, b.Y, out _) - Math.Sqrt(b.W * b.W + b.D * b.D) > Verge) continue; double r = Math.Sqrt(b.W * b.W + b.D * b.D) + 3; Fill(buildingCells, i, b.X - r, b.Y - r, b.X + r, b.Y + r);
             }
             Routes = new Route[d.routes.Length];
             for (int i = 0; i < Routes.Length; i++)
@@ -158,6 +158,24 @@ namespace Darace.Sim
                 Police[i] = new PoliceZone { X = d.police[4 * i] / 10.0, Y = d.police[4 * i + 1] / 10.0, Tx = tx / n, Ty = ty / n }; Kerb(Police[i], 0, 0.7, out Police[i].Px, out Police[i].Py);
             }
             Net = new RoadNet(this);
+            // what stands beside the road and stops a vehicle: trunks, poles, stalls, the columns of flyovers
+            var posts = new List<Post>(); postCells = new List<int>[cols * rows]; void Stands(double x, double y, double r) { double g = RoadGap(x, y, out _); if (g - r < 0.3 || g > Verge + 1) return; Fill(postCells, posts.Count, x - 4, y - 4, x + 4, y + 4); posts.Add(new Post { X = x, Y = y, R = r }); }
+            var t = d.trees; for (int i = 0; i + 3 < t.Length; i += 4) if (t[i + 3] < 4) Stands(t[i] / 10.0, t[i + 1] / 10.0, t[i + 3] == 0 ? 0.4 : t[i + 3] == 1 ? 0.27 : 0.8);
+            foreach (var q in TownMesh.Poles(this)) Stands(q.X, q.Y, 0.17); foreach (var q in MapMesh.Columns(this)) Stands(q.X, q.Y, 0.65); foreach (var q in d.signs) Stands(q.x / 10.0, q.y / 10.0, 0.08);
+            foreach (var z in Police) { Stands(z.Px, z.Py, 0.35); Kerb(z, 7, 1.7, out double px, out double py); Stands(px, py, 1.1); }
+            Posts = posts.ToArray();
+        }
+
+        /// <summary>How far from the tarmac a vehicle can ever get, in metres.</summary>
+        public const double Verge = 8.5;
+        /// <summary>Things beside the road that a vehicle cannot drive through.</summary>
+        public class Post { public double X, Y, R; }
+        public readonly Post[] Posts; readonly List<int>[] postCells; public List<int> PostsNear(double x, double y) => At(postCells, x, y);
+        /// <summary>Distance to the side of a ramp or a low bridge, for a vehicle on the ground beside it, and the way from it to here. 99 when there is none: further up it stands on columns and you can pass below.</summary>
+        public double RampGap(double x, double y, double level, out double nx, out double ny)
+        {
+            double best = 99; nx = ny = 0; foreach (int v in At(roadCells, x, y)) { if (Strips[v >> 12].Up == null) continue; double g = Piece(v, x, y, out double lift, out double ex, out double ey) - 0.9; if (lift - level < 0.25 || lift > MapMesh.Open || g >= best) continue; best = g; nx = ex; ny = ey; }
+            return best;
         }
 
         readonly GroundData land;
@@ -203,7 +221,7 @@ namespace Darace.Sim
                 double half = Strips[v >> 12].Half, score = g > 0.3 ? 10 + g : off + 0.8 * (g + half) / half; // where two roads part on a ramp, you are on the one whose middle is nearer
                      if (score < best) { best = score; to = lift; }
             }
-            if (strip < 0 && any < 1e9) { level = back; return Under(x, y, ref level, out strip); }
+            if (strip < 0 && any < 1e9 && level > Reach) { level = back; return Under(x, y, ref level, out strip); }
             level = to; return gap;
         }
         /// <summary>How high one road runs above the ground at the place on it nearest to a point.</summary>

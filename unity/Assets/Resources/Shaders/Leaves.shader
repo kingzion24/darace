@@ -17,7 +17,7 @@ Shader "Darace/Leaves"
             #include "Darace.cginc"
             float4 Frag(Pixel i) : SV_Target
             {
-                float4 c = tex2D(_MainTex, i.uv); clip(c.a - 0.45); float metres = length(i.away);
+                float4 c = tex2D(_MainTex, i.uv); clip(c.a - 0.45); float metres = length(i.away); Window(i, metres);
                 float3 n = normalize(i.normal), view = -i.away / metres; float shade = Shade(i, metres); c.rgb *= i.color.rgb;
                 float through = pow(saturate(-dot(view, _DaraceSunDir.xyz) * 0.6 + 0.4), 2); // the sun behind a leaf makes it glow
                 return float4(Finish(Light(c.rgb, 0.8, n, view, shade, 0.4, metres) + c.rgb * float3(1, 1.05, 0.35) * _DaraceSun.rgb * (through * 0.55 * (0.35 + 0.65 * shade)), metres), 1);

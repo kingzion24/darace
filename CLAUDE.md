@@ -7,7 +7,7 @@ Start with the "Start here" section of @README.md. It explains the project, the 
 - `unity/Assets/Resources/Maps` is generated: one town for each race. Change `tools/build-map.mjs`, then `npm run map`. The game loads only the race being driven; the server loads all.
 - Every race starts right beside a landmark everybody knows, with open space around it. People know a road by its buildings, so real buildings along the road matter more than new effects.
 - Everything on screen is built in code when you press Play. `Assets/Scenes/Main` is meant to look empty.
-- The kerb holds the player's vehicle on the road (`KeepOnRoad` in `Race.cs`). Buildings in the back rows (`Behind`) are only looked at: keep them cheap and out of the race.
+- The player can drive over the kerb onto paving, grass and earth, as a shortcut. It is held back softly, never by an invisible wall (`KeepOnRoad` in `Race.cs`); only flyovers have a solid edge. Anything new that stands beside the road and looks solid goes in `Posts` in `World.cs`. Buildings in the back rows (`Behind`) are only looked at, except the few near a road: keep them cheap.
 - The ground has hills and roads cross on two levels. Height is `World.Ground(x, y)` plus the lift of the road you are on (`Race.Level`). Never place anything at height 0 or compare only x and y.
 - Every new file under `unity/Assets` needs its `.meta` file.
 - The look: a warm, painted, animated-film style (rich greens, leafy trees, soft long shadows), but always the real Dar: its buildings, iron roofs, shops and red earth. Never blocky toy shapes.

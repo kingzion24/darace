@@ -36,7 +36,7 @@ class Program
             var sw = Stopwatch.StartNew(); int again = Replay.Verify(w, route, v, best.b); Check(again == best.t, $"{id} replays to the same tick ({sw.ElapsedMilliseconds} ms)");
             Check(Replay.Verify(w, route, (v + 1) % 3, best.b) != best.t, id + " replay does not count for another vehicle");
         }
-        Police(w); Crashes(w); Pedals(w); Cars(w); Guides(w); Hills(w); Flyovers(w); Mwendokasi(w);
+        Police(w); Crashes(w); Pedals(w); Cars(w); Guides(w); Hills(w); Flyovers(w); Beside(w); Mwendokasi(w);
         Check(Replay.Verify(w, 0, 0, new byte[] { 255, 255, 255, 255, 255, 255 }) == -1, "garbage replay is refused");
         Check(Replay.Verify(w, 0, 0, new byte[] { 80 }) == -1, "unfinished replay is refused");
     }
@@ -53,7 +53,7 @@ class Program
                 double s = way == 0 ? -1 : 1, v = way == 2 ? 12 : 22; var r = new Race(w, 0, 0, false) { X = z.X - z.Tx * 55 * s, Y = z.Y - z.Ty * 55 * s, Hx = z.Tx * s, Hy = z.Ty * s, Vx = z.Tx * s * v, Vy = z.Ty * s * v, Tick = start * Race.Hz };
                 if (way == 0 && w.RoadRule(z.X, z.Y, r.Hx, r.Hy) != Offence.WrongWay) continue; if (way == 0 && start == 0) oneWay++;
                 int stops = 0, still = 0; bool missed = false; for (int t = 0; t < 18 * Race.Hz; t++)
-                { r.Step(r.Speed > v ? Input.Brake : Input.Gas); if (r.Held > 0 && r.Speed < 1) still++; foreach (var e in r.Events) { if (e.Kind == EventKind.Busted && r.Cop == i) stops++; if (e.Kind == EventKind.Unseen) missed = true; } double dx = r.X - z.X, dy = r.Y - z.Y; if (dx * dx + dy * dy > 75 * 75) break; }
+                { r.Step(r.Speed > v ? Input.Brake : Input.Gas); if (r.Held > 0 && r.Speed < 1) still++; foreach (var e in r.Events) { if (e.Kind == EventKind.Busted && r.Cop == i) stops++; if (e.Kind == EventKind.Unseen) missed = true; } double dx = r.X - z.X, dy = r.Y - z.Y; if (dx * dx + dy * dy > 60 * 60) break; }
                 if (stops > 1) twice++; if (stops > 0 && still > 0 && r.Held <= 0) { longest = Math.Max(longest, still / 60.0); shortest = Math.Min(shortest, still / 60.0); }
                 if (way == 0) { if (stops > 0) wrongSeen++; else if (missed) wrongMissed++; } else if (way == 1) { if (stops > 0) fastSeen++; else fastMissed++; } else if (stops > 0 && r.Caught == Offence.Speeding) politeStopped++;
             }
@@ -136,7 +136,7 @@ class Program
     /// <summary>A straight road up a hill of six in a hundred and down again: the weight counts, and nobody rolls away.</summary>
     static void Slopes()
     {
-        World Hill(double steep) => new World(new MapData { names = new[] { "Test" }, roads = new[] { new RoadData { c = "trunk", hw = 9000, one = 0, ln = 2, p = new[] { 0, 0, 40000, 0 } } }, buildings = new int[0], trees = new int[0], water = new[] { 90000, 90000, 90010, 90000, 90010, 90010 }, holes = new int[0], police = new int[0], left = new int[0], signs = new SignData[0], landmarks = new SpotData[0], stops = new SpotData[0], places = new PlaceData[0],
+        World Hill(double steep) => new World(new MapData { names = new[] { "Test" }, roads = new[] { new RoadData { c = "trunk", hw = 9000, one = 0, ln = 2, p = new[] { 0, 0, 40000, 0 } }, new RoadData { c = "service", hw = 10, ln = 1, p = new[] { -3000, -9500, -3000, 9500 } } }, buildings = new int[0], trees = new int[0], water = new[] { 90000, 90000, 90010, 90000, 90010, 90010 }, holes = new int[0], police = new int[0], left = new int[0], signs = new SignData[0], landmarks = new SpotData[0], stops = new SpotData[0], places = new PlaceData[0],
             ground = new GroundData { x = -10000, y = -10000, step = 10000, cols = 7, rows = 3, h = Enumerable.Range(0, 21).Select(k => (int)(k % 7 * 100000 * steep)).ToArray() }, routes = new[] { new RouteData { id = "t", from = "a", to = "b", ways = new[] { new WayData { name = "t", km = 4, secs = 99, p = new[] { 0, 0, 40000, 0 } } } } } });
         var up = Hill(0.06); var flat = Hill(0); var down = Hill(-0.06); for (int v = 0; v < 3; v++)
         {
@@ -172,6 +172,28 @@ class Program
         }
         if (over == 0) return; Say($"      {over} raised roads, the highest {highest:0.0} m; {under} roads below them"); Check(bad == 0, "flyovers can be driven over and under");
     }
+    /// <summary>A vehicle can leave the road onto paving and grass, is turned back softly before the houses, never ends up in a wall, a tree or the sea, and can drive back.</summary>
+    static void Beside(World w)
+    {
+        int left = 0, tries = 0, inside = 0, wet = 0, stuck = 0, hops = 0, hard = 0, fell = 0, put = 0; double far = 0; var steer = new[] { Input.Left, Input.Right };
+        for (int way = 0; way < 3; way++) for (int v = 0; v < 3; v++)
+        {
+            var l = w.Routes[0].Ways[way].Line; for (double s = 60 + v * 23; s < l.Length - 60; s += 140) foreach (var turn in steer)
+            {
+                l.Sample(s, out var x, out var y, out var tx, out var ty); double level = 0; foreach (int q in w.RoadsNear(x, y)) level = Math.Max(level, w.Strips[q >> 12].Up == null ? 0 : w.LiftOn(q >> 12, x, y)); if (w.RoadGapAt(x, y, level, out _, out _) > -0.5) continue; bool high = level > 1; double go = 9 + (tries % 4) * 6; tries++;
+                var r = new Race(w, 0, v, false) { X = x, Y = y, Hx = tx, Hy = ty, Vx = tx * go, Vy = ty * go, Level = level }; double most = 0, was = r.Level, speed = go;
+                for (int t = 0; t < 300; t++)
+                {
+                    r.Step(Input.Gas | (t % 60 < 22 ? turn : 0)); double g = w.RoadGap(r.X, r.Y, out _); most = Math.Max(most, g); if (g > 0 && w.InWater(r.X, r.Y) && r.Level < 0.3) wet++; if (Math.Abs(r.Level - was) > 0.8 && !r.Events.Exists(e => e.Kind == EventKind.Rescue)) { hops++; Say($"      height {was:0.0} to {r.Level:0.0} at {r.X:0}, {r.Y:0} gap {g:0.0}"); } if (r.Level > 1 && w.RoadGapAt(r.X, r.Y, r.Level, out _, out _) > 1.5) fell++; was = r.Level;
+                    if (r.Level < 0.3) foreach (int i in w.BuildingsNear(r.X, r.Y)) { var b = w.Buildings[i]; double dx = r.X - b.X, dy = r.Y - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D) { inside++; break; } }
+                    double now = Math.Sqrt(r.Vx * r.Vx + r.Vy * r.Vy); if (speed - now > 8) hard++; if (r.Events.Exists(e => e.Kind == EventKind.Rescue)) put++; speed = now;
+                }
+                if (most > 2) left++; far = Math.Max(far, most); double ox = r.X, oy = r.Y; for (int t = 0; t < 420; t++) r.Step(Input.Gas); if (Math.Abs(r.X - ox) + Math.Abs(r.Y - oy) < 3) stuck++;
+            }
+        }
+        Say($"      off the road in {left} of {tries} tries, at most {far:0.0} m from it; {hard} hard knocks, {put} put back on the road, {stuck} stuck, {inside} ticks in a wall, {wet} in the sea, {hops} jumps in height, {fell} off a bridge");
+        Check(left > tries * 0.3 && far < World.Verge + 0.6, "you can leave the road, but not get far from it"); Check(inside == 0 && wet == 0 && hops == 0 && fell == 0, "beside the road nobody ends up in a wall, in the sea or off a bridge"); Check(stuck <= tries / 50, "and nobody gets stuck there");
+    }
     /// <summary>Where a road has mwendokasi, its two lanes run on without a gap, and there is a station every so often.</summary>
     static void Mwendokasi(World w)
     {
@@ -195,7 +217,7 @@ class Program
     /// <summary>Each vehicle on one endless wide road: how it leans, drifts and bounces.</summary>
     static void Handling()
     {
-        var w = new World(new MapData { names = new[] { "Test" }, roads = new[] { new RoadData { c = "trunk", hw = 9000, one = 0, ln = 2, p = new[] { 0, 0, 40000, 0 } } }, buildings = new int[0], trees = new int[0], water = new[] { 90000, 90000, 90010, 90000, 90010, 90010 }, holes = new[] { 6000, 0, 15 }, police = new int[0], left = new int[0], places = new PlaceData[0], landmarks = new SpotData[0], stops = new SpotData[0], named = new SpotData[0], signs = new SignData[0],
+        var w = new World(new MapData { names = new[] { "Test" }, roads = new[] { new RoadData { c = "trunk", hw = 9000, one = 0, ln = 2, p = new[] { 0, 0, 40000, 0 } }, new RoadData { c = "service", hw = 10, ln = 1, p = new[] { -3000, -9500, -3000, 9500 } } }, buildings = new int[0], trees = new int[0], water = new[] { 90000, 90000, 90010, 90000, 90010, 90010 }, holes = new[] { 6000, 0, 15 }, police = new int[0], left = new int[0], places = new PlaceData[0], landmarks = new SpotData[0], stops = new SpotData[0], named = new SpotData[0], signs = new SignData[0],
             routes = new[] { new RouteData { id = "t", from = "a", to = "b", ways = new[] { new WayData { name = "t", km = 4, secs = 99, p = new[] { 0, 0, 40000, 0 } } } } } });
         double[] Turn(int v, Func<int, Input> hands, int ticks, Action<Race> each = null)
         { var r = new Race(w, 0, v, false) { X = 1000, Vx = VehicleSpec.All[v].Top * 0.9 }; double hx = r.Hx, hy = r.Hy, sum = 0; for (int t = 0; t < ticks; t++) { r.Step(hands(t)); sum += (hx * r.Hy - hy * r.Hx) * 57.3; hx = r.Hx; hy = r.Hy; each?.Invoke(r); } return new[] { sum, r.Speed, r.Boost }; }
