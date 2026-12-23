@@ -25,7 +25,8 @@ float3 Film(float3 c)
     c /= 0.6;
     float3 a = float3(dot(c, float3(0.59719, 0.35458, 0.04823)), dot(c, float3(0.07600, 0.90834, 0.01566)), dot(c, float3(0.02840, 0.13383, 0.83777)));
     a = (a * (a + 0.0245786) - 0.000090537) / (a * (0.983729 * a + 0.4329510) + 0.238081);
-    return saturate(float3(dot(a, float3(1.60475, -0.53108, -0.07367)), dot(a, float3(-0.10208, 1.10813, -0.00605)), dot(a, float3(-0.00327, -0.07276, 1.07602))));
+    a = float3(dot(a, float3(1.60475, -0.53108, -0.07367)), dot(a, float3(-0.10208, 1.10813, -0.00605)), dot(a, float3(-0.00327, -0.07276, 1.07602)));
+    return saturate(lerp(dot(a, float3(0.2126, 0.7152, 0.0722)).xxx, a, 1.22)); // richer colours, like a painted film
 }
 float3 Finish(float3 c, float metres) { return Film(lerp(c, _DaraceHaze.rgb, saturate((metres - _DaraceHazeRange.x) * _DaraceHazeRange.y))); }
 

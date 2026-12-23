@@ -8,7 +8,7 @@ Powered by Hareha Labs.
 
 New to the project, or Claude Code opening it for the first time? Read this part, then go to the section you need.
 
-**What it is.** A race lasts from one to about five minutes. Each race has three real roads to the finish. You pick one and the game guides you along it. It suggests only the middle one, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city.
+**What it is.** A race lasts from one to about five minutes. Each race has three real roads to the finish. You pick one and the game guides you along it. It suggests only the middle one, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city, painted like an animated film.
 
 **How it is made.** The game is a Unity 6 project, built for the web. A small .NET 8 server keeps the scores. One Docker container serves both.
 
@@ -16,7 +16,7 @@ New to the project, or Claude Code opening it for the first time? Read this part
 | --- | --- |
 | `unity/Assets/Scripts/Sim` | the race: driving, traffic, police, the map. No Unity code, because the server runs these files too |
 | `unity/Assets/Scripts/Game` | what you see and press: camera, screens, sound, sharing. `App.cs` is where it starts |
-| `unity/Assets/Resources` | models, photo surfaces, shaders, fonts and `map.json`, the finished town |
+| `unity/Assets/Resources` | models, painted surfaces, shaders, fonts and `map.json`, the finished town |
 | `server` | scores, ghosts and friend codes, all in `Program.cs` |
 | `data`, `tools` | the real map of Dar, and the scripts that turn it into `map.json`, pictures and models |
 | `sim-tests` | drives every race and checks the rules |
@@ -99,13 +99,17 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | Trees, stalls, boats, cones | `unity/Assets/Scripts/Sim/Models.cs` |
 | People: clothes, poses, faces | `unity/Assets/Scripts/Sim/People.cs` |
 | Walls, roofs, balconies, wires, awnings | `unity/Assets/Scripts/Sim/TownMesh.cs` |
-| Photo surfaces: road, soil, walls, shop signs, leaves, sky | pictures in `unity/Assets/Resources/Surfaces`. To make them again from the scans: `python3 tools/textures/build.py <folder>` |
+| Painted surfaces: road, paving, grass, earth, walls, roofs, shop signs, leaves, flowers | pictures in `unity/Assets/Resources/Surfaces`, painted by `python3 tools/textures/build.py` (needs `pip install numpy pillow`) |
+| How rich the colours are, how leaves glow | `Film` in `Darace.cginc` and `Leaves.shader` in `unity/Assets/Resources/Shaders` |
+| What roofs are made of, bushes, hedges and flowers by the walls | `RoofOf` and `Garden` in `unity/Assets/Scripts/Sim/TownMesh.cs` |
+| The rows of buildings behind the front one | `placeBack` in `tools/build-map.mjs`, then `npm run map` |
+| How the kerb holds the vehicle | `KeepOnRoad` in `unity/Assets/Scripts/Sim/Race.cs` |
 | Shadow distance, how far you see | `unity/Assets/Scripts/Game/Config.cs`, and the shaders in `unity/Assets/Resources/Shaders` |
 | How sharp pictures are on the web, and so the download size | `ForPhones` in `unity/Assets/Editor/DaraceBuild.cs` |
 | Buttons, logo, signs | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
 | Traffic police: how far they see, where they look, what they stop you for | `Look`, `Sees` and `Police` in `unity/Assets/Scripts/Sim/Race.cs` |
 | Races, potholes, where police stand, which landmarks stand where | `tools/build-map.mjs`, then `npm run map` |
-| Real roads, lanes, buildings, names, coast | downloaded into `data` by `python3 tools/data/fetch.py <empty folder>` (needs `pip install duckdb shapely`), then `npm run map` |
+| Real roads, lanes, buildings, names, coast | downloaded into `data` by `python3 tools/data/fetch.py <empty folder>` (needs `pip install duckdb shapely rasterio pyproj`), then `npm run map` |
 
 After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild the web game **and** restart the server. Old times then stop counting, because they were set on a different town.
 
@@ -115,9 +119,12 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
 - `tools/build-map.mjs` searches the road network for three ways between the two places, times them, and suggests the middle one.
 - You pick one of the three roads. Yellow arrows on the road, a turn panel and a line on the corner map show the way. Turn off it and they lead you back, or on by a better street. Signs over landmarks and parts of town can be read from 300 metres.
+- The kerb keeps the vehicle on the road: it slides along instead of leaving the street.
+- Behind the front row of buildings stand a second and a third, as dense as the city is. They have walls and a roof and nothing else, so they cost little to draw, and nobody can reach them.
 - Cars drive from street to street and come into view far away. Beyond about 60 metres they use a light shape (`_far` in `Resources/Models`), so that phones keep up.
 - Traffic police look up the road, down the road, and away for a while. Going the wrong way, using the mwendokasi lane, speeding past them or hitting a car costs a 3 second stop, but only if they see it. Buildings, buses and trucks hide you.
 - The weight of a vehicle moves over in a corner and forward under braking, and the tyres hold less until it has settled: slowly in a daladala, at once on a bodaboda. A bajaji thrown about lifts a wheel. A drift turns sharper but costs speed, and a long clean one gives a little back. Potholes, speed bumps, kerbs and rough ground bounce the vehicle, and light wheels grip less.
+- By day the light never stands higher than 44 degrees, although the real sun does, so there is always a soft shadow beside things.
 - The sky follows the real clock in Dar, so everyone in a live race sees the same sun, sunset or night. After dark the windows, shops, street lamps and headlights come on. It changes only the picture, never the race.
 - On the map screen, each person counts once for each road they finished on.
 - The camera rides low behind the vehicle. Trees and people are built only when you come near them, to keep phones fast.
@@ -131,16 +138,18 @@ Checks: `dotnet run -c Release --project sim-tests` drives every race with every
 
 Real, from the open map of Dar: the roads and street names, where the mwendokasi lanes and stations are, the outlines and names of the buildings, the coastline, and the trees. The number of lanes is real where someone has mapped it (250 stretches of road). Elsewhere it follows the kind of road: two each way on divided roads, one each way on streets.
 
-Not real: how each building looks, and its height where the map does not say (tall buildings mostly have a real floor count). Shop signs, stalls, boats, potholes, speed bumps and police spots are made up. The sun is where it really is at that minute; clouds and moon are not. Landmarks stand in the right place and are modelled by hand from memory and written descriptions, not from photos, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
+Building heights: the real floor count where the map has one, otherwise measured from satellites by Google's Open Buildings, so roughly right.
+
+Not real: how each building looks. In the back rows, about half of the houses are made up to fill free ground, and so are many street trees. Shop signs, stalls, boats, potholes, speed bumps and police spots are made up. The sun is where it really is at that minute; clouds and moon are not. Landmarks stand in the right place and are modelled by hand from memory, written descriptions and a look at them from above, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
 
 Distances are drawn at half size so that a race takes about four minutes, but vehicles and lanes are full size. So buildings shrink, and some small ones are left out where there is no room.
 
 ## Credits
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and [Overture Maps Foundation](https://overturemaps.org), under the ODbL. Mwendokasi lanes by way of [Dar-BRT-Project-Qgis](https://github.com/Heed725/Dar-BRT-Project-Qgis). Keep this credit wherever the game is shown.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and [Overture Maps Foundation](https://overturemaps.org), under the ODbL. Building heights: Google [Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal), CC BY 4.0, made from Copernicus Sentinel data. Mwendokasi lanes by way of [Dar-BRT-Project-Qgis](https://github.com/Heed725/Dar-BRT-Project-Qgis). Keep this credit wherever the game is shown.
 
 Vehicles, and the soldier on the Askari Monument, are free models from [mint.gg](https://mint.gg/free-3d-models), CC0, with fewer triangles and some new colours.
 
-Surfaces and sky are made from photo scans by [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), both CC0.
+The sky is a photo by [Poly Haven](https://polyhaven.com), CC0. All other surfaces are painted by our own script.
 
 Fonts: Bungee and Barlow Condensed, under the SIL Open Font License (texts are next to the fonts).

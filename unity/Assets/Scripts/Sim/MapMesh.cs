@@ -29,7 +29,8 @@ namespace Darace.Sim
     {
         public const double Chunk = 256; const double Tile = 8;
 
-        public static MeshLists Roads(World w, double pad, Func<Strip, uint> colour)
+        /// <summary>Every road, made wider by pad. With along, the picture follows the road instead of the compass, for paving.</summary>
+        public static MeshLists Roads(World w, double pad, Func<Strip, uint> colour, double tile = Tile, bool along = false)
         {
             var m = new MeshLists();
             foreach (var s in w.Strips)
@@ -37,11 +38,14 @@ namespace Darace.Sim
                 uint c = colour(s); if (c == 0) continue; double h = s.Half + pad; var l = s.Line;
                 for (int i = 0; i < l.X.Length; i++)
                 {
-                    int o = m.Vert(l.X[i], l.Y[i], 0, l.X[i] / Tile, l.Y[i] / Tile, c), n = 12;
-                    for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, x = l.X[i] + Math.Cos(a) * h, y = l.Y[i] + Math.Sin(a) * h; m.Vert(x, y, 0, x / Tile, y / Tile, c); }
+                    int o = m.Vert(l.X[i], l.Y[i], 0, l.X[i] / tile, l.Y[i] / tile, c), n = 12;
+                    for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, x = l.X[i] + Math.Cos(a) * h, y = l.Y[i] + Math.Sin(a) * h; m.Vert(x, y, 0, x / tile, y / tile, c); }
                     for (int k = 0; k < n; k++) { m.Tri.Add(o); m.Tri.Add(o + 1 + k); m.Tri.Add(o + 1 + (k + 1) % n); }
-                    if (i == 0) continue; double tx = (l.X[i] - l.X[i - 1]) / (l.S[i] - l.S[i - 1]), ty = (l.Y[i] - l.Y[i - 1]) / (l.S[i] - l.S[i - 1]); var q = new int[4];
-                    for (int k = 0; k < 4; k++) { int e = k == 0 || k == 3 ? i - 1 : i; double sd = k < 2 ? h : -h, x = l.X[e] - ty * sd, y = l.Y[e] + tx * sd; q[k] = m.Vert(x, y, 0, x / Tile, y / Tile, c); }
+                    }
+                for (int i = 1; i < l.X.Length; i++)
+                {
+                    double tx = (l.X[i] - l.X[i - 1]) / (l.S[i] - l.S[i - 1]), ty = (l.Y[i] - l.Y[i - 1]) / (l.S[i] - l.S[i - 1]); var q = new int[4];
+                    for (int k = 0; k < 4; k++) { int e = k == 0 || k == 3 ? i - 1 : i; double sd = k < 2 ? h : -h, x = l.X[e] - ty * sd, y = l.Y[e] + tx * sd; q[k] = along ? m.Vert(x, y, 0, l.S[e] / tile, sd / tile, c) : m.Vert(x, y, 0, x / tile, y / tile, c); }
                     m.Quad(q[0], q[1], q[2], q[3]);
                 }
             }
@@ -119,8 +123,21 @@ namespace Darace.Sim
         }
         static double Side(double[] X, double[] Y, int a, int b, int p) => (X[b] - X[a]) * (Y[p] - Y[a]) - (Y[b] - Y[a]) * (X[p] - X[a]);
 
+        /// <summary>Paved yards round blocks of flats and offices. In the middle of town they grow together and leave no grass.</summary>
+        public static MeshLists Yards(World w)
+        {
+            var m = new MeshLists(); void Yard(double X, double Y, double ux, double uy, double w2, double d2)
+            { int o = m.Count; for (int k = 0; k < 4; k++) { double a = k == 0 || k == 3 ? -w2 : w2, c = k < 2 ? -d2 : d2, x = X + ux * a - uy * c, y = Y + uy * a + ux * c; m.Vert(x, y, 0, x / Tile, y / Tile, 0xDCC8A8FF); } m.Quad(o, o + 1, o + 2, o + 3); }
+            foreach (var b in w.Buildings) if (b.Style <= 3) Yard(b.X, b.Y, b.Ux, b.Uy, b.W + 5, b.D + 5);
+            foreach (var q in w.Data.landmarks) { double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), more = q.n == "landmark_stadium" ? 40 : q.n == "landmark_kariakoo" ? 12 : 0; if (more > 0) Yard(q.x / 10.0, q.y / 10.0, q.tx / l, q.ty / l, q.w / 10.0 + more, q.d / 10.0 + more); }
+            return m;
+        }
+        /// <summary>Paving beside the road (tracks have none), and the grass between the kerb and the paving of big roads.</summary>
+        public static uint Paving(Strip s) => s.Class == "service" ? 0u : 0xFFFFFFFFu;
+        public static uint Grass(Strip s) => HasVerge(s) ? 0xFFFFFFFFu : 0u;
+        public static bool HasVerge(Strip s) => s.Half > 4 && s.Class != "busway" && s.Class != "service";
         // colours shared by the game and the map picture
         public static uint Kerb(Strip s) => s.Class == "busway" ? 0xB9B2A6FFu : s.Class == "service" ? 0xC9A878FFu : 0xCDBFA8FFu;
-        public static uint Tarmac(Strip s) => s.Class == "busway" ? 0xE2B8A4FFu : s.Class == "service" ? 0xFFF0D8FFu : s.Class == "residential" || s.Class == "unclassified" ? 0xEAE6E2FFu : 0xE6E6E8FFu;
+        public static uint Tarmac(Strip s) => s.Class == "busway" ? 0xF0B8A0FFu : s.Class == "service" ? 0xFFE6C0FFu : s.Class == "residential" || s.Class == "unclassified" ? 0xFFF8F0FFu : 0xF6F0F4FFu;
     }
 }

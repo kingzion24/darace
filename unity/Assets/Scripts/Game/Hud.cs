@@ -132,7 +132,7 @@ namespace Darace
         public void Tick(Race race, RaceView view, Sim.Input input, int position, int of)
         {
             if (!clock) return; clock.text = Config.Clock((int)(race.Tick * 1000L / Race.Hz)); speed.text = Mathf.RoundToInt((float)Math.Max(0, race.Speed) * 3.6f) + " km/h"; place.text = of > 1 ? $"{position} of {of}" : ""; place.transform.parent.gameObject.SetActive(of > 1);
-            string s = race.StripUnder >= 0 && race.OnRoad ? race.World.Strips[race.StripUnder].Name : ""; string area = Area(race); if (area != "") s = s == "" ? area : s + ", " + area; if (s != "") street.text = s; else if (!race.OnRoad) street.text = "Off the road"; street.transform.parent.gameObject.SetActive(street.text != "");
+            string s = race.StripUnder >= 0 ? race.World.Strips[race.StripUnder].Name : ""; string area = Area(race); if (area != "") s = s == "" ? area : s + ", " + area; if (s != "") street.text = s; street.transform.parent.gameObject.SetActive(street.text != "");
             Lit(left, (input & Sim.Input.Left) != 0); Lit(right, (input & Sim.Input.Right) != 0); Lit(gas, (input & Sim.Input.Gas) != 0); Lit(brake, (input & Sim.Input.Brake) != 0); if (Time.time > bannerUntil && banner.text != "") banner.text = sub.text = "";
             // the nearest policeman ahead or close by, and whether he is looking your way
             int cop = -1; double close = 80 * 80; for (int i = 0; i < race.World.Police.Length; i++) { var z = race.World.Police[i]; double dx = z.Px - race.X, dy = z.Py - race.Y, d = dx * dx + dy * dy; if (d < close && (d < 144 || dx * race.Hx + dy * race.Hy > 0)) { close = d; cop = i; } }

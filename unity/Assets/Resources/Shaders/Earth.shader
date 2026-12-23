@@ -1,7 +1,7 @@
-// The bare earth under everything. It is pushed back a little, so the layers on it always win.
+// The ground under everything: grass, worn down to bare earth in patches (the blue of the detail picture says where). It is pushed back a little, so the layers on it always win.
 Shader "Darace/Earth"
 {
-    Properties { _MainTex ("Surface", 2D) = "white" {} [NoScaleOffset] _Detail ("Direction and roughness", 2D) = "bump" {} }
+    Properties { _MainTex ("Surface", 2D) = "white" {} [NoScaleOffset] _Detail ("Direction and roughness", 2D) = "bump" {} [NoScaleOffset] _Bare ("Bare earth", 2D) = "white" {} }
     SubShader
     {
         Tags { "Queue" = "Geometry-20" "RenderType" = "Opaque" "IgnoreProjector" = "True" }
@@ -15,11 +15,13 @@ Shader "Darace/Earth"
             #pragma fragment Frag
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #include "Darace.cginc"
+            sampler2D _Bare;
             float4 Frag(Pixel i) : SV_Target
             {
                 float metres = length(i.away); float3 view = -i.away / metres, d = tex2D(_Detail, i.uv).rgb, n = Bend(float3(0, 0, -1), d.xy * 2 - 1, i.away, i.uv);
                 float3 c = lerp(tex2D(_MainTex, i.uv).rgb, tex2D(_MainTex, i.uv.yx * 0.17 + 0.37).rgb, 0.5);
-                return float4(Finish(Light(c, d.b, n, view, Shade(i, metres), 0, metres), metres), 1);
+                float worn = smoothstep(0.48, 0.56, tex2D(_Detail, i.uv * 0.13).b * 0.75 + tex2D(_Detail, i.uv.yx * 0.7).b * 0.25); c = lerp(c, tex2D(_Bare, i.uv).rgb, worn);
+                return float4(Finish(Light(c, 0.92, n, view, Shade(i, metres), 0, metres), metres), 1);
             }
             ENDCG
         }

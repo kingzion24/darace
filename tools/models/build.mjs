@@ -56,8 +56,15 @@ for (const [name, slug, length, want, paint, height, fit] of LIST) {
 
   const size = 1024, { data } = await sharp(Buffer.from(mat.getBaseColorTexture().getImage())).resize(size, size).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const soft = paint?.[5] && await sharp(data, { raw: { width: size, height: size, channels: 3 } }).blur(5).raw().toBuffer();
+  // pale windows, found by their slightly warm grey; the finds are speckled, so close the gaps between them and drop the lone ones
+  const pane = soft && new Uint8Array(size * size); if (pane) {
+    for (let k = 0, i = 0; k < pane.length; k++, i += 3) { const top = Math.max(data[i], data[i + 1], data[i + 2]), c = top - Math.min(data[i], data[i + 1], data[i + 2]); pane[k] = top > 64 && c / top < 0.3 && soft[i] - soft[i + 2] > 1 && soft[i] >= soft[i + 1] ? 1 : 0; }
+    const near = (from, r, share) => { const sum = new Uint32Array((size + 1) * (size + 1)); for (let y = 0; y < size; y++) for (let x = 0, row = 0; x < size; x++) { row += from[y * size + x]; sum[(y + 1) * (size + 1) + x + 1] = sum[y * (size + 1) + x + 1] + row; }
+      return from.map((_, k) => { const x = k % size, y = Math.floor(k / size), a = Math.max(0, x - r), b = Math.min(size, x + r + 1), c = Math.max(0, y - r), d = Math.min(size, y + r + 1), n = sum[d * (size + 1) + b] - sum[c * (size + 1) + b] - sum[d * (size + 1) + a] + sum[c * (size + 1) + a]; return n > share * (b - a) * (d - c) ? 1 : 0; }); };
+    pane.set(near(near(pane, 7, 0.3), 5, 0.5));
+  }
   if (paint) for (let i = 0; i < data.length; i += 3) {
-    const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255, top = Math.max(r, g, b), c = top - Math.min(r, g, b); if (soft && top > 0.25 && c / top < 0.3 && soft[i] - soft[i + 2] > 1 && soft[i] >= soft[i + 1]) { for (let k = 0; k < 3; k++) data[i + k] *= 0.16; continue; } if (c < 0.05) continue;
+    const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255, top = Math.max(r, g, b), c = top - Math.min(r, g, b); if (pane?.[i / 3]) { for (let k = 0; k < 3; k++) data[i + k] = [22, 27, 32][k] + data[i + k] * 0.05; continue; } if (c < 0.05) { if (pane && top > 0.25 && top < 0.6) for (let k = 0; k < 3; k++) data[i + k] = Math.min(255, data[i + k] * paint[4]); continue; }
     const h = 60 * (top === r ? ((g - b) / c + 6) % 6 : top === g ? (b - r) / c + 2 : (r - g) / c + 4), away = Math.abs(((h - paint[0] + 540) % 360) - 180); if (away > paint[2]) continue;
     const sat = Math.min(1, c / top * paint[3]), v = Math.min(1, top * paint[4]), q = k => { const t = (k + paint[1] / 60) % 6; return 255 * (v - v * sat * Math.max(0, Math.min(1, t, 4 - t))); }; data[i] = q(5); data[i + 1] = q(3); data[i + 2] = q(1);
   }

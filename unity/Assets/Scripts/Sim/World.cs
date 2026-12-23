@@ -57,7 +57,8 @@ namespace Darace.Sim
         /// <summary>How far to the right of the road's middle a lane runs, seen by its own drivers. Lane 0 is at the kerb; Tanzania drives on the left.</summary>
         public double LaneAt(int lane) => OneWay ? (lane - (Each - 1) / 2.0) * LaneWidth : (lane - Each + 0.5) * LaneWidth;
     }
-    public class Building { public double X, Y, Ux, Uy, W, D, H; public int Style; }
+    public class Building { public double X, Y, Ux, Uy, W, D, H; public int Style; /// <summary>In the row behind: only looked at, drawn simply, never hit.</summary>
+        public bool Behind; }
     public class Way { public string Name; public double Km; public int Seconds; public Polyline Line; }
     /// <summary>A race from A to B with three suggested roads, quickest first. The game suggests the middle one. Any street counts: only the finish matters.</summary>
     public class Route { public string Id, From, To; public Way[] Ways; public Way Suggested => Ways[Ways.Length / 2]; public double FinishX, FinishY; }
@@ -71,6 +72,8 @@ namespace Darace.Sim
     public class World
     {
         public const double Cell = 16;
+        /// <summary>Added to the style in map.json for buildings in the row behind.</summary>
+        const int Back = 20;
         public readonly MapData Data; public readonly Strip[] Strips; public readonly Building[] Buildings; public readonly Route[] Routes;
         public readonly Polyline Shore; public readonly Pothole[] Holes; public readonly Hump[] Humps; public readonly PoliceZone[] Police;
         readonly double minX, minY; readonly int cols, rows; readonly List<int>[] roadCells, buildingCells, holeCells, leftCells, humpCells;
@@ -102,8 +105,8 @@ namespace Darace.Sim
             for (int i = 0; i < Buildings.Length; i++)
             {
                 int o = i * 8; var q = d.buildings; double ux = q[o + 2], uy = q[o + 3], n = Math.Sqrt(ux * ux + uy * uy);
-                var b = new Building { X = q[o] / 10.0, Y = q[o + 1] / 10.0, Ux = ux / n, Uy = uy / n, W = q[o + 4] / 10.0, D = q[o + 5] / 10.0, H = q[o + 6] / 10.0, Style = q[o + 7] };
-                Buildings[i] = b; double r = Math.Sqrt(b.W * b.W + b.D * b.D) + 3; Fill(buildingCells, i, b.X - r, b.Y - r, b.X + r, b.Y + r);
+                var b = new Building { X = q[o] / 10.0, Y = q[o + 1] / 10.0, Ux = ux / n, Uy = uy / n, W = q[o + 4] / 10.0, D = q[o + 5] / 10.0, H = q[o + 6] / 10.0, Style = q[o + 7] % Back, Behind = q[o + 7] >= Back };
+                Buildings[i] = b; if (b.Behind) continue; double r = Math.Sqrt(b.W * b.W + b.D * b.D) + 3; Fill(buildingCells, i, b.X - r, b.Y - r, b.X + r, b.Y + r);
             }
             Routes = new Route[d.routes.Length];
             for (int i = 0; i < Routes.Length; i++)
@@ -192,18 +195,20 @@ namespace Darace.Sim
         public List<int> BuildingsNear(double x, double y) => At(buildingCells, x, y);
 
         /// <summary>Distance to the nearest road edge: negative on the tarmac, 99 when no road is near.</summary>
-        public double RoadGap(double x, double y, out int strip) => Gap(x, y, -1, out strip);
-        public double RoadGapExcept(double x, double y, int skip) => Gap(x, y, skip, out _);
-        double Gap(double x, double y, int skip, out int strip)
+        public double RoadGap(double x, double y, out int strip) => Gap(x, y, -1, out strip, out _, out _);
+        /// <summary>The same, with the way from the nearest road's middle line to here.</summary>
+        public double RoadGap(double x, double y, out double nx, out double ny) => Gap(x, y, -1, out _, out nx, out ny);
+        public double RoadGapExcept(double x, double y, int skip) => Gap(x, y, skip, out _, out _, out _);
+        double Gap(double x, double y, int skip, out int strip, out double nx, out double ny)
         {
-            double best = 99; strip = -1;
+            double best = 99; strip = -1; nx = ny = 0;
             foreach (int v in At(roadCells, x, y))
             {
                 if (v >> 12 == skip) continue;
                 var st = Strips[v >> 12]; int k = v & 4095; var l = st.Line;
                 double ax = l.X[k - 1], ay = l.Y[k - 1], dx = l.X[k] - ax, dy = l.Y[k] - ay, q = dx * dx + dy * dy;
                 double t = q > 0 ? Math.Max(0, Math.Min(1, ((x - ax) * dx + (y - ay) * dy) / q)) : 0, ex = x - ax - t * dx, ey = y - ay - t * dy;
-                double g = Math.Sqrt(ex * ex + ey * ey) - st.Half; if (g < best) { best = g; strip = v >> 12; }
+                double far = Math.Sqrt(ex * ex + ey * ey), g = far - st.Half; if (g < best) { best = g; strip = v >> 12; if (far > 0) { nx = ex / far; ny = ey / far; } }
             }
             return best;
         }
