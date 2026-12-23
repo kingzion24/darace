@@ -389,10 +389,16 @@ namespace Darace.Sim
             if (!seen) seenTicks = 0;
         }
 
+        /// <summary>Every twelve metres, the place to put a stuck vehicle back to: here, or the road beside it when it drives on the grass. The last but one counts, so that it is not put back into the same trouble.</summary>
+        void Remember()
+        {
+            double gap = World.RoadGapAt(X, Y, Level, out double nx, out double ny, out int strip), x = X, y = Y, hx = Hx, hy = Hy; if (strip < 0 || gap >= World.Verge || StripUnder < 0 && Level > World.Reach) return;
+            if (gap > -1) { x -= nx * (gap + 1.5); y -= ny * (gap + 1.5); World.Along(strip, x, y, out hx, out hy); if (hx * Hx + hy * Hy < 0) { hx = -hx; hy = -hy; } }
+            safeX = nextX; safeY = nextY; safeHx = nextHx; safeHy = nextHy; safeLevel = nextLevel; nextLevel = Level; nextX = x; nextY = y; nextHx = hx; nextHy = hy;
+        }
         void Rescue(Input input)
         {
-            if (StripUnder >= 0 && World.RoadGapAt(X, Y, Level, out _, out _) < -1 && Tick % 60 == 0 && Speed > 6)
-            { safeX = nextX; safeY = nextY; safeHx = nextHx; safeHy = nextHy; safeLevel = nextLevel; nextLevel = Level; nextX = X; nextY = Y; nextHx = Hx; nextHy = Hy; }
+            if ((X - nextX) * (X - nextX) + (Y - nextY) * (Y - nextY) > 144) Remember();
             double v2 = Vx * Vx + Vy * Vy; stuckTicks = v2 < 4 && (input & Input.Gas) != 0 && (input & Input.Brake) == 0 && Held <= 0 && Down <= 0 ? stuckTicks + 1 : 0;
             // caught in a corner between walls beside the road: six seconds of trying without getting anywhere
             if (Ground == 0 || Held > 0 || Down > 0 || Math.Abs(X - triedX) + Math.Abs(Y - triedY) > 9) { triedX = X; triedY = Y; tried = 0; } else if ((input & (Input.Gas | Input.Brake)) != 0) tried++;

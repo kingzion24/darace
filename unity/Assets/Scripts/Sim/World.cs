@@ -351,6 +351,7 @@ namespace Darace.Sim
         /// <summary>The same, counting only roads on the floor you are on.</summary>
         public double RoadGapAt(double x, double y, double level, out double nx, out double ny) => Gap(x, y, -1, out _, out nx, out ny, level);
         /// <summary>The same, and which road that is.</summary>
+        public double RoadGapAt(double x, double y, double level, out double nx, out double ny, out int strip) => Gap(x, y, -1, out strip, out nx, out ny, level);
         public double RoadGapExcept(double x, double y, int skip, out int strip) => Gap(x, y, skip, out strip, out _, out _);
         public double RoadGapExcept(double x, double y, int skip, double level = -1) => Gap(x, y, skip, out _, out _, out _, level);
         /// <summary>Which way a road runs at the place on it nearest to a point.</summary>

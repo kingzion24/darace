@@ -60,16 +60,16 @@ class Program
     /// <summary>The score server leaves out the buildings nobody can hit. A driver who often leaves the road, among trees and houses, must get the same time from it.</summary>
     static void Swerving(World w, World server)
     {
-        int same = 0, other = 0, cut = w.Buildings.Length - server.Buildings.Length; for (int v = 0; v < 3; v++) for (int way = 0; way < 3; way++)
+        double back = 0; int same = 0, other = 0, cut = w.Buildings.Length - server.Buildings.Length; for (int v = 0; v < 3; v++) for (int way = 0; way < 3; way++)
         {
             var r = new Race(w, 0, v); var bot = new Bot(r, way) { Care = 0.9 }; var rec = new Replay(); uint luck = (uint)(v * 31 + way * 7 + 106); int left = 0; Input pull = Input.None; while (!r.Finished && r.Tick < Race.MaxTicks)
             {
                 var i = bot.Next(); luck = luck * 1664525u + 1013904223u; if (left > 0) { left--; i = (i & ~(Input.Left | Input.Right)) | pull; } else if ((luck >> 8) % 500 == 0) { left = 25 + (int)((luck >> 20) % 40); pull = (luck >> 5) % 2 == 0 ? Input.Left : Input.Right; }
-                rec.Add(i); r.Step(i);
+                rec.Add(i); double x = r.X, y = r.Y; r.Step(i); foreach (var e in r.Events) if (e.Kind == EventKind.Rescue) back = Math.Max(back, Math.Sqrt((x - r.X) * (x - r.X) + (y - r.Y) * (y - r.Y)));
             }
             var check = new Race(server, 0, v); foreach (var k in Replay.Decode(rec.ToBytes())) for (int i = 0; i < k.Value; i++) check.Step(k.Key); if (check.Tick == r.Tick && check.X == r.X && check.Y == r.Y) same++; else other++; // compared also when it never got there
         }
-        Check(other == 0 && cut > 0, $"the score server, with {cut} buildings fewer, follows a swerving driver exactly ({same} drives the same, {other} not)");
+        Check(other == 0 && cut > 0, $"the score server, with {cut} buildings fewer, follows a swerving driver exactly ({same} drives the same, {other} not)"); Check(back < 60, $"a stuck vehicle is put back close by (at most {back:0} m away)");
     }
     /// <summary>Drives past every policeman, wrong way, too fast and politely, starting at different moments of his looking about.</summary>
     static void Police(World w)
