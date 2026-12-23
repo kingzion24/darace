@@ -50,7 +50,8 @@ namespace Darace
         {
             int v = ++visit; void Show(RoadsReply r) => hud.Briefing(r, WayIndex, k => { WayIndex = k; Show(r); }, StartSolo); Show(null); StartCoroutine(Api.Get<RoadsReply>("api/roads?route=" + RouteIndex, r => { if (v == visit && r != null) Show(r); }));
         }
-        public void WithName(Action then) { if (Api.Name != "") then(); else Web.Ask("What should we call you?", "", 14, false, n => { Api.Name = Tidy(n); then(); }); }
+        /// <summary>Asks for a name when there is none yet. Without: what to do when the player closes the question; nothing if left out.</summary>
+        public void WithName(Action then, Action without = null) { if (Api.Name != "") then(); else Web.Ask("What should we call you?", "", 14, false, n => { Api.Name = Tidy(n); then(); }, without); }
         public void ChangeName() => Web.Ask("What should we call you?", Api.Name, 14, false, n => { Api.Name = Tidy(n); if (mode == Mode.Done) Submit(); });
         static string Tidy(string n) { n = (n ?? "").Trim(); return n == "" ? "Dereva" : n.Length > 14 ? n.Substring(0, 14) : n; }
 
@@ -146,7 +147,7 @@ namespace Darace
 
         void Finish()
         {
-            mode = Mode.Done; lastMs = (int)(race.Tick * 1000L / Race.Hz); Sound.Go(); int v = visit; hud.Results(lastMs, null, true, inRoom ? roomNow : null, Share); WithName(() => { if (v == visit) Submit(); });
+            mode = Mode.Done; lastMs = (int)(race.Tick * 1000L / Race.Hz); Sound.Go(); int v = visit; hud.Results(lastMs, null, true, inRoom ? roomNow : null, Share); void Send() { if (v == visit) Submit(); } WithName(Send, Send); // without a name the score server writes "Dereva"
         }
         /// <summary>Sends the race to the score server. Also the button "Send again" when that did not work.</summary>
         public void Submit()
