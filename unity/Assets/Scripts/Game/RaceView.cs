@@ -183,7 +183,7 @@ namespace Darace
         void Circle(Vector2 p, Vector2 d, float t)
         {
             if (ring == null) ring = Clear(p, d); float turn = Mathf.SmoothStep(0, 1, t) * Steps, part = turn - Mathf.Floor(turn); int i = (int)turn % Steps; float far = Mathf.Lerp(ring[i], ring[(i + 1) % Steps], part);
-            var way = Way(d, turn); var at = p + way * far; var pos = new Vector3(at.x, at.y, -RingHeight(far)); var turned = Quaternion.LookRotation(new Vector3(p.x, p.y, -4.6f) - pos, Art.Up);
+            var way = Way(d, turn); var at = p + way * far; var pos = new Vector3(at.x, at.y, -RingHeight(far)); var turned = Quaternion.LookRotation(new Vector3(p.x, p.y, -1.6f - far * 0.115f) - pos, Art.Up);
             float home = Mathf.SmoothStep(0, 1, (t - 0.85f) / 0.15f); var c = cam.transform; c.position = Vector3.Lerp(pos, c.position, home); c.rotation = Quaternion.Slerp(turned, c.rotation, home);
         }
         /// <summary>Directions round the vehicle, from right behind it.</summary>
