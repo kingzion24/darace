@@ -132,6 +132,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 
 - `unity/Assets/Scripts/Sim` is the race itself: plain C# with no Unity in it. The game and the server run the same files.
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused.
+- A race can last 20 minutes (`MaxTicks` in `Race.cs`). The game warns two minutes before and then ends it, because the server drives every race again and takes nothing longer.
 - `tools/data/ways.mjs` searches the road network for three ways between the two places and times them. The game suggests the middle one.
 - Each race has its own town, 700 metres round its three roads, so a phone loads one and not all eight. The score server loads them all.
 - A race opens with 10 seconds at the starting point: the camera circles the vehicle and the screen names the place, the street and the nearest landmark, then 3, 2, 1. It comes closer where buildings stand close. Playing alone you can skip to the countdown.
@@ -139,7 +140,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - The ground has the real hills of Dar: Morogoro Road climbs from Ubungo to Kibo and Baruti, drops to Bucha and climbs again to Kimara Korogwe. Going up costs speed, going down gives it. Everything stands on the same ground (`World.Ground`), so a road cannot be higher or lower than the land beside it, also in a bend.
 - The mwendokasi lanes are light grey concrete slabs with a joint every five metres (`Concrete` and `Markings` in `MapMesh.cs`); the other roads are tarmac.
 - Flyovers have a road on top and a road below, and you can drive both. At Ubungo, Morogoro Road goes over the junction on one level, another road goes over it on a second, and the slip roads stay on the ground. A vehicle knows which level it is on (`Race.Level`, which never changes in a step, also in a bend or where ramps part), and traffic, police and kerbs on another level do not touch it.
-- You can leave the road over the kerb, with a bump, and drive on the paving, grass and earth: to cut a corner, or to pass traffic. It is looser, bumpier and somewhat slower than tarmac. For five metres nothing holds you. After that the ground gets softer and turns you back, and the last metre before a wall does the same, so there is no invisible wall. Trees, poles and stalls are solid. Flyovers and ramps keep a solid edge. Caught between walls for six seconds, you are put back on the road. Leaves and umbrellas between the camera and the vehicle become see-through (`Window` in `Darace.cginc`).
+- You can leave the road over the kerb, with a bump, and drive on the paving, grass and earth: to cut a corner, or to pass traffic. It is looser, bumpier and somewhat slower than tarmac. For five metres nothing holds you. After that the ground gets softer and turns you back, and the last metre before a wall does the same, so there is no invisible wall. Trees, poles and stalls are solid. Flyovers and ramps keep a solid edge. Caught between walls for six seconds, you are put back on the road close by. Leaves and umbrellas between the camera and the vehicle become see-through (`Window` in `Darace.cginc`).
 - Behind the front row of buildings stand a second and a third, as dense as the city is. They have walls and a roof and nothing else, so they cost little to draw. The few that stand near a road are solid, like the front row.
 - The town's cars steer with their front wheels, and the back wheels roll after them, so they never slide or turn on the spot. They slow down for a corner, swing out before a tight one, keep a gap, stop at red lights and wait at the side of their lane. When you come to a junction, whoever would hit you brakes late and lets you pass closely, or hurries out of your way.
 - Cars too far away to be seen are moved on only every eighth step (`Rest` in `Traffic.cs`). That is most of the work of a race, for the phone and for the server.
@@ -154,7 +155,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - On the map screen, each person counts once for each road they finished on.
 - The camera rides low behind the vehicle. Trees and people are built only when you come near them, to keep phones fast.
 - `art/topdown` holds the first, top-down drawings of the vehicles and town. The game no longer loads them; use them for posters and posts.
-- Ghosts are the real drives of earlier players. A race loads up to 60; the server allows 200.
+- Ghosts are the real drives of earlier players. A race loads up to 60; the server allows 200. Only the nearest six carry a name (`Names` in `RaceView.cs`), and they fade when they stand between the camera and you.
 - In a code race (up to four people), whoever falls too far behind the group is out. The next race with the same code can start when nobody is driving any more, and the lobby shows who still is.
 
 Checks: `dotnet run -c Release --project sim-tests` drives every race with every vehicle.
