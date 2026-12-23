@@ -179,13 +179,14 @@ namespace Darace
             camPos = Vector2.Lerp(camPos, p, 1 - Mathf.Exp(-dt * 18)); if (race.Drifting) d = Vector2.Lerp(d, flow, 0.55f).normalized; // look where it is going, so you see it slide
             camDir = Vector2.Lerp(camDir, d, 1 - Mathf.Exp(-dt * (cinematic ? 1.5f : 5f))); camDir = camDir.sqrMagnitude < 0.01f ? d : camDir.normalized;
             float want = Config.CameraBack[Kind], up = Config.CameraUp[Kind]; if (cinematic) { want *= 1.3f; up *= 1.5f; }
-            float free = 3; while (free < want && !Inside(camPos - camDir * (free + 1), up)) free += 0.5f; free = Mathf.Min(free, want); // come closer rather than go through a wall
-            back = free < back ? Mathf.Lerp(back, free, 1 - Mathf.Exp(-dt * 20)) : Mathf.Lerp(back, free, 1 - Mathf.Exp(-dt * 3));
-            shake = Mathf.Max(0, shake - dt * 2.4f); var jog = Random.insideUnitSphere * shake * shake * 0.5f; var at = camPos - camDir * back; var see = camPos + camDir * 9;
+            float free = 0; while (free < want && !Inside(camPos - camDir * (free + 1), up - Mathf.Max(0, duck))) free += 0.5f; free = Mathf.Min(free, want); // come closer rather than go through a wall
+            back = free < back ? Mathf.Lerp(back, free, 1 - Mathf.Exp(-dt * 20)) : Mathf.Lerp(back, free, 1 - Mathf.Exp(-dt * 3)); if (back > free + 1) back = free + 1; // never behind the wall, not even for a moment
+            float close = Mathf.Clamp01(1.2f - back / 4); up += close * 2.6f; // with a wall right behind, it looks down on you from above
+            shake = Mathf.Max(0, shake - dt * 2.4f); var jog = Random.insideUnitSphere * shake * shake * 0.5f; var at = camPos - camDir * back; float far = Mathf.Lerp(9, 2.8f, close); var see = camPos + camDir * far;
             // the camera takes only half of the slope, so that you see the road rise or fall away in front of you
             float under = Mathf.Max(height - grade * back * 0.5f, Ground(at) - up + 1.2f); float over = 0; for (float t = -3; t <= back; t += 1.5f) { var q = camPos - camDir * t; over = Mathf.Max(over, under + up - (Ground(q) + (float)race.World.RoofAt(q.x, -q.y, race.Level) - 0.5f)); }
             duck = Mathf.Lerp(duck, over, 1 - Mathf.Exp(-dt * (over > duck ? 14 : 4))); var pos = High(at, under + up - duck) + jog; // stoop under a flyover instead of going through it
-            cam.transform.position = pos; cam.transform.rotation = Quaternion.LookRotation(High(see, height + grade * 9 * 0.5f + 1.6f) - pos, Art.Up);
+            cam.transform.position = pos; cam.transform.rotation = Quaternion.LookRotation(High(see, height + grade * far * 0.5f + 1.6f - close * 0.8f) - pos, Art.Up);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, Mathf.Clamp(2 * Mathf.Atan(0.36f / cam.aspect) * Mathf.Rad2Deg, 52, Config.CameraWide) + speed / 40 * 9 + (race.Boost > 0 ? 5 : 0), 1 - Mathf.Exp(-dt * 4));
         }
         // ---- the look round before the start ----
