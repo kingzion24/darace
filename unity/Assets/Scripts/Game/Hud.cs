@@ -145,7 +145,7 @@ namespace Darace
 
         public void Tick(Race race, RaceView view, Sim.Input input, int position, int of)
         {
-            if (!clock) return; clock.text = Config.Clock((int)(race.Tick * 1000L / Race.Hz)); speed.text = Mathf.RoundToInt((float)Math.Max(0, race.Speed) * 3.6f) + " km/h"; gear.text = race.Down > 0 ? "" : race.Speed < -0.3 ? "Reverse" : "Gear " + (race.Gear + 1); place.text = of > 1 ? $"{position} of {of}" : ""; place.transform.parent.gameObject.SetActive(of > 1);
+            if (!clock) return; clock.text = Config.Clock((int)(race.Tick * 1000L / Race.Hz)); speed.text = Mathf.RoundToInt((float)Math.Abs(race.Speed) * 3.6f) + " km/h"; gear.text = race.Down > 0 ? "" : race.Speed < -0.3 ? "Reverse" : "Gear " + (race.Gear + 1); place.text = of > 1 ? $"{position} of {of}" : ""; place.transform.parent.gameObject.SetActive(of > 1);
             string s = race.StripUnder >= 0 ? race.World.Strips[race.StripUnder].Name : ""; string area = Area(race); if (area != "") s = s == "" ? area : s + ", " + area; if (s != "") street.text = s; street.transform.parent.gameObject.SetActive(street.text != "");
             Lit(left, (input & Sim.Input.Left) != 0); Lit(right, (input & Sim.Input.Right) != 0); Lit(gas, (input & Sim.Input.Gas) != 0); Lit(brake, (input & Sim.Input.Brake) != 0); if (Time.time > bannerUntil && banner.text != "") banner.text = sub.text = "";
             // the nearest policeman ahead or close by, and whether he is looking your way
