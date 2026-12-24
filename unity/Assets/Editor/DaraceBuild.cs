@@ -12,14 +12,20 @@ public static class DaraceBuild
     public static void Web()
     {
         if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.WebGL, BuildTarget.WebGL)) { EditorUtility.DisplayDialog("Web Build Support is missing", "In Unity Hub open Installs, choose Add modules for this Unity version, tick Web Build Support, then try again.", "OK"); return; }
-        PlayerSettings.companyName = Darace.Config.Studio; PlayerSettings.productName = Darace.Config.GameName;
-        PlayerSettings.WebGL.template = "PROJECT:Darace"; PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip; PlayerSettings.WebGL.decompressionFallback = false; PlayerSettings.WebGL.dataCaching = true;
-        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly; PlayerSettings.WebGL.nameFilesAsHashes = true; PlayerSettings.runInBackground = true; PlayerSettings.colorSpace = ColorSpace.Linear; PlayerSettings.SplashScreen.show = false;
-        EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC; // the kind of picture phones can use directly
+        Settings();
         string folder = Path.GetFullPath(Path.Combine(Application.dataPath, "../../web")); if (Directory.Exists(Path.Combine(folder, "Build"))) Directory.Delete(Path.Combine(folder, "Build"), true);
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Scene }, locationPathName = folder, target = BuildTarget.WebGL, options = BuildOptions.None });
         if (report.summary.result == BuildResult.Succeeded) { Debug.Log("Web game ready in " + folder); EditorUtility.RevealInFinder(Path.Combine(folder, "index.html")); }
         else Debug.LogError("The web build failed. See the errors above.");
+    }
+
+    /// <summary>The settings of the web version. Unity Build Automation (Unity's own cloud) calls this before it builds: write DaraceBuild.Settings in the build target's Pre-Export Method.</summary>
+    public static void Settings()
+    {
+        PlayerSettings.companyName = Darace.Config.Studio; PlayerSettings.productName = Darace.Config.GameName;
+        PlayerSettings.WebGL.template = "PROJECT:Darace"; PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip; PlayerSettings.WebGL.decompressionFallback = false; PlayerSettings.WebGL.dataCaching = true;
+        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly; PlayerSettings.WebGL.nameFilesAsHashes = true; PlayerSettings.runInBackground = true; PlayerSettings.colorSpace = ColorSpace.Linear; PlayerSettings.SplashScreen.show = false;
+        EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC; // the kind of picture phones can use directly
     }
 
     [MenuItem("Darace/Open main scene")]
