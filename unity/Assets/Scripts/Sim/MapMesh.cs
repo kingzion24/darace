@@ -113,7 +113,7 @@ namespace Darace.Sim
                     if (was)
                     {
                         bool high = isOpen && wasOpen; if (high) { int q = Q(edge[0], edge[1], wz - Thick, 0, grey); Q(now[0], now[1], z - Thick, Step, grey); Q(now[2], now[3], z - Thick, Step + 9, grey); Q(edge[2], edge[3], wz - Thick, 9, grey); c.Quad(q, q + 1, q + 2, q + 3); }
-                        else if (isOpen || wasOpen) { double qz = (isOpen ? wz : z) - 0.05; var at = isOpen ? edge : now; int q = Q(at[0], at[1], -0.3, 0, pale); Q(at[0], at[1], qz - 0.02, 0, pale); Q(at[2], at[3], qz - 0.02, 2 * h, pale); Q(at[2], at[3], -0.3, 2 * h, pale); c.Quad(q, q + 1, q + 2, q + 3); }
+                        else if (isOpen || wasOpen) { double qz = (isOpen ? wz : z) - Thick; /* only up to the underside of the slab: Earth.shader draws the slab a little further away, so a wall just below the road would show through it */ var at = isOpen ? edge : now; int q = Q(at[0], at[1], -0.3, 0, pale); Q(at[0], at[1], qz, 0, pale); Q(at[2], at[3], qz, 2 * h, pale); Q(at[2], at[3], -0.3, 2 * h, pale); c.Quad(q, q + 1, q + 2, q + 3); }
                         for (int e = 0; e < 2; e++)
                         {
                             if (!open[e] || !free[e]) continue; double o = e == 0 ? 1 : -1, ix = -ty * -o * 0.28, iy = tx * -o * 0.28, d0 = d - Step; double ax = edge[2 * e], ay = edge[2 * e + 1], bx = now[2 * e], by = now[2 * e + 1], la = high ? wz - Thick : -0.3, lb = high ? z - Thick : -0.3; double tall = high && z <= Open && wz <= Open ? 0.14 : 0.95;
