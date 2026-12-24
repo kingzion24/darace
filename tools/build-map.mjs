@@ -271,6 +271,18 @@ const put = (m, x, y, v) => { const k = cell(x, y); (m.get(k) || m.set(k, new Se
 for (const s of strips) for (let i = 1; i < s.p.length; i++) { const g = [s.p[i - 1], s.p[i], s.hw, s]; for (const q of resample([g[0], g[1]], 8)) put(segs, q[0], q[1], g); }
 const around = (m, x, y, far = 1) => { const o = new Set(), cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); for (let i = -far; i <= far; i++) for (let j = -far; j <= far; j++) { const c = m.get(cellKey(cx + i, cy + j)); if (c) for (const v of c) o.add(v); } return o; };
 const road1 = p => { let m = 99, r = null; for (const g of around(segs, p[0], p[1])) { const d = segDist(p, g[0], g[1]) - g[2]; if (d < m) m = d, r = g; } return [m, r]; }, roadGap = p => road1(p)[0];
+// A platform is straight and its road may bend, and side streets pass its ends: move, turn or shorten each one until no part of it lies on a road.
+for (const z of stations) if (z.gap) {
+  let best = null; const half = z.w, reach = half + 8;
+  for (let d = z.d; d > 0.75; d -= 0.1) for (const from of [0, -8, 8]) for (let turn = -4; turn <= 4; turn++) for (let off = -0.8; off < 0.9; off += 0.2) {
+    const a = turn * Math.PI / 360, ux = z.ux * Math.cos(a) - z.uy * Math.sin(a), uy = z.uy * Math.cos(a) + z.ux * Math.sin(a), at = s => [z.x + ux * s - uy * off, z.y + uy * s + ux * off], clear = s => { const [x, y] = at(s); return [-d, 0, d].every(b => roadGap([x - uy * b, y + ux * b]) > 0.02); };
+    if (!clear(from)) continue; let lo = from, hi = from; while (hi < reach && clear(hi + 0.5)) hi += 0.5; while (lo > -reach && clear(lo - 0.5)) lo -= 0.5;
+    const w = (hi - lo) / 2, score = Math.min(w, half) - (z.d - d) * 12 - Math.abs(off) - Math.abs(turn) * 0.2 - Math.abs(from) * 0.2; if (w >= 6 && (!best || score > best.score)) best = { score, w: Math.min(w, half), p: at(lo + Math.max(Math.min(w, half), Math.min(2 * w - Math.min(w, half), -lo))), ux, uy, d };
+  }
+  if (!best) { console.log('no room for station', z.n || '?', Math.round(z.x), Math.round(z.y)); z.gap = 0; continue; }
+  if (best.w < half - 3 || z.d - best.d > 0.3) console.log('station', z.n || '?', 'made smaller:', half.toFixed(0), 'to', best.w.toFixed(0), 'long,', z.d.toFixed(1), 'to', best.d.toFixed(1), 'wide (half)');
+  [z.x, z.y] = best.p; z.ux = best.ux; z.uy = best.uy; z.w = best.w; z.d = best.d;
+}
 const inPoly = (p, g) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) if ((g[i][1] > p[1]) !== (g[j][1] > p[1]) && p[0] < (g[j][0] - g[i][0]) * (p[1] - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]) c = !c; return c; };
 
 // ---- the real coastline, kept off the widened roads ----------------------------------------------------
@@ -670,12 +682,16 @@ const left = [];
 }
 
 // ---- street signs where two differently named streets meet, on the corner --------------------------
+// A sign stands on the corner that the three roads of the races stay away from most, because a driver cuts the corner he turns at. Close to those roads there is never a wall right behind it, where a vehicle would get stuck between the two. Against a wall it stands close to the kerb, elsewhere further back.
+const paths = new Map(); for (const r of routes) for (const p of resample(r.p, 3)) put(paths, p[0], p[1], p);
+const passed = q => { let m = CELL; for (const p of around(paths, q[0], q[1])) m = Math.min(m, dist(p, q)); return m; };
 const signs = []; for (const c of CROSSINGS) if (c.n && c.at.length) { const [s, m] = c.at.find(([s]) => /trunk|primary|secondary/.test(s.c)) || c.at[0], f = resample(s.p, 2), i = f.reduce((b, p, k) => dist(p, m) < dist(f[b], m) ? k : b, 0); for (let k = Math.max(1, i - 20); k > 1; k--) { const t = along(f, k), q = [f[k][0] + t[1] * (s.hw + 1.4), f[k][1] - t[0] * (s.hw + 1.4)]; if (s.lift?.(f[k]) > 0.05 || roadGap(q) < 0.3) continue; signs.push({ n: c.n, q, t }); break; } }
 for (const [i, a] of strips.entries()) if (a.n && a.c !== 'service') for (const b of strips.slice(i + 1)) if (b.n && b.n !== a.n && b.c !== 'service') {
   let hit; for (const p of resample(a.p, 3)) { const d = lineDist(p, b.p); if (d < 2.5 && (!hit || d < hit.d)) hit = { d, p }; } if (!hit) continue;
   for (const [s, o] of [[a, b], [b, a]]) {
     const f = resample(s.p, 3); let k = 0; f.forEach((p, j) => { if (dist(p, hit.p) < dist(f[k], hit.p)) k = j; }); const u = f[Math.max(0, k - 2)], v = f[Math.min(f.length - 1, k + 2)], L = dist(u, v) || 1, t = [(v[0] - u[0]) / L, (v[1] - u[1]) / L];
-    spot: for (const e of [1, -1]) for (const c of [1, -1]) { const q = [hit.p[0] + t[0] * e * (o.hw + 7) - t[1] * c * (s.hw + 1.4), hit.p[1] + t[1] * e * (o.hw + 7) + t[0] * c * (s.hw + 1.4)]; if (roadGap(q) > 0.3 && signs.every(z => dist(z.q, q) > 9 && (z.n !== names0(s) || dist(z.q, q) > 45))) { signs.push({ n: names0(s), q, t }); break spot; } }
+    let spot; for (const e of [1, -1]) for (const c of [1, -1]) for (const back of [2.4, 1.4]) { const q = [hit.p[0] + t[0] * e * (o.hw + 7) - t[1] * c * (s.hw + back), hit.p[1] + t[1] * e * (o.hw + 7) + t[0] * c * (s.hw + back)], far = passed(q); if (roadGap(q) > (back > 2 ? 2 : 0.3) && free({ x: q[0], y: q[1], ux: 1, uy: 0, w: 0.2, d: 0.2 }, far > 6 ? 0.3 : 1.8) && (!spot || far > spot.far) && signs.every(z => dist(z.q, q) > 9 && (z.n !== names0(s) || dist(z.q, q) > 45))) spot = { q, far }; }
+    if (spot) signs.push({ n: names0(s), q: spot.q, t });
   }
 }
 function names0(s) { return s.n; }

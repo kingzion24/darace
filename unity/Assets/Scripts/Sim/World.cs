@@ -77,8 +77,8 @@ namespace Darace.Sim
         public double Floor = double.NaN; /// <summary>In the row behind: only looked at, drawn simply, never hit.</summary>
         public bool Behind; }
     public class Way { public string Name; public double Km; public int Seconds; public Polyline Line; }
-    /// <summary>A race from A to B with three suggested roads, quickest first. The game suggests the middle one. Any street counts: only the finish matters.</summary>
-    public class Route { public string Id, From, To; public Way[] Ways; public Way Suggested => Ways[Ways.Length / 2]; public double FinishX, FinishY; }
+    /// <summary>A race from A to B with three suggested roads, quickest first. The game suggests one that is clearly slower than the quickest: the middle one, or the last when the middle one is less than 8% slower. Any street counts: only the finish matters.</summary>
+    public class Route { public string Id, From, To; public Way[] Ways; public Way Suggested => Ways[Ways[1].Seconds >= Ways[0].Seconds * 1.08 ? 1 : 2]; public double FinishX, FinishY; }
 
     /// <summary>A traffic policeman. X, Y is a spot on the road, T the way its traffic goes, and Px, Py where he stands at the kerb.</summary>
     public class PoliceZone { public double X, Y, Tx, Ty, Px, Py; }

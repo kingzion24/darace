@@ -2,19 +2,19 @@ using System;
 
 namespace Darace.Sim
 {
-    /// <summary>Draws the briefing map: all streets, with only the suggested (middle) road marked. Pixels are RGBA, bottom row first.</summary>
+    /// <summary>Draws the briefing map: all streets, with the three roads in grey and one line in red: the road picked, or what the player drove. Pixels are RGBA, bottom row first.</summary>
     public class MapPicture
     {
         public readonly int W, H; public readonly byte[] Pixels; double x0, y0, k;
 
-        public MapPicture(World w, Route r, int width, int height, int picked = 1)
+        public MapPicture(World w, Route r, int width, int height, Polyline red)
         {
             W = width; H = height; Pixels = new byte[W * H * 4]; double ax = 1e9, ay = 1e9, bx = -1e9, by = -1e9;
             foreach (var q in r.Ways) { ax = Math.Min(ax, q.Line.MinX); ay = Math.Min(ay, q.Line.MinY); bx = Math.Max(bx, q.Line.MaxX); by = Math.Max(by, q.Line.MaxY); }
             k = Math.Min((W - 150) / (bx - ax), (H - 150) / (by - ay)); x0 = (ax + bx) / 2 - W / 2.0 / k; y0 = (ay + by) / 2 - H / 2.0 / k;
             for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) Set(j * W + i, w.InWater(x0 + i / k, y0 + (H - 1 - j) / k) ? 0x7CC4C4u : 0xF1DFBCu);
             foreach (var s in w.Strips) if (s.Class != "service") Stroke(s.Line, Math.Max(1.6, s.Half * k), 0xFFFFFF);
-            for (int i = 0; i < r.Ways.Length; i++) if (i != picked) { Stroke(r.Ways[i].Line, 5, 0x14182B); Stroke(r.Ways[i].Line, 3, 0x8FA6B4); } Stroke(r.Ways[picked].Line, 8, 0x14182B); Stroke(r.Ways[picked].Line, 5, 0xE8452C);
+            foreach (var v in r.Ways) if (v.Line != red) { Stroke(v.Line, 5, 0x14182B); Stroke(v.Line, 3, 0x8FA6B4); } Stroke(red, 8, 0x14182B); Stroke(red, 5, 0xE8452C);
         }
         /// <summary>Where a game position lands on the picture, 0..1 from bottom left.</summary>
         public void Find(double x, double y, out float u, out float v) { u = (float)((x - x0) * k / W); v = (float)(1 - (y - y0) * k / H); }
