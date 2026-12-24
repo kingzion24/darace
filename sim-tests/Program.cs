@@ -26,6 +26,7 @@ class Program
     static void Town(World w, World server, RaceInfo info)
     {
         Say($"---- {info.from} to {info.to}: {w.Strips.Length} streets, {w.Buildings.Length} buildings"); Check(w.Routes[0].Id == info.id, "the map is the one the menu names"); Lights(w); double wide = w.Strips.Max(s => Math.Max(Math.Max(w.MidX - s.Line.MinX, s.Line.MaxX - w.MidX), Math.Max(w.MidY - s.Line.MinY, s.Line.MaxY - w.MidY))); Check(wide + 20 < short.MaxValue / 4.0 && server.MidX == w.MidX && server.MidY == w.MidY, $"ghosts can be stored everywhere on the map ({wide:0} m from its middle, at most {short.MaxValue / 4} fit)");
+        var took = new double[3];
         for (int route = 0; route < w.Routes.Length; route++) for (int v = 0; v < 3; v++)
         {
             var best = (t: int.MaxValue, b: new byte[0], crash: 0, slip: 0, resc: 0, top: 0.0);
@@ -35,16 +36,17 @@ class Program
                 while (!r.Finished && r.Tick < Slowest) { var i = bot.Next(); rec.Add(i); r.Step(i); top = Math.Max(top, r.Speed); foreach (var e in r.Events) { if (e.Kind == EventKind.Crash) crash++; if (e.Kind == EventKind.Slip) slip++; if (e.Kind == EventKind.Rescue) { resc++; Say($"   rescue t={r.Tick} at {e.X:0},{e.Y:0}"); } } }
                 if (r.Finished && r.Tick < best.t) best = (r.Tick, rec.ToBytes(), crash, slip, resc, top);
             }
-            string id = w.Routes[route].Id + "/" + VehicleSpec.All[v].Id;
+            took[0] += best.t; string id = w.Routes[route].Id + "/" + VehicleSpec.All[v].Id;
             Check(best.t < Slowest, $"{id} finishes: {best.t / 60.0:0.00}s, {best.crash} crashes, {best.slip} slips, {best.resc} rescues, top {best.top:0} m/s, replay {best.b.Length} bytes");
-            for (int way = 1; way < 3; way++) { var r = new Race(w, route, v); var bot = new Bot(r, way) { Care = 0.9 }; while (!r.Finished && r.Tick < Slowest) r.Step(bot.Next()); Check(r.Finished, $"{id} via {w.Routes[route].Ways[way].Name}: {r.Tick / 60.0:0.0}s"); }
+            for (int way = 1; way < 3; way++) { var r = new Race(w, route, v); var bot = new Bot(r, way) { Care = 0.9 }; while (!r.Finished && r.Tick < Slowest) r.Step(bot.Next()); took[way] += r.Tick; Check(r.Finished, $"{id} via {w.Routes[route].Ways[way].Name}: {r.Tick / 60.0:0.0}s"); }
             var free = new Race(w, route, v, false); var fb = new Bot(free); while (!free.Finished && free.Tick < Slowest) free.Step(fb.Next());
             Say($"      empty road: {free.Tick / 60.0:0.00}s");
             if (best.b.Length == 0) continue;
             var sw = Stopwatch.StartNew(); int again = Replay.Verify(server, route, v, best.b); Check(again == best.t, $"{id} replays to the same tick on the score server ({sw.ElapsedMilliseconds} ms)");
             Check(Replay.Verify(w, route, (v + 1) % 3, best.b) != best.t, id + " replay does not count for another vehicle");
         }
-        Patience(w, server); Swerving(w, server); Police(w); Crashes(w); Pedals(w); Cars(w); Jams(w); Steering(w); Guides(w); Hills(w); Flyovers(w); Beside(w); Mwendokasi(w);
+        int told = Array.IndexOf(w.Routes[0].Ways, w.Routes[0].Suggested); double most = took.Min(); Check(took[told] > most * 1.02, $"another road is faster than the suggested {w.Routes[0].Suggested.Name}, by {(took[told] / most - 1) * 100:0}% on average");
+        Platforms(w); Patience(w, server); Swerving(w, server); Police(w); Crashes(w); Pedals(w); Cars(w); Jams(w); Steering(w); Guides(w); Hills(w); Flyovers(w); Beside(w); Mwendokasi(w);
         Check(Replay.Verify(w, 0, 0, new byte[] { 255, 255, 255, 255, 255, 255 }) == -1, "garbage replay is refused");
         Check(Replay.Verify(w, 0, 0, new byte[] { 80 }) == -1, "unfinished replay is refused");
     }
@@ -265,6 +267,16 @@ class Program
         Check(left > tries * 0.3 && far < World.Verge + 0.6, "you can leave the road, but not get far from it"); Check(inside == 0 && wet == 0 && hops == 0 && fell == 0, "beside the road nobody ends up in a wall, in the sea or off a bridge"); Check(stuck <= tries / 50, "and nobody gets stuck there");
     }
     /// <summary>Where a road has mwendokasi, its two lanes run on without a gap, and there is a station every so often.</summary>
+    /// <summary>No station platform lies on a road or a bus lane.</summary>
+    static void Platforms(World w)
+    {
+        double least = 99; string where = ""; foreach (var z in w.Data.stops)
+        {
+            double l = Math.Sqrt((double)z.tx * z.tx + (double)z.ty * z.ty), tx = z.tx / l, ty = z.ty / l; for (double a = -z.w / 10.0; a <= z.w / 10.0; a += 0.5) for (int side = -1; side < 2; side++)
+            { double b = side * z.d / 10.0, g = w.RoadGap(z.x / 10.0 + tx * a - ty * b, z.y / 10.0 + ty * a + tx * b, out _); if (g < least) { least = g; where = z.n; } }
+        }
+        Check(least > -0.2, $"no station stands on a road ({w.Data.stops.Length} stations, the closest {least:0.0} m: {where})");
+    }
     static void Mwendokasi(World w)
     {
         var line = w.Routes[0].Ways.Select(q => new RouteTracker(q)).ToArray(); bool Near(double x, double y) { foreach (var q in line) { q.S = 0; q.Update(x, y); if (q.Off < 60) return true; } return false; } // the other roads end at the edge of the map

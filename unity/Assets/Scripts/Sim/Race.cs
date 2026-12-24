@@ -69,7 +69,7 @@ namespace Darace.Sim
     public partial class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 24;
+        public const int Version = 25;
         /// <summary>Ticks in a second, and the longest a race can last: the game stops it there, and the score server takes nothing longer.</summary>
         public const int Hz = 60, MaxTicks = Hz * 60 * 20;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
@@ -389,11 +389,11 @@ namespace Darace.Sim
             if (!seen) seenTicks = 0;
         }
 
-        /// <summary>Every twelve metres, the place to put a stuck vehicle back to: here, or the road beside it when it drives on the grass. The last but one counts, so that it is not put back into the same trouble.</summary>
+        /// <summary>Every twelve metres, the place to put a stuck vehicle back to: here, or the road beside it when it drives on the grass. On the open ground under a flyover, with no road on this floor close by, it is the ground itself. The last but one counts, so that it is not put back into the same trouble.</summary>
         void Remember()
         {
-            double gap = World.RoadGapAt(X, Y, Level, out double nx, out double ny, out int strip), x = X, y = Y, hx = Hx, hy = Hy; if (strip < 0 || gap >= World.Verge || StripUnder < 0 && Level > World.Reach) return;
-            if (gap > -1) { x -= nx * (gap + 1.5); y -= ny * (gap + 1.5); World.Along(strip, x, y, out hx, out hy); if (hx * Hx + hy * Hy < 0) { hx = -hx; hy = -hy; } }
+            double gap = World.RoadGapAt(X, Y, Level, out double nx, out double ny, out int strip), x = X, y = Y, hx = Hx, hy = Hy; if (StripUnder < 0 && Level > World.Reach) return;
+            if (gap > -1 && strip >= 0 && gap < World.Verge) { x -= nx * (gap + 1.5); y -= ny * (gap + 1.5); World.Along(strip, x, y, out hx, out hy); if (hx * Hx + hy * Hy < 0) { hx = -hx; hy = -hy; } }
             safeX = nextX; safeY = nextY; safeHx = nextHx; safeHy = nextHy; safeLevel = nextLevel; nextLevel = Level; nextX = x; nextY = y; nextHx = hx; nextHy = hy;
         }
         void Rescue(Input input)

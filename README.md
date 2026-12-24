@@ -8,7 +8,7 @@ Powered by Hareha Labs.
 
 New to the project, or Claude Code opening it for the first time? Read this part, then go to the section you need.
 
-**What it is.** There are eight races. Five start at Posta, beside the Askari Monument: to Mbezi Beach, Mbezi Kimara, Mbagala, Ukonga and Kigamboni (over the Nyerere Bridge). One goes from Kariakoo market to Mbagala, one from the Mwenge bus terminal past Mlimani City to Mbezi Mwisho, and one from Millennium Towers at Makumbusho up Bagamoyo Road to Tegeta. A race lasts from four to about eight minutes. Each race has three real roads to the finish. You pick one and the game guides you along it. It suggests only the middle one, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city, painted like an animated film.
+**What it is.** There are eight races. Five start at Posta, beside the Askari Monument: to Mbezi Beach, Mbezi Kimara, Mbagala, Ukonga and Kigamboni (over the Nyerere Bridge). One goes from Kariakoo market to Mbagala, one from the Mwenge bus terminal past Mlimani City to Mbezi Mwisho, and one from Millennium Towers at Makumbusho up Bagamoyo Road to Tegeta. A race lasts from four to about eight minutes. Each race has three real roads to the finish. You pick one and the game guides you along it. It suggests one that is not the fastest, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city, painted like an animated film.
 
 **How it is made.** The game is a Unity 6 project, built for the web. A small .NET 8 server keeps the scores. One Docker container serves both.
 
@@ -132,8 +132,10 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 
 - `unity/Assets/Scripts/Sim` is the race itself: plain C# with no Unity in it. The game and the server run the same files.
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused. It does a few at a time (`Referee` in `server/Program.cs`): empty races are refused without driving them, one address never gets every place, and an address that keeps sending races that fail queues behind everybody else.
+- The race keeps real time, also when a phone draws only a few pictures a second. If a player who is alone goes to another browser tab, the race waits; with friends it goes on without them.
+- The picture you share shows the road you really drove.
 - A race can last 20 minutes (`MaxTicks` in `Race.cs`). The game warns two minutes before and then ends it, because the server drives every race again and takes nothing longer.
-- `tools/data/ways.mjs` searches the road network for three ways between the two places and times them. The game suggests the middle one.
+- `tools/data/ways.mjs` searches the road network for three ways between the two places and times them. The game suggests one that is clearly slower than the quickest: the middle one, or the last when the middle one is less than 8% slower (`Suggested` in `World.cs`).
 - Each race has its own town, 700 metres round its three roads, so a phone loads one and not all eight. The score server loads them all.
 - A race opens with 10 seconds at the starting point: the camera circles the vehicle and the screen names the place, the street and the nearest landmark, then 3, 2, 1. It comes closer where buildings stand close. Playing alone you can skip to the countdown.
 - You pick one of the three roads. A turn panel at the top and a line on the corner map show the way; nothing is drawn on the road. Turn off it and they lead you back, or on by a better street. Signs over landmarks and parts of town can be read from 300 metres.
