@@ -38,7 +38,7 @@ function daladala(name, base, band, band2, text) {
     box(g, -0.8, b - 0.42, 1.6, 0.24, 0.08, GLASS(g)); lamps(g, 0.85, t + 0.2, b - 0.03);
   });
 }
-daladala('daladala', '#f7f2e6', '#e8452c', '#ffc52e', 'MBAGALA');
+daladala('daladala', '#f7f2e6', '#e8452c', '#ffc52e', 'DAR');
 daladala('traffic_daladala', '#f3efe6', '#2577b8', '#8fd3ef', 'TEMEKE');
 
 function bajaji(name, body, dark, roof, roofD) {
