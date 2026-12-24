@@ -69,7 +69,7 @@ namespace Darace.Sim
     public partial class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 24;
+        public const int Version = 25;
         /// <summary>Ticks in a second, and the longest a race can last: the game stops it there, and the score server takes nothing longer.</summary>
         public const int Hz = 60, MaxTicks = Hz * 60 * 20;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
@@ -389,7 +389,7 @@ namespace Darace.Sim
             if (!seen) seenTicks = 0;
         }
 
-        /// <summary>Every twelve metres, the place to put a stuck vehicle back to: here, or the road beside it when it drives on the grass. The last but one counts, so that it is not put back into the same trouble.</summary>
+        /// <summary>Every twelve metres, the place to put a stuck vehicle back to: here, or the road beside it when it drives on the grass. Under a flyover, with no road on this floor close by, it stays the last place on a road: the ground there can be a pocket that is hard to leave. The last but one counts, so that it is not put back into the same trouble.</summary>
         void Remember()
         {
             double gap = World.RoadGapAt(X, Y, Level, out double nx, out double ny, out int strip), x = X, y = Y, hx = Hx, hy = Hy; if (strip < 0 || gap >= World.Verge || StripUnder < 0 && Level > World.Reach) return;
