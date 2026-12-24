@@ -14,7 +14,8 @@ namespace Darace
             var cg = new GameObject("Canvas") { layer = Layer }; cg.transform.SetParent(g.transform, false); var canvas = cg.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = cam; canvas.planeDistance = 10; var p = cg.transform;
 
             Ui.Picture(p, "logo", top, 0, -70, 820, 442); var pic = new MapPicture(w, r, 720, 760, driven); var tex = new Texture2D(pic.W, pic.H, TextureFormat.RGBA32, false); tex.LoadRawTextureData(pic.Pixels); tex.Apply();
-            var frame = Ui.Panel(p, top, 0, -540, 760, 790, Config.Cream); var raw = Ui.Box(frame.transform, "Map", Vector2.one / 2, 0, 0, 712, 751).gameObject.AddComponent<RawImage>(); raw.texture = tex; var v = Ui.Picture(p, VehicleSpec.All[vehicle].Id, top, 330, -900, 240, 520); v.rectTransform.localRotation = Quaternion.Euler(0, 0, -18);
+            var frame = Ui.Panel(p, top, -120, -540, 760, 790, Config.Cream); var raw = Ui.Box(frame.transform, "Map", Vector2.one / 2, 0, 0, 712, 751).gameObject.AddComponent<RawImage>(); raw.texture = tex; // the vehicle stands beside the map, because a road can run anywhere on it
+            var v = Ui.Picture(p, VehicleSpec.All[vehicle].Id, top, 400, -935, 190, 444); v.rectTransform.pivot = Vector2.one / 2; v.rectTransform.localRotation = Quaternion.Euler(0, 0, -8);
             Ui.Label(p, $"{r.From} to {r.To}", 64, Config.Cream, top, 0, -1345, 1000, 86); Ui.Label(p, Config.Clock(ms), 210, Config.Sun, top, 0, -1420, 1040, 230, TextAnchor.MiddleCenter, Art.Display); Ui.Label(p, $"{name}, {VehicleSpec.All[vehicle].Name}. {line}", 50, Config.Cream, top, 0, -1650, 1000, 76);
             var band = Ui.Panel(p, low, 0, -40, 1160, 190, Config.Ink); string at = Address(); Ui.Label(band.transform, (at == "" ? "" : "Beat me at " + at + "\n") + "Powered by " + Config.Studio, at == "" ? 56 : 50, Config.Sun, Vector2.one / 2, 0, 14, 1000, 136);
 
