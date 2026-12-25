@@ -44,6 +44,16 @@ namespace Darace.Sim
             bool moon = o.SunHeight < -3; o.KeyTurn = moon ? (o.SunTurn + 180) % 360 : o.SunTurn; o.KeyHeight = moon ? 50 : Math.Max(2.5, Math.Min(Tallest, o.SunHeight)); // the change happens while neither gives light
             o.Lamps = Ease((5 - o.SunHeight) / 7); o.Stars = Ease((-6 - o.SunHeight) / 6); return o;
         }
+        /// <summary>How much of the sun a cloud takes away now. None when the sun is low, for then the shade of a cloud lies far from it, and none at night.</summary>
+        public double Clouds => 0.68 * Ease((SunHeight - 4) / 12);
+        /// <summary>How thick the clouds over the town are, 0 to 255: a square picture that fits against itself on every side.</summary>
+        public static byte[] CloudPicture(int size)
+        {
+            double Rnd(int x, int y, int n) { unchecked { uint h = (uint)(((y % n + n) % n) * n + (x % n + n) % n + n * 977) * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16; return h / 4294967296.0; } }
+            double Lumps(double u, double v, int n) { double x = u * n, y = v * n; int i = (int)x, j = (int)y; double s = Ease(x - i), t = Ease(y - j), a = Rnd(i, j, n), b = Rnd(i + 1, j, n), c = Rnd(i, j + 1, n), d = Rnd(i + 1, j + 1, n); return a + (b - a) * s + (c - a + (a - b - c + d) * s) * t; }
+            var o = new byte[size * size]; for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) { double u = (double)x / size, v = (double)y / size; o[y * size + x] = (byte)(255 * Ease((0.5 * Lumps(u, v, 8) + 0.32 * Lumps(u, v, 17) + 0.18 * Lumps(u, v, 32) - 0.52) / 0.1)); }
+            return o;
+        }
         static double Ease(double t) { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); }
     }
 }

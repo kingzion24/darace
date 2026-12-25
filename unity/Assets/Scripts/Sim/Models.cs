@@ -38,7 +38,7 @@ namespace Darace.Sim
         public Block Box(double y0, double y1, double w, double z0, double z1, uint col, double? ty0 = null, double? ty1 = null, double? tw = null, double x = 0)
         {
             var b = new Block { M = this, X = x, Y0 = y0, Y1 = y1, W = w, Z0 = z0, Z1 = z1, T0 = ty0 ?? y0, T1 = ty1 ?? y1, TW = tw ?? w };
-            foreach (var s in "FBLRT") b.Paint(s, 0, 1, 0, 1, col, 0); return b;
+            foreach (var s in "FBLRT") b.Paint(s, 0, 1, 0, 1, col, 0); double low = Math.Min(w, (y1 - y0) / 2); if (z0 <= 0.05 && z1 > 0.25 && low > 0.05) Edge(x, (y0 + y1) / 2, w, (y1 - y0) / 2, Math.Min(2, 0.25 + 0.5 * Math.Min(z1, low * 3)), 0.55); return b;
         }
 
         public class Block
@@ -68,12 +68,17 @@ namespace Darace.Sim
             { double s = (u1 - u0) / n; for (int i = 0; i < n; i++) Both(u0 + s * (i + gap / 2), u0 + s * (i + 1 - gap / 2), v0, v1, col); return this; }
         }
 
+        /// <summary>A soft dark edge on the ground round something that stands on it. A negative half length means it is round. Things that Unity moves about have none.</summary>
+        public void Edge(double x, double y, double half, double length, double reach, double dark, bool filled = false)
+        {
+            if (local || Mesh.Edges == null) return; double gx = ox + ux * y - uy * x, gy = oy + uy * y + ux * x; if (length < 0) Contact.Round(Mesh.Edges(), gx, gy, half, half + reach, dark, filled); else Contact.Box(Mesh.Edges(), gx, gy, ux, uy, length, half, reach, dark, filled);
+        }
         /// <summary>A round bar between two points, r0 thick at the start and r1 at the end.</summary>
         public ModelMaker Rod(double x0, double y0, double z0, double x1, double y1, double z1, double r0, double r1, uint col, int n = 6, bool caps = false, uint? cap = null)
         {
             double dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, l = Math.Sqrt(dx * dx + dy * dy + dz * dz); dx /= l; dy /= l; dz /= l;
             double ax, ay, az; if (Math.Abs(dz) < 0.9) { ax = -dy; ay = dx; az = 0; } else { ax = 0; ay = dz; az = -dy; } double al = Math.Sqrt(ax * ax + ay * ay + az * az); ax /= al; ay /= al; az /= al; double bx = dy * az - dz * ay, by = dz * ax - dx * az, bz = dx * ay - dy * ax;
-            int o = Mesh.Count;
+            int o = Mesh.Count; double foot = dz > 0 ? r0 : r1; if (Math.Min(z0, z1) <= 0.05 && Math.Abs(dz) > 0.9 && Math.Abs(z1 - z0) > 0.25 && foot >= 0.06) Edge(dz > 0 ? x0 : x1, dz > 0 ? y0 : y1, foot, -1, Math.Min(1.5, 0.2 + foot * 1.6), 0.55);
             for (int k = 0; k <= n; k++)
             {
                 double t = k * Math.PI * 2 / n, c = Math.Cos(t), s = Math.Sin(t), nx = ax * c + bx * s, ny = ay * c + by * s, nz = az * c + bz * s; uint q = col;
@@ -191,7 +196,7 @@ namespace Darace.Sim
             }
             foreach (var z in w.Police)
             {   // the policeman himself moves, so RaceView draws him
-                w.Kerb(z, 7, 1.7, out var px, out var py); put(px, py, s => Stand(s, "police_car", px, py, z.Tx, z.Ty));
+                w.Kerb(z, 7, 1.7, out var px, out var py); put(px, py, s => { Stand(s, "police_car", px, py, z.Tx, z.Ty); Contact.Box(s.On("contact"), px, py, z.Tx, z.Ty, 1.9, 0.7, 0.7, 0.75, true); });
                 for (int i = 0; i < 3; i++) { w.Kerb(z, i * 1.6 - 5, 0.35, out var cx, out var cy); At(cx, cy, 0, 1, Cone); } w.Kerb(z, -40, 0.9, out var gx, out var gy); At(gx, gy, z.Tx, z.Ty, m => m.Rod(0, 0.05, 0, 0, 0.05, 2.3, 0.05, 0.05, Steel));
             }
             var b = w.Data.blocks ?? new int[0]; for (int i = 0; i + 3 < b.Length; i += 4) { uint c = i / 4 % 2 == 0 ? 0xC9C5BCFFu : 0xBDB8AEFFu; At(b[i] / 10.0, b[i + 1] / 10.0, b[i + 2] / 1000.0, b[i + 3] / 1000.0, m => { m.Box(-0.98, 0.98, 0.3, 0, 0.28, c); m.Box(-0.98, 0.98, 0.28, 0.28, 0.9, c, -0.98, 0.98, 0.1); }); }
@@ -284,6 +289,7 @@ namespace Darace.Sim
         }
         static void Stall(ModelMaker m, double r, uint col, int i)
         {
+            m.Edge(0, 0, r * 0.45, -1, r * 0.75, 0.45, true); // the shade under the parasol
             m.Rod(0, 0, 0, 0, 0, 2.5, 0.04, 0.04, Steel, 5); int n = 8, o = m.Mesh.Count;
             for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, b = (k + 1) * Math.PI * 2 / n; uint c = ModelMaker.Shade(k % 2 == 0 ? col : White, 1 - 0.14 * (Math.Cos(a) + 1) / 2); int t = m.V(0, 0, 2.75, c), p = m.V(Math.Cos(a) * r, Math.Sin(a) * r, 2.15, c), q = m.V(Math.Cos(b) * r, Math.Sin(b) * r, 2.15, c); m.Mesh.Tri.Add(t); m.Mesh.Tri.Add(p); m.Mesh.Tri.Add(q); }
             m.Box(0.15, 0.75, 0.6, 0, 0.75, 0x9A6B3FFF); for (int k = 0; k < 5; k++) m.Ball(-0.42 + k * 0.21, 0.45, 0.84, 0.11, 0.13, 0.11, k % 2 == 0 ? 0xF39A2BFFu : i % 2 == 0 ? 0x5DAF3EFFu : 0xD9382CFFu, 5, 4);

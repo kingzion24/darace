@@ -6,7 +6,37 @@ namespace Darace.Sim
     /// <summary>Meshes sorted by the surface they are made of (a picture in Resources/Surfaces).</summary>
     public class SurfaceSet : Dictionary<string, MeshLists> { /// <summary>What the next thing stands on: a slope, or its own level floor. Light on the ground always follows the ground.</summary>
         public readonly Footing Foot; readonly Footing ground; public SurfaceSet(World w = null) { if (w != null) { Foot = new Footing(w); ground = new Footing(w); } }
-        public MeshLists On(string surface) { if (!TryGetValue(surface, out var m)) this[surface] = m = new MeshLists(surface == "pool" ? ground : Foot); return m; } }
+        public MeshLists On(string surface) { if (!TryGetValue(surface, out var m)) { this[surface] = m = new MeshLists(surface == "pool" || surface == "contact" ? ground : Foot); if (surface != "contact" && ground != null) m.Edges = () => On("contact"); } return m; } }
+
+    /// <summary>The soft dark edges where things stand on the ground, so that they look planted and not laid on top. Flat shapes just over the ground, drawn by Contact.shader. Only for the picture.</summary>
+    public static class Contact
+    {
+        const double Up = 0.02; static uint Dark(double k) => 0xFFFFFF00u | (uint)(255 * Math.Min(1, k));
+        /// <summary>Round something with a rectangular foot: its middle, which way it looks, half its length and width, how far the edge reaches, and how dark it is (0 to 1).</summary>
+        public static void Box(MeshLists m, double x, double y, double ux, double uy, double hl, double hw, double reach, double dark, bool filled = false)
+        {
+            uint c = Dark(dark); int P(double a, double b, double k) => m.Vert(x + ux * a - uy * b, y + uy * a + ux * b, Up, k, 0, c); int o = m.Count; const double cut = 0.7071;
+            for (int k = 0; k < 4; k++) { double a = k == 0 || k == 3 ? 1 : -1, b = k < 2 ? 1 : -1; P(a * hl, b * hw, 1); bool turn = a * b > 0; P(a * (hl + (turn ? reach : 0)), b * (hw + (turn ? 0 : reach)), 0); P(a * (hl + reach * cut), b * (hw + reach * cut), 0); P(a * (hl + (turn ? 0 : reach)), b * (hw + (turn ? reach : 0)), 0); }
+            for (int k = 0; k < 4; k++) { int a = o + 4 * k, b = o + 4 * ((k + 1) % 4); m.Tri.Add(a); m.Tri.Add(a + 1); m.Tri.Add(a + 2); m.Tri.Add(a); m.Tri.Add(a + 2); m.Tri.Add(a + 3); m.Quad(a, a + 3, b + 1, b); }
+            if (filled) m.Quad(o, o + 4, o + 8, o + 12);
+        }
+        /// <summary>Round a pole or a trunk, or under a parasol or a pair of feet: dark up to "from" metres from the middle, clear at "to".</summary>
+        public static void Round(MeshLists m, double x, double y, double from, double to, double dark, bool filled = false)
+        {
+            const int n = 8; uint c = Dark(dark); int o = m.Count; for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, ca = Math.Cos(a), sa = Math.Sin(a); m.Vert(x + ca * from, y + sa * from, Up, 1, 0, c); m.Vert(x + ca * to, y + sa * to, Up, 0, 0, c); }
+            for (int k = 0; k < n; k++) { int a = o + 2 * k, b = o + 2 * ((k + 1) % n); m.Quad(a, a + 1, b + 1, b); if (filled && k > 1) { m.Tri.Add(o); m.Tri.Add(a - 2); m.Tri.Add(a); } }
+        }
+        /// <summary>The gloom under a piece of a flyover, between two lines across it, each given as x, y of both edges.</summary>
+        public static void Under(MeshLists m, double[] a, double[] b, double dark)
+        {
+            uint c = Dark(dark); int Row(double[] q)
+            {
+                double dx = q[2] - q[0], dy = q[3] - q[1], l = Math.Max(0.01, Math.Sqrt(dx * dx + dy * dy)); int o = m.Count; dx /= l; dy /= l;
+                foreach (double at in new[] { -2.5, Math.Min(1.5, l * 0.4), Math.Max(l - 1.5, l * 0.6), l + 2.5 }) m.Vert(q[0] + dx * at, q[1] + dy * at, Up, at > 0 && at < l ? 1 : 0, 0, c); return o;
+            }
+            int i = Row(a), j = Row(b); for (int k = 0; k < 3; k++) m.Quad(i + k, j + k, j + k + 1, i + k + 1);
+        }
+    }
 
     /// <summary>The solid town: walls and roofs everywhere, and near you the balconies, awnings, tanks, poles, wires, trees and people.</summary>
     public static class TownMesh
@@ -67,11 +97,16 @@ namespace Darace.Sim
             {
                 if (at < 0) { var known = w.Data.landmarks[-1 - at]; set.Foot.Hold(w.FloorOf(known)); Landmarks.Build(set, known, w); set.Foot.Follow(); continue; }
                 var b = w.Buildings[at]; set.Foot.Hold(w.FloorOf(b)); int seed = at + 1; var c = Corners(b); double t = 0.88 + 0.12 * Rnd(seed); uint col = b.Style == 12 || b.Style == 13 ? Grey(0.9 + 0.1 * Rnd(seed), 0.02) : b.Style == 4 || b.Style == 5 || b.Style == 6 ? Grey(t, (Rnd(seed + 5000) - 0.5) * 0.07) : Paint(seed, t);
+                bool close = !b.Behind || w.RoadGap(b.X, b.Y, out _) < Math.Max(b.W, b.D) + 9; // near enough to a road to see the foot of its walls
                 for (int k = 0; k < 4; k++)
                 {
                     int n = (k + 1) % 4; double x0 = c[2 * k], y0 = c[2 * k + 1], x1 = c[2 * n], y1 = c[2 * n + 1], l = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)); int bays = Bays(l), from = (int)(Rnd(seed + k * 31) * 4), row = seed + k & 1;
                     void Wall(string s, double z0, double z1, double u0, double u1, double v0, double v1)
-                    { var m = set.On(s); m.Quad(m.Vert(x0, y0, z0, u1, v0, col), m.Vert(x0, y0, z1, u1, v1, col), m.Vert(x1, y1, z1, u0, v1, col), m.Vert(x1, y1, z0, u0, v0, col)); } // u runs backwards so that signs read the right way round
+                    {   // u runs backwards so that signs read the right way round
+                        var m = set.On(s); int last = -1; void Row(double z, uint a) { double v = v0 + (v1 - v0) * (z - z0) / (z1 - z0); uint q = s == "paint" ? col : col & 0xFFFFFF00 | a; int o = m.Vert(x0, y0, z, u1, v, q); m.Vert(x1, y1, z, u0, v, q); if (last >= 0) m.Quad(last, o, o + 1, last + 1); last = o; }
+                        bool low = close && s != "paint" && z0 == 0, high = !b.Behind && s != "paint" && z1 == b.H && Pitched(b, seed); // darker at the foot, and under a roof that hangs over; see Town.shader
+                        Row(z0, low ? 50u : 255); if (low && z1 > 2.6) Row(1.5, 255); if (high && z1 - z0 > 2.4) Row(z1 - 0.9, 255); Row(z1, high ? 90u : 255);
+                    }
                     double u = from / 4.0, ue = (from + bays) / 4.0;
                     if (b.Behind) { int f = seed % 4; Wall(b.Style == 9 ? Upper[f] : Main(b), 0, b.H, from / 4.0, (from + bays) / 4.0, f / 4.0, (f + Math.Round(b.H / Floor)) / 4.0); } // no shops: they face another street
                     else if (b.Style < 4) { Wall("shops", 0, Ground, u, ue, row * 0.5, row * 0.5 + Ground / Tile); int f = seed % 4; Wall(Main(b), Ground, b.H, 0, bays / 4.0, f / 4.0, (f + Floors(b)) / 4.0); }
@@ -104,12 +139,16 @@ namespace Darace.Sim
         public static Dictionary<long, List<Action<SurfaceSet>>> Details(World w)
         {
             var o = new Dictionary<long, List<Action<SurfaceSet>>>(); void At(double x, double y, Action<SurfaceSet> make) { long k = Models.Block(x, y, Near); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<Action<SurfaceSet>>(); l.Add(make); }
-            for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; int seed = i + 1; if (b.Behind) continue; At(b.X, b.Y, s => Dress(w, s, b, seed)); }
+            for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; int seed = i + 1; At(b.X, b.Y, s => { Planted(s, b); if (!b.Behind) Dress(w, s, b, seed); }); }
             for (int i = 0; i < w.Strips.Length; i++) Roadside(w, i, At);
             Models.Street(w, At); return o;
         }
 
         static ModelMaker On(SurfaceSet s, string surface, double x, double y, double hx, double hy, double uv = 0.4) => new ModelMaker(s.On(surface)) { Uv = uv }.Place(x, y, hx, hy);
+
+        /// <summary>The soft dark edge on the ground round a building. Shops in the front row stand on a step, so there it begins at the step.</summary>
+        static void Planted(SurfaceSet s, Building b)
+        { if (b.Style == 8 || b.Style == 10) return; double step = b.Style <= 4 && !b.Behind ? 0.62 : 0; Contact.Box(s.On("contact"), b.X, b.Y, b.Ux, b.Uy, b.W + step, b.D + step, Math.Min(2.6, 1.6 + b.H * 0.1), 0.7, step > 0); }
 
         static void Dress(World w, SurfaceSet s, Building b, int seed)
         {
@@ -149,7 +188,7 @@ namespace Darace.Sim
             s.Foot.Follow(); if (b.Style <= 4 || b.Style == 9) for (int k = 0; k < 4; k++)
             {   // people outside the shops: alone, or two talking
                 if (Rnd(seed * 3 + k * 19) > 0.07) continue; int n = (k + 1) % 4, who = seed * 4 + k; double x0 = c[2 * k], y0 = c[2 * k + 1], dx = c[2 * n] - x0, dy = c[2 * n + 1] - y0, l = Math.Sqrt(dx * dx + dy * dy); dx /= l; dy /= l; double at = l * (0.2 + 0.6 * Rnd(who + 7)), x = x0 + dx * at + dy * 1.0, y = y0 + dy * at - dx * 1.0; double gap = w.RoadGap(x, y, out _); if (gap < 0.7 || gap > 9) continue;
-                ModelMaker Crowd(double px, double py, double hx, double hy) { var m = On(s, "paint", px, py, hx, hy, 0); m.Coarse = true; return m; }
+                ModelMaker Crowd(double px, double py, double hx, double hy) { var m = On(s, "paint", px, py, hx, hy, 0); m.Coarse = true; m.Edge(0, 0, 0.12, -1, 0.45, 0.6, true); return m; }
                 if (Rnd(who + 3) < 0.5) People.Standing(Crowd(x, y, dy, -dx), who); else { People.Standing(Crowd(x, y, dx, dy), who); People.Standing(Crowd(x + dx * 0.85, y + dy * 0.85, -dx, -dy), who + 1); }
             }
             if (pitched)

@@ -125,6 +125,8 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | The songs and the recordings | `tools/sounds/build.py` (needs `pip install numpy scipy` and ffmpeg). The songs are written there as notes. |
 | Shadow distance, how far you see | `unity/Assets/Scripts/Game/Config.cs`, and the shaders in `unity/Assets/Resources/Shaders` |
 | How sharp pictures are on the web, and so the download size | `ForPhones` in `unity/Assets/Editor/DaraceBuild.cs` |
+| Soft dark edges where things meet the ground | how dark and how wide: `Planted` (buildings) and `Contact` in `unity/Assets/Scripts/Sim/TownMesh.cs`, `Edge` in `Models.cs` (poles, trees, stalls, people). The foot of a wall and the shade under a roof are `Row` in `Raise` in `TownMesh.cs` |
+| Shade of the clouds | how large and which way the wind blows: `CloudWide` and `Wind` in `unity/Assets/Scripts/Game/Config.cs`; how many and how dark: `CloudPicture` and `Clouds` in `Daylight.cs` |
 | Buttons, logo, signs | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
 | Traffic police: how far they see, where they look, what they stop you for | `Look`, `Sees` and `Police` in `unity/Assets/Scripts/Sim/Race.cs` |
 | Potholes, where police stand, which landmarks stand where | `tools/build-map.mjs`, then `npm run map` |
@@ -158,6 +160,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - In a crash, weight decides. A daladala shoves a car aside, a car hit off centre spins, and a light bodaboda bounces off and loses most of its speed, but the rider stays on. A bajaji held too long in a hard turn lifts a wheel, then falls over. People help it up and point it along the street, which costs a few seconds.
 - The numbers are livelier than real life (about one and a half times the grip and pull), because the town is drawn at half size.
 - By day the light never stands higher than 44 degrees, although the real sun does, so there is always a soft shadow beside things.
+- Walls, poles, trees and stalls have a soft dark edge where they meet the ground (`Contact.shader`), and it is darker under flyovers. Shade of clouds slides over the town by day. It follows the clock, so everyone in a live race drives through the same shade. Both change only the picture.
 - The sky follows the real clock in Dar, so everyone in a live race sees the same sun, sunset or night. After dark the windows, shops, street lamps and headlights come on. It changes only the picture, never the race.
 - On the map screen, each person counts once for each road they finished on.
 - The camera rides low behind the vehicle. Trees and people are built only when you come near them, to keep phones fast.
