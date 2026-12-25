@@ -121,8 +121,8 @@ namespace Darace.Sim
                             Face(ax, ay, la, wz + tall, bx, by, lb, z + tall, pale); Face(ax + ix, ay + iy, wz, wz + tall, bx + ix, by + iy, z, z + tall, pale); int t = Q(ax, ay, wz + tall, d0, top); Q(ax + ix, ay + iy, wz + tall, d0, top); Q(bx + ix, by + iy, z + tall, d, top); Q(bx, by, z + tall, d, top); c.Quad(t, t + 1, t + 2, t + 3);
                             if (tall < 0.5)
                             {   // over a river: rails you can look through, down to the water
-                                double lx = bx - ax, ly = by - ay, run = Math.Sqrt(lx * lx + ly * ly); if (run < 0.1) continue; var rail = new ModelMaker(solid.On("paint")).Place(ax + ix / 2, ay + iy / 2, lx / run, ly / run); const uint white = 0xEDEBE4E0;
-                                for (int k2 = 0; k2 < 2; k2++) { double at = run * k2 / 2, zz = wz + (z - wz) * k2 / 2; rail.Slab(at, 0, 0.09, 0.09, zz, zz + 1.05, white); } foreach (double up in new[] { 0.45, 0.75, 1.05 }) rail.Bar(0, 0, wz + up, run, 0, z + up, 0.045, white);
+                                double lx = bx - ax, ly = by - ay, run = Math.Sqrt(lx * lx + ly * ly); if (run < 0.1) continue; var rail = new ModelMaker(solid.On("paint")).Place(ax + ix / 2, ay + iy / 2, lx / run, ly / run); const uint iron = 0xCDD0D109; // galvanised pipe
+                                for (int k2 = 0; k2 < 2; k2++) { double at = run * k2 / 2, zz = wz + (z - wz) * k2 / 2; rail.Slab(at, 0, 0.09, 0.09, zz, zz + 1.05, iron); } foreach (double up in new[] { 0.45, 0.75, 1.05 }) rail.Bar(0, 0, wz + up, run, 0, z + up, 0.045, iron);
                             }
                         }
                     }

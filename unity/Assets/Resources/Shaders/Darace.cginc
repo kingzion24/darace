@@ -54,15 +54,16 @@ float3 Beam(float3 n, float3 view, float metres)
     return float3(1, 0.9, 0.72) * (_DaraceBeam.w * k * (0.4 + 0.6 * saturate(-dot(n, normalize(p)))));
 }
 
-float3 Light(float3 colour, float rough, float3 n, float3 view, float shade, float wrap, float metres)
+// metal: 0 paint, cloth, stone; 1 bare metal, which has no colour of its own but tints what it mirrors
+float3 Light(float3 colour, float rough, float3 n, float3 view, float shade, float wrap, float metres, float metal = 0)
 {
     float3 l = _DaraceSunDir.xyz; float nl = saturate(dot(n, l) * (1 - wrap) + wrap), nv = saturate(dot(n, view)), up = -n.z; // up is -z in this world
     float3 around = up > 0 ? lerp(_DaraceFromSide.rgb, _DaraceFromSky.rgb, up) : lerp(_DaraceFromSide.rgb, _DaraceFromGround.rgb, -up);
     float3 h = normalize(l + view); float nh = saturate(dot(n, h)), lh = saturate(dot(l, h)), r = max(rough * rough, 0.01), d = nh * nh * (r * r - 1) + 1.0001;
-    float glint = min(r * r / (max(0.1, lh * lh) * (r + 0.5) * d * d * 4) * 0.04, 12);
-    float edge = 0.04 + max(1 - rough - 0.04, 0) * pow(1 - nv, 5); float3 mirror = UNITY_SAMPLE_TEXCUBE_LOD(_DaraceSky, Turned(reflect(-view, n)), rough * 6).rgb * _DaraceSkyTint.rgb;
-    if (_DaraceBeam.w > 0) around += Beam(n, view, metres);
-    return colour * (around + _DaraceSun.rgb * nl * shade) + _DaraceSun.rgb * glint * nl * shade + mirror * edge * (1 - rough * 0.5);
+    float3 face = lerp(0.04, colour, metal), glint = min(r * r / (max(0.1, lh * lh) * (r + 0.5) * d * d * 4), 300) * face; // face: how much it mirrors, seen straight on
+    float3 edge = face + max(1 - rough - face, 0) * pow(1 - nv, 5); float3 mirror = UNITY_SAMPLE_TEXCUBE_LOD(_DaraceSky, Turned(reflect(-view, n)), rough * 6).rgb * _DaraceSkyTint.rgb;
+    float3 lit = (around + _DaraceSun.rgb * nl * shade) * (1 - metal); if (_DaraceBeam.w > 0) lit += Beam(n, view, metres); // the sky picture has no headlights in it, so metal gets them here
+    return colour * lit + _DaraceSun.rgb * glint * nl * shade + mirror * edge * (1 - rough * 0.5);
 }
 float4 _DaraceYou; // the player's vehicle: its middle, and how far it reaches from there
 // Beside the road, trees and umbrellas come between the camera and the vehicle. There they get a hole with a grainy edge, so that you always see yourself.

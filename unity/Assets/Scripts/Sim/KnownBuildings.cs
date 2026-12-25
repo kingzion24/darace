@@ -7,7 +7,7 @@ namespace Darace.Sim
     /// Likenesses from looking at them, not measured copies. In every model y is forward, towards the road the building looks at, and x is across.</summary>
     public static partial class Landmarks
     {
-        const uint Cream = 0xF1E3C2E0, Peach = 0xF0C29AFF, Clay = 0xC4623CFF, Ribs = 0xC79A86E0, Metal = 0xB9C0C6A0;
+        const uint Cream = 0xF1E3C2E0, Peach = 0xF0C29AFF, Clay = 0xC4623CFF, Ribs = 0xC79A86E0, Metal = 0xC4CACF08;
 
         static void Known(Func<string, double, ModelMaker> on, string n, double w, double d, Func<double, double, double> gap)
         {

@@ -233,7 +233,7 @@ namespace Darace.Sim
                     }
                     else
                     {   // a steel lamp post: one arm at the kerb, two in the middle of the road
-                        const uint steel = 0xB9BEC2C0; p.Rod(0, 0, 0, 0, 0, 0.5, 0.2, 0.17, 0x7D8386C0, 8); p.Rod(0, 0, 0.4, 0, 0, 8.6, 0.12, 0.07, steel, 8); for (int e = -1; e <= 1; e += 2) { if (q.Kind == 1 && e != -sd) continue; p.Bar(0, 0, 7.6, 0, e * 2.2, 8.35, 0.05, steel); p.Box(-0.14, 0.14, 0.42, 8.28, 8.4, 0xC9CDD0B0, x: e * 2.5); Light(s, px - hy * e * 2.5, py + hx * e * 2.5, px - hy * e * 4.5, py + hx * e * 4.5, hx, hy); }
+                        const uint steel = 0xC9CDD009; p.Rod(0, 0, 0, 0, 0, 0.5, 0.2, 0.17, 0xA2A7AA0A, 8); p.Rod(0, 0, 0.4, 0, 0, 8.6, 0.12, 0.07, steel, 8); for (int e = -1; e <= 1; e += 2) { if (q.Kind == 1 && e != -sd) continue; p.Bar(0, 0, 7.6, 0, e * 2.2, 8.35, 0.05, steel); p.Box(-0.14, 0.14, 0.42, 8.28, 8.4, 0xC9CDD0B0, x: e * 2.5); Light(s, px - hy * e * 2.5, py + hx * e * 2.5, px - hy * e * 4.5, py + hx * e * 4.5, hx, hy); }
                         if (q.Ad >= 0) { p.Box(-0.07, 0.07, 0.62, 2.95, 4.75, 0x2A2C30C0); foreach (int e in new[] { -1, 1 }) Advert(s, px + hx * 0.085 * e, py + hy * 0.085 * e, hx * e, hy * e, 0.56, 3.01, 4.69, q.Ad / 6.0, (q.Ad + 1) / 6.0, 0, 0.25); }
                     }
                     if (from == null) return; p.Box(-0.06, 0.06, 1.0, 7.9, 8.05, 0xA08A70FF); double ex = from[0] - px, ey = from[1] - py; for (int k = -1; k <= 1; k++) { double sx = -hy * k * 0.9, sy = hx * k * 0.9; Wire(s, px + sx, py + sy, 8.1, px + ex + sx, py + ey + sy, 8.1, 0.7); } Wire(s, px, py, 6.7, px + ex, py + ey, 6.7, 1.0);
@@ -254,7 +254,7 @@ namespace Darace.Sim
         /// <summary>A billboard on one thick leg, with a picture on both sides and lamps below, or a tall sign with a place's name.</summary>
         public static void Board(SurfaceSet s, SpotData q)
         {
-            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0, w = q.w / 10.0, h = q.d / 10.0, z = q.z / 10.0; var p = On(s, "paint", x, y, tx, ty); const uint steel = 0x8A9095C0, dark = 0x3A3D42C0;
+            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0, w = q.w / 10.0, h = q.d / 10.0, z = q.z / 10.0; var p = On(s, "paint", x, y, tx, ty); const uint steel = 0xAEB4B809, dark = 0x3A3D42C0;
             if (q.n == "billboard")
             {
                 On(s, "concrete", x, y, tx, ty, 0.5).Box(-0.8, 0.8, 0.8, 0, 0.35, 0xC9C5BCFF); p.Rod(0, 0, 0.3, 0, 0, z + 0.2, 0.36, 0.32, steel, 12); p.Box(-0.3, 0.3, w * 0.96, z - 0.12, z + 0.12, dark); p.Box(-0.26, 0.26, w + 0.1, z + 0.1, z + 2 * h + 0.2, dark); int row = q.c / 2, col = q.c % 2;

@@ -5,7 +5,7 @@ namespace Darace.Sim
     /// <summary>The places everyone in Dar knows, and the mwendokasi stations. Where they stand and which way they look comes from the map.</summary>
     public static partial class Landmarks
     {
-        const uint White = 0xE4DFD3E0, Stone = 0xD8D0C0FF, Grey = 0xB4B0A8FF, Tile = 0xB0553AFF, Dark = 0x14181CFF, Pane = 0x1C2A3430, Gold = 0xD9A02C60, Steel = 0x8E959B70, Blue = 0x1D5FA840, Bronze = 0x5A4630A0;
+        const uint White = 0xE4DFD3E0, Stone = 0xD8D0C0FF, Grey = 0xB4B0A8FF, Tile = 0xB0553AFF, Dark = 0x14181CFF, Pane = 0x1C2A3430, Gold = 0xD9A02C60, Steel = 0xB4BAC007, Blue = 0x1D5FA840, Bronze = 0x5A4630A0;
 
         public static void Build(SurfaceSet s, SpotData q, World town)
         {

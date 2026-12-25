@@ -102,7 +102,7 @@ namespace Darace.Sim
         {
             Rod(x - w, y, r, x + w, y, r, r, r, 0x18181AFF, 14, true, 0x141416FF); foreach (int s in new[] { -1, 1 })
             {
-                Rod(x + s * w, y, r, x + s * (w + 0.012), y, r, r * 0.66, r * 0.62, 0x8E9498A0, 12, true, 0x2A2C2FC0); Rod(x + s * w, y, r, x + s * (w + 0.03), y, r, r * 0.2, r * 0.16, 0xA4AAAE70, 6, true); for (int k = 0; k < 5; k++) { double a = k * Math.PI * 0.4; Rod(x + s * (w + 0.014), y, r, x + s * (w + 0.014), y + Math.Cos(a) * r * 0.6, r + Math.Sin(a) * r * 0.6, r * 0.1, r * 0.08, 0xA4AAAE70, 3); }
+                Rod(x + s * w, y, r, x + s * (w + 0.012), y, r, r * 0.66, r * 0.62, 0xB4B9BC07, 12, true, 0x2A2C2FC0); Rod(x + s * w, y, r, x + s * (w + 0.03), y, r, r * 0.2, r * 0.16, 0xC4C9CC06, 6, true); for (int k = 0; k < 5; k++) { double a = k * Math.PI * 0.4; Rod(x + s * (w + 0.014), y, r, x + s * (w + 0.014), y + Math.Cos(a) * r * 0.6, r + Math.Sin(a) * r * 0.6, r * 0.1, r * 0.08, 0xC4C9CC06, 3); }
             }
             return this;
         }
@@ -135,7 +135,8 @@ namespace Darace.Sim
 
     public static class Models
     {
-        const uint Glass = 0x121A20FF & 0xFFFFFF14, Red = 0xA32A1CFF & 0xFFFFFF48, Sun = 0xD9981FFF & 0xFFFFFF50, White = 0xD2CFC5FF & 0xFFFFFF50, Dark = 0x1B1B1EFF & 0xFFFFFFB0, Lamp = 0xFFF3C4FF & 0xFFFFFF30, Tail = 0xB5170FFF & 0xFFFFFF38, Steel = 0x9EA4AAFF & 0xFFFFFF60, Skin = 0x5A3826FF;
+        // the last two digits say how rough it is; 00 to 0F are bare metal, see Paint.shader
+        const uint Glass = 0x121A20FF & 0xFFFFFF14, Red = 0xA32A1CFF & 0xFFFFFF48, Sun = 0xD9981FFF & 0xFFFFFF50, White = 0xD2CFC5FF & 0xFFFFFF50, Dark = 0x1B1B1EFF & 0xFFFFFFB0, Lamp = 0xFFF3C4FF & 0xFFFFFF30, Tail = 0xB5170FFF & 0xFFFFFF38, Steel = 0xB9BEC307, Skin = 0x5A3826FF;
 
         /// <summary>Where the detailed models come from: give it a name, get the file Resources/Models/name.bytes. Made by tools/models/build.mjs.</summary>
         public static Func<string, byte[]> Load;
@@ -215,7 +216,7 @@ namespace Darace.Sim
         /// <summary>A traffic light: a pole at the stop line, an arm over a wide road, and black boxes with a white edge. The view lights the lamps, because they change.</summary>
         static void Signal(SurfaceSet s, World w, TrafficLight q)
         {
-            const uint pole = 0x8E9499C0, black = 0x17181AFF & 0xFFFFFF90, rim = 0xE8E6DEFF; double arm = Arm(w, q), side = q.Side < 0 ? -1 : 1; var m = new ModelMaker(s.On("paint")).Place(q.Px, q.Py, -q.Tx, -q.Ty); m.Rod(0, 0, 0, 0, 0, 0.35, 0.2, 0.2, pole, 8); m.Rod(0, 0, 0.3, 0, 0, arm > 0 ? 6.1 : 4.1, 0.1, 0.075, pole, 8, true);
+            const uint pole = 0xB2B7BB09, black = 0x17181AFF & 0xFFFFFF90, rim = 0xE8E6DEFF; double arm = Arm(w, q), side = q.Side < 0 ? -1 : 1; var m = new ModelMaker(s.On("paint")).Place(q.Px, q.Py, -q.Tx, -q.Ty); m.Rod(0, 0, 0, 0, 0, 0.35, 0.2, 0.2, pole, 8); m.Rod(0, 0, 0.3, 0, 0, arm > 0 ? 6.1 : 4.1, 0.1, 0.075, pole, 8, true);
             if (arm > 0) { m.Bar(0, 0, 5.6, 0, side * arm, 6.05, 0.055, pole); m.Bar(0, 0, 4.7, 0, side * arm * 0.4, 5.72, 0.035, pole); }
             for (int i = 0; i < 6; i++) m.Rod(0, 0, 0.35 + i * 0.3, 0, 0, 0.65 + i * 0.3, 0.115, 0.115, i % 2 == 0 ? 0xE0B02AFFu : 0x1B1B1EFFu, 8);
             foreach (var h in Heads(w, q))

@@ -1,4 +1,4 @@
-// Vehicles, people, small things: plain colours. The last part of a colour says how rough it is, so glass and paint shine and cloth does not.
+// Vehicles, people, small things: plain colours. The last part of a colour says how rough it is, so glass and paint shine and cloth does not. Below 0x10 it is bare metal, and that one digit is the roughness: 0x8E959B07 is steel, 0x8E959B70 is paint.
 Shader "Darace/Paint"
 {
     Properties { _MainTex ("Surface", 2D) = "white" {} }
@@ -18,7 +18,8 @@ Shader "Darace/Paint"
             float4 Frag(Pixel i) : SV_Target
             {
                 float metres = length(i.away); float3 view = -i.away / metres, n = normalize(i.normal); if (dot(n, view) < 0) n = -n; Window(i, metres);
-                return float4(Finish(Light(i.color.rgb, max(i.color.a, 0.06), n, view, Shade(i, metres), 0, metres), metres), 1);
+                float metal = i.color.a > 0.002 && i.color.a < 0.061 ? 1 : 0, rough = metal > 0 ? i.color.a * 17 : max(i.color.a, 0.06);
+                return float4(Finish(Light(i.color.rgb, rough, n, view, Shade(i, metres), 0, metres, metal), metres), 1);
             }
             ENDCG
         }

@@ -1,10 +1,11 @@
 // Turns free CC0 models from mint.gg into what the game loads: Resources/Models/<name>.bytes (the shape) and
-// <name>.jpg / <name>_m.png (colours; direction and roughness). Downloads what is missing into the work folder.
+// <name>.jpg / <name>_m.png (colours; direction, roughness and, in alpha, what is not bare metal). Downloads what is missing into the work folder.
 //   npm install && node tools/models/build.mjs <work folder> [name ...]
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
+import { wear } from './wear.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 // name in the game, model at mint.gg/free-3d-models/, length in metres, triangles, new colours: [from hue, to hue, how far around it, more or less colour, lighter or darker, make pale windows dark], height, [width, height] to squeeze it to
@@ -31,6 +32,10 @@ const BACK = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"
   <rect x="884" y="790" width="22" height="20" rx="3" fill="#b3170f"/><rect x="884" y="811" width="22" height="9" rx="2" fill="#e08a1c"/><rect x="884" y="980" width="22" height="20" rx="3" fill="#b3170f"/><rect x="884" y="970" width="22" height="9" rx="2" fill="#e08a1c"/></svg>`;
 const [work, ...only] = process.argv.slice(2), out = new URL('../../unity/Assets/Resources/Models/', import.meta.url); mkdirSync(out, { recursive: true }); mkdirSync(work, { recursive: true });
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS); await MeshoptSimplifier.ready;
+
+// years on the road: how much dust, scratches and rust, and which colours are paint, as [red, green, blue] 0..1 of the picture
+const white = (r, g, b) => Math.min(r, g, b) > 0.72 || (r > 0.55 && r - g > 0.3), strong = (r, g, b) => Math.max(r, g, b) - Math.min(r, g, b) > 0.3;
+const WORN = { daladala: [1, white], boda: [1, () => false], bajaji: [1, strong], traffic_daladala: [0.8, (r, g, b) => white(r, g, b) || strong(r, g, b)], traffic_boda: [0.8, () => false], traffic_bajaji: [0.8, strong] };
 
 for (const [name, slug, length, want, paint, height, fit] of LIST) {
   if (only.length && !only.includes(name)) continue; const file = `${work}/${slug}.glb`;
@@ -68,9 +73,15 @@ for (const [name, slug, length, want, paint, height, fit] of LIST) {
     const h = 60 * (top === r ? ((g - b) / c + 6) % 6 : top === g ? (b - r) / c + 2 : (r - g) / c + 4), away = Math.abs(((h - paint[0] + 540) % 360) - 180); if (away > paint[2]) continue;
     const sat = Math.min(1, c / top * paint[3]), v = Math.min(1, top * paint[4]), q = k => { const t = (k + paint[1] / 60) % 6; return 255 * (v - v * sat * Math.max(0, Math.min(1, t, 4 - t))); }; data[i] = q(5); data[i + 1] = q(3); data[i + 2] = q(1);
   }
-  await sharp(data, { raw: { width: size, height: size, channels: 3 } }).composite(name === 'daladala' ? [{ input: Buffer.from(BACK) }] : []).jpeg({ quality: 88 }).toFile(new URL(name + '.jpg', out).pathname);
-  const half = 512, bump = await sharp(Buffer.from(mat.getNormalTexture().getImage())).resize(half, half).removeAlpha().raw().toBuffer(), rough = await sharp(Buffer.from(mat.getMetallicRoughnessTexture().getImage())).resize(half, half).removeAlpha().raw().toBuffer(), m = Buffer.alloc(half * half * 3);
-  for (let i = 0; i < m.length; i += 3) { m[i] = bump[i]; m[i + 1] = bump[i + 1]; m[i + 2] = Math.max(20, rough[i + 1]); }
-  await sharp(m, { raw: { width: half, height: half, channels: 3 } }).png().toFile(new URL(name + '_m.png', out).pathname);
+  const colour = await sharp(data, { raw: { width: size, height: size, channels: 3 } }).composite(name === 'daladala' ? [{ input: Buffer.from(BACK) }] : []).removeAlpha().raw().toBuffer();
+  const half = 512, bump = await sharp(Buffer.from(mat.getNormalTexture().getImage())).resize(half, half).removeAlpha().raw().toBuffer(), rough = await sharp(Buffer.from(mat.getMetallicRoughnessTexture().getImage())).resize(half, half).removeAlpha().raw().toBuffer(), m = Buffer.alloc(half * half * 4);
+  // the models call everything a little bit metal, also cloth and rubber; only what is clearly metal counts
+  for (let i = 0, k = 0; i < m.length; i += 4, k += 3) { m[i] = bump[k]; m[i + 1] = bump[k + 1]; m[i + 2] = Math.max(20, rough[k + 1]); m[i + 3] = 255 - Math.round(255 * Math.max(0, Math.min(1, (rough[k + 2] / 255 - 0.3) / 0.4))); }
+  if (WORN[name]) { // where every point of the picture is on the vehicle, in metres: x to the right, y forward, z up
+    const at = new Float32Array(P.length); for (let i = 0; i < P.length / 3; i++) at.set([-(P[3 * i] - mx) * sx, (P[3 * i + 2] - mz) * s, (P[3 * i + 1] - lo[1]) * sy], 3 * i);
+    wear({ colour, size, m, half, at, uv: U, tri: prim.getIndices().getArray(), long: length, much: WORN[name][0], painted: WORN[name][1], seed: name.length * 7 });
+  }
+  await sharp(colour, { raw: { width: size, height: size, channels: 3 } }).jpeg({ quality: 88 }).toFile(new URL(name + '.jpg', out).pathname);
+  await sharp(m, { raw: { width: half, height: half, channels: 4 } }).png().toFile(new URL(name + '_m.png', out).pathname);
   console.log(name.padEnd(20), slug.padEnd(30), n, 'points', tri.length / 3, 'triangles', 'error', error.toFixed(4), 'size', [(hi[0] - lo[0]) * sx, (hi[2] - lo[2]) * s, (hi[1] - lo[1]) * sy].map(v => v.toFixed(2)).join(' x '));
 }

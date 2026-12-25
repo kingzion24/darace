@@ -1,8 +1,8 @@
 """Paints the game's surface textures. Everything is made up here by code, brush stroke by brush stroke; no photos are needed.
 
-python3 tools/textures/build.py [folder with the sky photo] ; needs numpy and Pillow. With the word ads in place of the folder it paints only the billboards.
+python3 tools/textures/build.py [folder with the sky photo] ; needs numpy and Pillow. With the word ads in place of the folder it paints only the billboards, with the word iron only the sheets.
 Each surface gets two pictures: name.jpg (colour, shade already in it) and name_m.png
-(red, green: surface direction; blue: roughness). The sky is only made again if you give the folder with
+(red, green: surface direction; blue: roughness; alpha, only on iron: how much is NOT bare metal). The sky is only made again if you give the folder with
 kloofendal_48d_partly_cloudy_puresky.hdr from Poly Haven.
 """
 import sys, os, numpy as np
@@ -20,9 +20,9 @@ def noise(r, seed, shape=(N, N), stretch=1):
 def normal(h, px_per_m, strength=1):
     """Surface direction from a height map in metres (row 0 is the top)."""
     dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * px_per_m / 2 * strength; dy = (np.roll(h, 1, 0) - np.roll(h, -1, 0)) * px_per_m / 2 * strength; l = np.sqrt(dx * dx + dy * dy + 1); return np.dstack([-dx / l, -dy / l, 1 / l])
-def save(name, col, nrm, rough, size=N, msize=512, brush=2):
+def save(name, col, nrm, rough, size=N, msize=512, brush=2, metal=None):
     c = Image.fromarray((np.clip(painterly(col.astype(np.float32), brush) if brush else col, 0, 1) * 255).astype(np.uint8)); c.resize((size, size), Image.LANCZOS).save(f'{OUT}/{name}.jpg', quality=88)
-    m = np.dstack([nrm[..., 0] * .5 + .5, nrm[..., 1] * .5 + .5, rough]); Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((msize, msize), Image.LANCZOS).save(f'{OUT}/{name}_m.png')
+    m = np.dstack([nrm[..., 0] * .5 + .5, nrm[..., 1] * .5 + .5, rough] + ([] if metal is None else [1 - metal])); Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((msize, msize), Image.LANCZOS).save(f'{OUT}/{name}_m.png')
 def painterly(c, r=3):
     """Makes a picture look brushed: every point takes the calmest colour of the four patches around it."""
     def box(a):
@@ -146,8 +146,13 @@ def arches():
             w.put(b * 3.2 - .16, y + .4, .32, 5.5, None, .1)
     w.done('arches', .7)
 
-def simple(name, sc, colour=None, size=N, m=512, gain=1):
-    c, n, r = sc; save(name, (tint(c, hexa(colour)) if colour else c) * gain, n, r, size, m)
+def simple(name, sc, colour=None, size=N, m=512, gain=1, metal=None):
+    c, n, r = sc; save(name, (tint(c, hexa(colour)) if colour else c) * gain, n, r, size, m, metal=metal)
+def sheets():
+    """Mabati: new-looking iron, the same on warehouse walls, and rusty. Rain leaves dull streaks down the sheets, where they mirror less; rust does not mirror at all."""
+    c, n, r = scan('iron'); dull = np.clip(noise(5, 72, stretch=9) * .3 + noise(45, 73) * .25 + .4, 0, 1); worn = .4 + .3 * dull
+    simple('iron', (c, n, worn), '#c9cbc9', m=256, metal=.8 - .3 * dull); simple('warehouse', (c, n, worn), '#bccad0', m=256, metal=.55 - .25 * dull)
+    k = np.clip(noise(12, 71, stretch=3) * .4 + .35, 0, 1); simple('rust', (tint(c, hexa('#a8582f')) * k[..., None] + tint(c, hexa('#c08a5c')) * (1 - k[..., None]), n, .6 + .3 * k), m=256, metal=np.clip(.5 - k, 0, 1) * .7)
 def glass():
     w = Wall(scan('plaster'), '#8d979c', 12.8)
     for f in range(4):
@@ -297,8 +302,9 @@ def ads():
     im.resize((N, N), Image.LANCZOS).save(f'{OUT}/ads.jpg', quality=90); Image.new('RGB', (64, 64), (128, 128, 190)).save(f'{OUT}/ads_m.png')
 if __name__ == '__main__':
     if SRC == 'ads': ads(); sys.exit()   # only the billboards
-    road(); soil(); grass(); slabs(); tiles(); bark(); leaves(); iron, wall = scan('iron'), scan('plaster')
+    if SRC == 'iron': sheets(); sys.exit()
+    road(); soil(); grass(); slabs(); tiles(); bark(); leaves(); wall = scan('plaster')
     if SRC: sky()
-    simple('concrete', wall, '#d3c6ae'); simple('iron', iron, '#c9cbc9'); simple('warehouse', iron, '#bccad0'); k = np.clip(noise(12, 71, stretch=3) * .4 + .35, 0, 1)[..., None]; simple('rust', (tint(iron[0], hexa('#a8582f')) * k + tint(iron[0], hexa('#c08a5c')) * (1 - k), iron[1], iron[2]))
+    simple('concrete', wall, '#d3c6ae'); sheets()
     flats('flats_cream', '#f0dcae', wall, balcony=True); flats('flats_teal', '#6fb3ab', wall, fins=True, band='#efe6d0'); flats('flats_clay', '#d98a5e', wall, balcony=True, bars=.8); flats('flats_white', '#ece6d8', wall, bars=.2)
     glass(); shops(); arches(); container(); ads(); print(sorted(f for f in os.listdir(OUT) if not f.endswith('.meta')))

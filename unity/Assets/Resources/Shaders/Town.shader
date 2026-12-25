@@ -1,4 +1,4 @@
-// Walls, roofs, bark: a photo of the surface, and a second picture with its direction (red, green) and roughness (blue).
+// Walls, roofs, bark: a photo of the surface, and a second picture with its direction (red, green), roughness (blue) and what is not metal (alpha; a picture without alpha has no metal).
 Shader "Darace/Town"
 {
     Properties
@@ -23,7 +23,8 @@ Shader "Darace/Town"
             #include "Darace.cginc"
             float _Lit; float4 _Sway, _Rider;
             #include "Sway.cginc"
-            Pixel TownVert(Point v) { v.vertex.xyz = Sprung(Riding(v.vertex.xyz, v.color.a, _Rider), _Sway); return Vert(v); }
+            // a coloured iron sheet is painted, so the stronger its colour, the less bare metal is left
+            Pixel TownVert(Point v) { v.vertex.xyz = Sprung(Riding(v.vertex.xyz, v.color.a, _Rider), _Sway); float top = max(v.color.r, max(v.color.g, v.color.b)); v.color.a = saturate(1.3 - 2.6 * (top - min(v.color.r, min(v.color.g, v.color.b))) / max(top, 0.01)); return Vert(v); }
             // some rooms have a lamp on; open shops light up their shelves, and the signs above them
             float3 Lamps(float2 uv, float3 c, float rough, float seed)
             {
@@ -36,8 +37,8 @@ Shader "Darace/Town"
             float4 Frag(Pixel i) : SV_Target
             {
                 float metres = length(i.away); float3 view = -i.away / metres, n = normalize(i.normal); if (dot(n, view) < 0) n = -n;
-                float3 d = tex2D(_Detail, i.uv).rgb; n = Bend(n, d.xy * 2 - 1, i.away, i.uv);
-                float3 c = tex2D(_MainTex, i.uv).rgb * i.color.rgb, o = Light(c, d.b, n, view, Shade(i, metres), 0, metres); if (_Lit * _DaraceNight.x > 0) o += _DaraceNight.x * Lamps(i.uv, c, d.b, i.color.r + i.color.b);
+                float4 d = tex2D(_Detail, i.uv); n = Bend(n, d.xy * 2 - 1, i.away, i.uv);
+                float3 c = tex2D(_MainTex, i.uv).rgb * i.color.rgb, o = Light(c, d.b, n, view, Shade(i, metres), 0, metres, (1 - d.a) * i.color.a); if (_Lit * _DaraceNight.x > 0) o += _DaraceNight.x * Lamps(i.uv, c, d.b, i.color.r + i.color.b);
                 return float4(Finish(o, metres), 1);
             }
             ENDCG
