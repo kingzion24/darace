@@ -12,22 +12,25 @@ namespace Darace
         public const int MapLayer = 8;      // only the corner-map camera draws this layer
         class Sign { public bool Far, Over; public Vector3 At; public Transform T; public SpriteRenderer Back; public TextMesh Name; public MeshRenderer NameDraw; }
         Transform sky, root, walls, street; Dictionary<long, List<int>> blocks; readonly Dictionary<long, Transform> raised = new Dictionary<long, Transform>(); World world; Light key; float nextHour, clouds; readonly List<Sign> signs = new List<Sign>(); readonly List<GameObject> names = new List<GameObject>(); int nextName; Dictionary<long, List<Action<SurfaceSet>>> plans; readonly Dictionary<long, Transform> built = new Dictionary<long, Transform>();
+        Dictionary<long, List<Action<SurfaceSet>>> riches; readonly Dictionary<long, Transform> rich = new Dictionary<long, Transform>();
         class Lamp { public TrafficLight Of; public GameObject On; public MeshFilter Shape; public Vector3 At; } readonly List<Lamp> lamps = new List<Lamp>(); readonly Mesh[] burning = new Mesh[3];
         /// <summary>How far away balconies, wires, trees and people are built (metres). Slow phones get less.</summary>
         float detail = 190;
+        /// <summary>The same for the goods, washing, cables and stains of StreetKit on the streets where races start.</summary>
+        float fine = 115;
 
         /// <summary>Clears away the town that was there and builds this one, seen from a starting point.</summary>
         public void Build(World w, Vector2 from)
         {
             if (!sky) { Light(); if (Application.isMobilePlatform) Less(1); }
-            else { StopAllCoroutines(); foreach (var f in root.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh) Destroy(f.sharedMesh); Destroy(root.gameObject); signs.Clear(); names.Clear(); lamps.Clear(); built.Clear(); raised.Clear(); nextName = 0; }
+            else { StopAllCoroutines(); foreach (var f in root.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh) Destroy(f.sharedMesh); Destroy(root.gameObject); signs.Clear(); names.Clear(); lamps.Clear(); built.Clear(); rich.Clear(); raised.Clear(); nextName = 0; }
             world = w; root = new GameObject("Town of " + w.Routes[0].To).transform; root.SetParent(transform, false);
             Vector3 On(double x, double y, float high = 0) => Art.At(x, y, (float)w.Ground(x, y) + high); var solid = new SurfaceSet(w);
             Add("Ground", MapMesh.Ground(w), -2, "grass", Color.white, "Earth"); Add("Banks and road works", MapMesh.Rivers(w, true), -1, "soil", Color.white); Add("Rivers", MapMesh.Rivers(w, false), 0, "", Color.white, "Sea"); Add("Bridges", MapMesh.Decks(w, solid), 1, "concrete", Color.white, "Earth"); foreach (var q in solid) foreach (var m in MapMesh.Split(q.Value)) Art.Solid(root, "Under the bridges", Art.ToMesh(m), Art.Surface(q.Key)); Add("Sea", MapMesh.Water(w), 1, "", Color.white, "Sea"); Add("Yards", MapMesh.Yards(w), 2, "concrete", Color.white); Add("Paving", MapMesh.Roads(w, 1.9, MapMesh.Paving, 4, true), 3, "slabs", Color.white); Add("Verges", MapMesh.Roads(w, 0.85, MapMesh.Grass, ends: false), 4, "grass", Color.white); Add("Roads", MapMesh.Roads(w, 0, MapMesh.Tarmac), 5, "road", Color.white); Add("Mwendokasi lanes", MapMesh.Roads(w, 0, MapMesh.Concrete), 6, "concrete", Color.white);
             Add("Markings", MapMesh.Markings(w), 7, "", Color.white); Add("Potholes", MapMesh.Holes(w), 8, "pothole", new Color(0.55f, 0.55f, 0.55f)); foreach (var m in MapMesh.Split(MapMesh.Humps(w))) Art.Solid(root, "Speed humps", Art.ToMesh(m), Art.Surface("concrete")).shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             walls = new GameObject("Buildings").transform; walls.SetParent(root, false); blocks = TownMesh.Plan(w); foreach (var k in blocks.Keys) if (Far(k, from) < Config.SeeTo) { var set = TownMesh.Raise(w, blocks[k]); var block = Block(raised, k, walls); foreach (var q in set) if (q.Value.Count > 0) Art.Solid(block, q.Key, Art.ToMesh(q.Value), Art.Surface(q.Key)); }
-            street = new GameObject("Close by").transform; street.SetParent(root, false); plans = TownMesh.Details(w); StartCoroutine(Furnish()); StartCoroutine(Raise());
+            street = new GameObject("Close by").transform; street.SetParent(root, false); plans = TownMesh.Details(w); riches = StreetKit.Plan(w); StartCoroutine(Furnish()); StartCoroutine(Raise());
 
             foreach (var m in MapMesh.Split(MapMesh.Roads(w, 1.5, r => r.Class == "service" ? 0xFFFFFF60u : 0xFFFFFFFFu, flat: true))) Art.Show(root, "Corner map roads", Art.ToMesh(m), Art.Flat(""), 0, MapLayer);
             var blue = MapMesh.Water(w); for (int i = 0; i < blue.Col.Count; i += 4) { blue.Col[i] = 40; blue.Col[i + 1] = 150; blue.Col[i + 2] = 170; } Art.Show(root, "Corner map sea", Art.ToMesh(blue), Art.Flat(""), -1, MapLayer);
@@ -151,12 +154,17 @@ namespace Darace
             var clock = new System.Diagnostics.Stopwatch();
             while (true)
             {
-                yield return null; var c = Camera.main; if (!c) continue; var p = c.transform.position; double Away(long k) { Models.Middle(k, out var x, out var y, TownMesh.Near); return Math.Sqrt((x - p.x) * (x - p.x) + (y + p.y) * (y + p.y)); }
-                long best = 0; double near = detail; foreach (var k in plans.Keys) if (!built.ContainsKey(k)) { double d = Away(k); if (d < near) { near = d; best = k; } }
-                foreach (var k in built.Keys) if (Away(k) > detail + 70) { Clear(built, k); break; }
-                if (near >= detail) continue;
-                var set = new SurfaceSet(world); clock.Restart(); foreach (var make in plans[best]) { make(set); if (clock.ElapsedMilliseconds > (near < 100 ? 8 : 3)) { yield return null; clock.Restart(); } }
-                var block = Block(built, best, street); foreach (var k in set) if (k.Value.Count > 0) { yield return null; Art.Solid(block, k.Key, Art.ToMesh(k.Value), Art.Surface(k.Key)); }
+                yield return null; var c = Camera.main; if (!c) continue; var p = c.transform.position; long best = 0; double near = 0;
+                bool Next(Dictionary<long, List<Action<SurfaceSet>>> from, Dictionary<long, Transform> done, double size, float reach)
+                {
+                    double Away(long k) { Models.Middle(k, out var x, out var y, size); return Math.Sqrt((x - p.x) * (x - p.x) + (y + p.y) * (y + p.y)); }
+                    near = reach; foreach (var k in from.Keys) if (!done.ContainsKey(k)) { double d = Away(k); if (d < near) { near = d; best = k; } }
+                    foreach (var k in done.Keys) if (Away(k) > reach + size * 0.55) { Clear(done, k); break; }
+                    return near < reach;
+                }
+                bool usual = Next(plans, built, TownMesh.Near, detail); if (!usual && !Next(riches, rich, StreetKit.Cell, fine)) continue; // the ordinary things first
+                var set = new SurfaceSet(world); clock.Restart(); foreach (var make in (usual ? plans : riches)[best]) { make(set); if (clock.ElapsedMilliseconds > (near < 100 && usual ? 8 : 3)) { yield return null; clock.Restart(); } }
+                var block = Block(usual ? built : rich, best, street); foreach (var k in set) if (k.Value.Count > 0) { yield return null; Art.Solid(block, k.Key, Art.ToMesh(k.Value), Art.Surface(k.Key)); }
             }
         }
 
@@ -169,7 +177,7 @@ namespace Darace
         /// <summary>0 draws everything. Phones start at 1. Each step has nearer shadows, less detail far away and then fewer dots on the screen.</summary>
         void Less(int to)
         {
-            level = to; float shadows = level == 1 ? 55 : level == 2 ? 30 : 0; detail = level == 1 ? 140 : level == 2 ? 110 : 90; Web.Sharpness(level == 1 ? 2 : level == 2 ? 1.5f : 1.1f);
+            level = to; StreetKit.Light = to > 0; float shadows = level == 1 ? 55 : level == 2 ? 30 : 0; detail = level == 1 ? 140 : level == 2 ? 110 : 90; fine = level == 1 ? 62 : level == 2 ? 45 : 0; Web.Sharpness(level == 1 ? 2 : level == 2 ? 1.5f : 1.1f);
             QualitySettings.shadowDistance = shadows; QualitySettings.shadowCascades = 1; QualitySettings.shadows = shadows > 0 ? ShadowQuality.HardOnly : ShadowQuality.Disable; Shader.SetGlobalFloat("_DaraceShadowEnd", Mathf.Max(1, shadows));
         }
 

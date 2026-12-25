@@ -41,7 +41,7 @@ namespace Darace.Sim
     /// <summary>The solid town: walls and roofs everywhere, and near you the balconies, awnings, tanks, poles, wires, trees and people.</summary>
     public static class TownMesh
     {
-        public const double Near = 128; public const double Ground = 3.6; const double Floor = 3.2, Tile = 12.8;
+        public const double Near = 128; public const double Ground = 3.6, Floor = 3.2; const double Tile = 12.8;
         static readonly string[] Upper = { "flats_cream", "flats_teal", "flats_clay", "flats_white" };
         /// <summary>Painted iron roofs: plain, red, green, blue, brown. And clay or cement tiles.</summary>
         static readonly uint[] Iron = { 0xF4F0E8FF, 0xDADCE0FF, 0xD4624AFF, 0x5FA083FF, 0x5C93C4FF, 0xB07A58FF }, Tiled = { 0xE0764AFF, 0xC85C3CFF, 0xB4694CFF, 0xEA9460FF, 0x8E6A5CFF, 0x7C93A8FF }, Rusty = { 0xE0B4A4FF, 0xC48C7CFF, 0xAC7468FF, 0xF0C4A8FF, 0x946458FF };
@@ -49,7 +49,7 @@ namespace Darace.Sim
         static readonly uint[] Paints = { 0xFFF6E4FF, 0xDDF6ECFF, 0xFFE2A8FF, 0xFFD2C4FF, 0xD2E8FAFF, 0xFFFFFFFF };
         static uint Paint(int seed, double t) => ModelMaker.Shade(Paints[(int)(Rnd(seed + 5000) * Paints.Length) % Paints.Length], t);
         /// <summary>Which buildings have a pitched roof, and how high it rises. Flat concrete roofs are the rule in the middle of Dar, so few flats have one.</summary>
-        static bool Pitched(Building b, int seed) => b.Style == 4 || b.Style == 5 || b.Style == 7 || b.Style == 9 || b.Style == 13 || b.Style < 4 && b.H < 14 && seed % 7 == 0;
+        public static bool Pitched(Building b, int seed) => b.Style == 4 || b.Style == 5 || b.Style == 7 || b.Style == 9 || b.Style == 13 || b.Style < 4 && b.H < 14 && seed % 7 == 0;
         static double Rise(Building b) => b.Style == 5 ? 1.8 : b.Style == 4 ? 0.5 + Math.Min(b.W, b.D) * 0.24 : 0.5 + Math.Min(b.W, b.D) * 0.32;
         /// <summary>What a pitched roof is made of. Most homes in Dar have iron sheets: many gone rusty red, some blue or grey, few with tiles.</summary>
         static string RoofOf(Building b, int seed, out uint col, out bool gable)
@@ -73,7 +73,7 @@ namespace Darace.Sim
                 else { int t = P(e * L, -S, z0, -S, 0); P(e * L, S, z0, S, 0); P(e * ridge, 0, z1, 0, slope); m.Tri.Add(t); m.Tri.Add(t + 1); m.Tri.Add(t + 2); }
             }
         }
-        static double Rnd(int seed) { double v = Math.Abs(Math.Floor(seed * 7919.0 % 10007) * 0.0099930); return v - Math.Floor(v); }
+        public static double Rnd(int seed) { double v = Math.Abs(Math.Floor(seed * 7919.0 % 10007) * 0.0099930); return v - Math.Floor(v); }
         static uint Grey(double k, double warm = 0) { uint P(double v) => (uint)Math.Max(0, Math.Min(255, v * 255)); return P(k + warm) << 24 | P(k) << 16 | P(k - warm) << 8 | 255; }
         static double[] Corners(Building b, double grow = 0)
         { var o = new double[8]; for (int k = 0; k < 4; k++) { double a = k == 0 || k == 3 ? -b.W - grow : b.W + grow, c = k < 2 ? -b.D - grow : b.D + grow; o[2 * k] = b.X + b.Ux * a - b.Uy * c; o[2 * k + 1] = b.Y + b.Uy * a + b.Ux * c; } return o; }
@@ -139,7 +139,7 @@ namespace Darace.Sim
         public static Dictionary<long, List<Action<SurfaceSet>>> Details(World w)
         {
             var o = new Dictionary<long, List<Action<SurfaceSet>>>(); void At(double x, double y, Action<SurfaceSet> make) { long k = Models.Block(x, y, Near); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<Action<SurfaceSet>>(); l.Add(make); }
-            for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; int seed = i + 1; At(b.X, b.Y, s => { Planted(s, b); if (!b.Behind) Dress(w, s, b, seed); }); }
+            for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; int seed = i + 1; At(b.X, b.Y, s => { Planted(s, b); if (b.Behind) return; Dress(w, s, b, seed); StreetKit.Fronts(w, s, b, seed); }); }
             for (int i = 0; i < w.Strips.Length; i++) Roadside(w, i, At);
             Models.Street(w, At); return o;
         }
@@ -336,8 +336,8 @@ namespace Darace.Sim
             }
             return true;
         }
-        static bool Built(World w, double x, double y) { var near = w.BuildingsNear(x, y); if (near != null) foreach (int i in near) { var b = w.Buildings[i]; double dx = x - b.X, dy = y - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + 0.5 && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + 0.5) return true; } return false; }
-        static void Wire(SurfaceSet s, double x0, double y0, double z0, double x1, double y1, double z1, double sag)
+        public static bool Built(World w, double x, double y) { var near = w.BuildingsNear(x, y); if (near != null) foreach (int i in near) { var b = w.Buildings[i]; double dx = x - b.X, dy = y - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + 0.5 && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + 0.5) return true; } return false; }
+        public static void Wire(SurfaceSet s, double x0, double y0, double z0, double x1, double y1, double z1, double sag)
         {
             var m = s.On("paint"); int n = 6, prev = -1; for (int i = 0; i <= n; i++) { double t = i / (double)n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t - sag * 4 * t * (1 - t); int a = m.Vert(x, y, z, 0.5, 0.5, 0x1A1A1CE0); m.Vert(x, y, z + 0.035, 0.5, 0.5, 0x1A1A1CE0); if (prev >= 0) m.Quad(prev, prev + 1, a + 1, a); prev = a; }
         }
