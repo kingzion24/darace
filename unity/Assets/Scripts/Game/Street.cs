@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Darace
 {
-    /// <summary>What you hear of the town: engines going past, horns, music from shops, people, the konda, and the call to prayer from a mosque. It only listens to the race and never changes it.
+    /// <summary>What you hear of the town: engines going past, horns, music from shops, people, and the call to prayer from a mosque. It only listens to the race and never changes it.
     /// Loudness is worked out here and Unity only does left and right, so it sounds the same in the editor and on the web, where Unity has no audio effects.</summary>
     public class Street : MonoBehaviour
     {
@@ -16,16 +16,16 @@ namespace Darace
 
         const int Rate = 22050, Engines = 4, Shops = 2; const float Kmh30 = 8.3f;
         readonly Voice[] engines = new Voice[Engines], music = new Voice[Shops], once = new Voice[4]; Voice city, market, adhan;
-        AudioClip car, diesel, boda, hornCar, hornBus, hornBoda; readonly AudioClip[] songs = new AudioClip[3]; readonly Dictionary<string, AudioClip> shouts = new Dictionary<string, AudioClip>();
-        World world; Race race; readonly List<Speaker> speakers = new List<Speaker>(), mosques = new List<Speaker>(); readonly List<Vector2> shops = new List<Vector2>(), stops = new List<Vector2>(), stands = new List<Vector2>(); Speaker calling; readonly List<string> places = new List<string>();
-        readonly Dictionary<TrafficCar, float> hooted = new Dictionary<TrafficCar, float>(); float look, crowd, clock, hootAt, farHoot, shoutAt, blocked, calledAt; int hour; bool stood; Vector2 me, going;
+        AudioClip car, diesel, boda, hornCar, hornBus, hornBoda; readonly AudioClip[] songs = new AudioClip[3];
+        World world; Race race; readonly List<Speaker> speakers = new List<Speaker>(), mosques = new List<Speaker>(); readonly List<Vector2> shops = new List<Vector2>(), stops = new List<Vector2>(); Speaker calling;
+        readonly Dictionary<TrafficCar, float> hooted = new Dictionary<TrafficCar, float>(); float look, crowd, clock, hootAt, farHoot, blocked, calledAt; int hour; Vector2 me, going;
 
         void Awake()
         {
             Voice New(string n) { var o = new GameObject("Sound: " + n); o.transform.SetParent(transform, false); var s = o.AddComponent<AudioSource>(); s.playOnAwake = false; s.spatialBlend = 1; s.dopplerLevel = 0; s.rolloffMode = AudioRolloffMode.Linear; s.minDistance = 5000; s.maxDistance = 10000; s.volume = 0; return new Voice { S = s }; }
-            for (int i = 0; i < Engines; i++) engines[i] = New("engine"); for (int i = 0; i < Shops; i++) music[i] = New("shop"); for (int i = 0; i < once.Length; i++) once[i] = New("horn or shout"); city = New("city"); market = New("people"); adhan = New("mosque");
+            for (int i = 0; i < Engines; i++) engines[i] = New("engine"); for (int i = 0; i < Shops; i++) music[i] = New("shop"); for (int i = 0; i < once.Length; i++) once[i] = New("horn"); city = New("city"); market = New("people"); adhan = New("mosque");
             foreach (var v in engines) v.S.loop = true; foreach (var v in music) { v.S.loop = true; v.Rate = 0.8f; } city.S.loop = market.S.loop = true; city.Rate = market.Rate = 0.25f; adhan.Rate = 0.4f; city.S.clip = Load("city"); market.S.clip = Load("market"); adhan.S.clip = Load("adhan");
-            songs[0] = Load("song_singeli"); songs[1] = Load("song_bongoflava"); songs[2] = Load("song_dansi"); foreach (var n in Places) Shout(n); foreach (var n in Calls) Shout(n); void Shout(string n) { var c = Load("konda_" + n); if (c) shouts[n] = c; }
+            songs[0] = Load("song_singeli"); songs[1] = Load("song_bongoflava"); songs[2] = Load("song_dansi");
             // engines and horns are made here: every one of them repeats exactly after its length, so a loop has no seam
             float Hum(float t, float f, int parts, float dull) { float o = 0; for (int k = 1; k <= parts; k++) o += Mathf.Sin(6.2832f * f * k * t + k * k) / Mathf.Pow(k, dull); return o; }
             uint dice = 7; float Hiss() { dice = dice * 1664525u + 1013904223u; return (dice >> 8) / 8388608f - 1; } float soft = 0; float Dull(float by) => soft = Mathf.Lerp(soft, Hiss(), by);
@@ -55,27 +55,24 @@ namespace Darace
         }
 
         // ---- the town ----
-        /// <summary>Where a konda can be going, and what else he calls. Each needs a file konda_name in Resources/Sounds.</summary>
-        static readonly string[] Places = { "posta", "kariakoo", "mbagala", "mbezi", "kimara", "ubungo", "mwenge", "tegeta", "kigamboni", "ukonga", "makumbusho" }, Calls = { "twende", "shusha", "siti", "ingia" };
         void Town(World w)
         {
-            world = w; speakers.Clear(); mosques.Clear(); shops.Clear(); stops.Clear(); stands.Clear(); places.Clear(); calling = null; adhan.S.Stop();
+            world = w; speakers.Clear(); mosques.Clear(); shops.Clear(); stops.Clear(); calling = null; adhan.S.Stop();
             for (int i = 0; i < w.Buildings.Length; i++)
             {
                 var b = w.Buildings[i]; if (b.Behind) continue; var at = new Vector2((float)b.X, (float)-b.Y); if (b.Style == 12) mosques.Add(new Speaker { At = at, High = (float)b.H + 6, Next = -1 }); if (b.Style > 4) continue;
                 shops.Add(at); if (i * 7919 % 10007 % 6 != 0) continue; bool free = true; foreach (var q in speakers) if ((q.At - at).sqrMagnitude < 70 * 70) { free = false; break; } // never a wall of music: there is quiet between them
                 if (free) speakers.Add(new Speaker { At = at, High = 2.5f, Song = i % 3 });
             }
-            foreach (var q in w.Data.stops) stops.Add(new Vector2(q.x / 10f, -q.y / 10f)); foreach (var q in w.Data.landmarks) if (q.n == "landmark_kariakoo" || q.n == "landmark_mwenge" || q.n == "landmark_magufuli") { stops.Add(new Vector2(q.x / 10f, -q.y / 10f)); stands.Add(stops[stops.Count - 1]); } // where daladalas wait; a mwendokasi station has people but no konda
-            string to = (w.Routes[0].From + " " + w.Routes[0].To).ToLower(); foreach (var q in w.Data.places) to += " " + q.n.ToLower(); foreach (var p in Places) if (to.Contains(p) && shouts.ContainsKey(p)) places.Add(p);
+            foreach (var q in w.Data.stops) stops.Add(new Vector2(q.x / 10f, -q.y / 10f)); foreach (var q in w.Data.landmarks) if (q.n == "landmark_kariakoo" || q.n == "landmark_mwenge" || q.n == "landmark_magufuli") stops.Add(new Vector2(q.x / 10f, -q.y / 10f));
         }
 
         /// <summary>Every picture. on: how much of the town you hear, 0 in the menu, 1 in a race.</summary>
         public void Listen(Race r, float on, bool muted, float dt)
         {
-            if (muted) on = 0; if (on > 0 && r.World != world) Town(r.World); if (r != race) { race = r; clock = 0; look = 0; hootAt = 0; farHoot = 5; shoutAt = 2.5f; blocked = 0; calledAt = -999; hooted.Clear(); foreach (var q in mosques) q.Next = -1; }
+            if (muted) on = 0; if (on > 0 && r.World != world) Town(r.World); if (r != race) { race = r; clock = 0; look = 0; hootAt = 0; farHoot = 5; blocked = 0; calledAt = -999; hooted.Clear(); foreach (var q in mosques) q.Next = -1; }
             if (world == null) return; clock += dt; me = new Vector2((float)r.X, (float)-r.Y); going = new Vector2((float)r.Vx, (float)-r.Vy); look -= dt; if (look <= 0) { look = 0.4f; hour = TownView.Now.AddHours(3).Hour; Around(); }
-            float prayer = Mosque(on, dt); Traffic(on, dt); Horns(on, dt); Konda(on);
+            float prayer = Mosque(on, dt); Traffic(on, dt); Horns(on, dt);
             float open = hour >= 8 && hour < 22 ? 1 : hour >= 6 ? 0.5f : 0, awake = hour >= 6 && hour < 21 ? 1 : hour >= 5 ? 0.45f : 0.15f; // shops shut at night
             foreach (var v in music) { var q = v.Of as Speaker; v.Want = q == null || v.S.clip != songs[q.Song] ? 0 : on * open * 0.65f * Near(q.At, 13, 75) * (1 - 0.9f * prayer); Go(v, dt); } // they turn it down for the call to prayer
             city.Want = on * (0.10f + 0.10f * awake); market.Want = on * awake * 0.34f * crowd; city.At = High(me + Vector2.up * 5, 3); market.At = High(me + new Vector2(4, 4), 2); Go(city, dt); Go(market, dt); foreach (var v in once) if (v.S.isPlaying) { if (v.Of is TrafficCar c) v.At = Spot(c); v.S.transform.position = v.At; if (on <= 0) v.S.Stop(); }
@@ -145,17 +142,6 @@ namespace Darace
         void Once(AudioClip clip, TrafficCar of, Vector2 at, float loud, float pitch)
         {
             if (!clip || loud < 0.01f) return; Voice v = null; foreach (var q in once) if (!q.S.isPlaying) { v = q; break; } if (v == null) return; v.Of = of; v.At = of != null ? Spot(of) : High(at, 1.5f); v.S.transform.position = v.At; v.S.clip = clip; v.S.volume = loud; v.S.pitch = pitch; v.S.Play();
-        }
-
-        // ---- the konda ----
-        /// <summary>Your own konda if you drive the daladala, and those of the daladalas you pass and at the bus stands.</summary>
-        void Konda(float on)
-        {
-            if (on <= 0 || shouts.Count == 0 || clock < shoutAt || hour < 5) return; shoutAt = clock + UnityEngine.Random.Range(4f, 8f); string Pick(string[] from) { string s = from[UnityEngine.Random.Range(0, from.Length)]; return shouts.ContainsKey(s) ? s : null; }
-            string Going() => places.Count > 0 && UnityEngine.Random.value < 0.7f ? places[UnityEngine.Random.Range(0, places.Count)] : Pick(Calls);
-            bool slow = Math.Abs(race.Speed) < 6; if (race.V.Id == "daladala" && (slow != stood || UnityEngine.Random.value < 0.35f)) { stood = slow; string say = slow ? Going() : Pick(Calls); if (say != null) { shoutAt = clock + UnityEngine.Random.Range(9f, 16f); Once(shouts[say], null, me, 0.4f, 1); return; } }
-            foreach (var c in race.Active) if (Daladala(c) && (At(c) - me).sqrMagnitude < 35 * 35 && (c.Now < 6 || UnityEngine.Random.value < 0.4f)) { string say = Going(); if (say != null) Once(shouts[say], c, At(c), Near(At(c), 14, 60) * 0.7f, 0.92f + c.Id % 5 * 0.05f); return; }
-            foreach (var q in stands) if ((q - me).sqrMagnitude < 40 * 40) { string say = Going(); if (say != null) Once(shouts[say], null, q, Near(q, 14, 60) * 0.7f, UnityEngine.Random.Range(0.92f, 1.1f)); return; }
         }
     }
 }

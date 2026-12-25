@@ -119,8 +119,8 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | The rows of buildings behind the front one | `placeBack` in `tools/build-map.mjs`, then `npm run map` |
 | Driving beside the road: how far, how soft the edge is, how much grass slows you | `KeepOnRoad`, `Ease` and `Ground` in `unity/Assets/Scripts/Sim/Race.cs`; how far at most is `Verge` in `World.cs`. The solid edges of flyovers are `Parapet` |
 | What stops you beside the road: trees, poles, stalls, columns | `Posts` in `unity/Assets/Scripts/Sim/World.cs` |
-| Street sound: how loud, how often, from how far | `unity/Assets/Scripts/Game/Street.cs`: `Traffic` engines going past, `Horns`, `Konda`, `Mosque`, and `Listen` for shop music and people. The quiet time between two calls to prayer is `PrayerGap` in `Config.cs` |
-| The songs, the recordings, the konda's voice | `tools/sounds/build.py` (needs `pip install numpy scipy` and ffmpeg). The songs are written there as notes. Shouts for the konda go in `tools/sounds/konda`, see the README there |
+| Street sound: how loud, how often, from how far | `unity/Assets/Scripts/Game/Street.cs`: `Traffic` engines going past, `Horns`, `Mosque`, and `Listen` for shop music and people. The quiet time between two calls to prayer is `PrayerGap` in `Config.cs` |
+| The songs and the recordings | `tools/sounds/build.py` (needs `pip install numpy scipy` and ffmpeg). The songs are written there as notes. |
 | Shadow distance, how far you see | `unity/Assets/Scripts/Game/Config.cs`, and the shaders in `unity/Assets/Resources/Shaders` |
 | How sharp pictures are on the web, and so the download size | `ForPhones` in `unity/Assets/Editor/DaraceBuild.cs` |
 | Buttons, logo, signs | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |

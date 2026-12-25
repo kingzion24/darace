@@ -1,11 +1,10 @@
 """Makes the street sounds in unity/Assets/Resources/Sounds.
 
     pip install numpy scipy        (and ffmpeg on the PATH)
-    python3 tools/sounds/build.py  [names...]      e.g. build.py song_singeli konda
+    python3 tools/sounds/build.py  [names...]      e.g. build.py song_singeli adhan
 
-Two sounds are field recordings, downloaded into work/sounds the first time (credits in README.md). The songs are our own,
-written below as notes. The konda's shouts are recordings of a person: put them in tools/sounds/konda as <name>.wav (or m4a,
-mp3, ogg). The names the game knows are KONDA below; a name without a file is simply never shouted.
+Three sounds are field recordings, downloaded into work/sounds the first time (credits in README.md). The songs are our own,
+written below as notes.
 
 Each .bytes file: "DAR1", then as int32 samples a second, number of samples, and the value and step the first sample counts
 from (so that a loop has no click), then IMA ADPCM, 4 bits a sample, low half first. Street.cs in the game reads it. Unity's own web sound format leaves a gap where a loop begins again; this does not.
@@ -17,7 +16,6 @@ from scipy.signal import butter, sosfilt, sosfiltfilt, stft, istft, resample_pol
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '../..')
 OUT, WORK = os.path.join(ROOT, 'unity/Assets/Resources/Sounds'), os.path.join(ROOT, 'work/sounds')
 SR = 24000
-KONDA = 'posta kariakoo mbagala mbezi kimara ubungo mwenge tegeta kigamboni ukonga makumbusho twende shusha siti ingia'.split()
 RECORDINGS = {
     'adhan': 'aporee_35648_40922/STE033Muezzinroostermorning.flac',
     'city': 'aporee_19557_22714/batakampala.mp3',
@@ -156,12 +154,5 @@ def song_dansi():
     s.done('song_dansi')
 
 
-def konda():
-    folder = os.path.join(HERE, 'konda'); found = {os.path.splitext(f)[0].lower(): os.path.join(folder, f) for f in os.listdir(folder)}
-    for name in KONDA:
-        if name not in found: continue
-        x = band(read(found[name]), 180, 7000, 2); f = np.sqrt(np.convolve(x ** 2, np.ones(480) / 480, 'same')); loud = np.flatnonzero(f > f.max() * .06); x = x[max(0, loud[0] - 960):loud[-1] + 2400]; x[-1200:] *= np.linspace(1, 0, 1200); save('konda_' + name, x, 16000, -12)
-
-
 if __name__ == '__main__':
-    for job in sys.argv[1:] or 'adhan city market song_singeli song_bongoflava song_dansi konda'.split(): globals()[job]()
+    for job in sys.argv[1:] or 'adhan city market song_singeli song_bongoflava song_dansi'.split(): globals()[job]()
