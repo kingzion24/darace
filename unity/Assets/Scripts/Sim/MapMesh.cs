@@ -22,6 +22,8 @@ namespace Darace.Sim
         public int Count => Pos.Count / 3;
         /// <summary>Null for things that are moved about, and for the flat corner map.</summary>
         public readonly Footing On; public MeshLists(Footing on = null) { On = on; }
+        /// <summary>Where the soft dark edges on the ground go for what stands in this mesh. Null: it leaves none.</summary>
+        public Func<MeshLists> Edges;
         public int Vert(double x, double y, double z, double u, double v, uint rgba)
         {
             if (On != null) z = On.Lift(x, y, z); Pos.Add((float)x); Pos.Add((float)-y); Pos.Add((float)-z); Uv.Add((float)u); Uv.Add((float)v);
@@ -126,6 +128,7 @@ namespace Darace.Sim
                             }
                         }
                     }
+                    if (was && isOpen && wasOpen) Contact.Under(solid.On("contact"), edge, now, 0.45);
                     was = true; wasOpen = isOpen; wz = z; edge = now; free = open;
                 }
             }

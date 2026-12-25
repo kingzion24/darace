@@ -11,6 +11,7 @@ float4 _DaraceFromSky, _DaraceFromSide, _DaraceFromGround;
 float4 _DaraceSkyTint, _DaraceNight;      // colour of the sky picture now; x: lamps on, y: stars, zw: how far the picture is turned to put its sun in place
 float4 _DaraceBeam, _DaraceBeamDir;       // the player's headlight: place, strength; direction
 float _DaraceShadowEnd;                 // shadows fade out before this many metres
+sampler2D _DaraceCloudMap; float4 _DaraceClouds; // how thick the clouds are, the same picture side by side; xy: how far the wind has blown it, z: 1 / its width in metres, w: how much sun a cloud takes away
 UNITY_DECLARE_TEXCUBE(_DaraceSky);                // the sky, from sharp to blurry in its smaller copies
 sampler2D _MainTex, _Detail; float4 _MainTex_ST, _Tint;
 
@@ -71,5 +72,7 @@ void Window(Pixel i, float metres)
     float3 to = _DaraceYou.xyz - _WorldSpaceCameraPos; float far = length(to), along = dot(i.away, to) / max(far, 0.01); if (_DaraceYou.w <= 0 || along > far - _DaraceYou.w) return;
     float side = sqrt(max(metres * metres - along * along, 0)), edge = along <= 0.1 ? 0 : side / along * far / 2.6, grain = frac(52.9829 * frac(dot(floor(i.pos.xy), float2(0.06711, 0.005837)))); clip(edge - 0.6 - 0.4 * grain);
 }
-float Shade(Pixel i, float metres) { return lerp(SHADOW_ATTENUATION(i), 1, saturate((metres / _DaraceShadowEnd - 0.8) * 5)); }
+// The shade of the clouds slides over the town. It is looked up along the way to the sun, so that it climbs a wall as it should.
+float Clouds(float3 p) { return 1 - _DaraceClouds.w * tex2D(_DaraceCloudMap, (p.xy + _DaraceSunDir.xy * (p.z / max(_DaraceSunDir.w, 0.2)) - _DaraceClouds.xy) * _DaraceClouds.z).r; }
+float Shade(Pixel i, float metres) { return lerp(SHADOW_ATTENUATION(i), 1, saturate((metres / _DaraceShadowEnd - 0.8) * 5)) * Clouds(i.away + _WorldSpaceCameraPos); }
 #endif

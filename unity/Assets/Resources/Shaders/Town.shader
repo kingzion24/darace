@@ -7,6 +7,7 @@ Shader "Darace/Town"
         _Lit ("Lights at night: 1 windows, 2 shops, 3 billboards", Float) = 0
         _Sway ("A vehicle's body on its springs: roll, pitch, height", Vector) = (0,0,0,0)
         _Rider ("The rider: sideways, forward, bounce, foot", Vector) = (0,0,0,0)
+        _Corners ("1: the last part of a colour says how dark it is there, at the foot of a wall and under a roof", Float) = 0
     }
     SubShader
     {
@@ -21,9 +22,10 @@ Shader "Darace/Town"
             #pragma fragment Frag
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #include "Darace.cginc"
-            float _Lit; float4 _Sway, _Rider;
+            float _Lit, _Corners; float4 _Sway, _Rider;
             #include "Sway.cginc"
-            Pixel TownVert(Point v) { v.vertex.xyz = Sprung(Riding(v.vertex.xyz, v.color.a, _Rider), _Sway); return Vert(v); }
+            struct Wall { Pixel p; float dark : TEXCOORD5; };
+            Wall TownVert(Point v) { Wall o; o.dark = (1 - v.color.a) * _Corners; v.vertex.xyz = Sprung(Riding(v.vertex.xyz, v.color.a, _Rider), _Sway); o.p = Vert(v); return o; }
             // some rooms have a lamp on; open shops light up their shelves, and the signs above them
             float3 Lamps(float2 uv, float3 c, float rough, float seed)
             {
@@ -33,11 +35,11 @@ Shader "Darace/Town"
                 float v = frac(uv.y * 2) * 0.5, u = frac(uv.x * 4); float door = step(v, 0.192) * step(0.012, v) * step(abs(u - 0.5), 0.41) * step(0.55, rough), sign = step(0.21, v) * step(v, 0.275);
                 return door * (c * float3(5, 3.9, 2.4) + float3(0.09, 0.06, 0.025)) + sign * c * 0.55;
             }
-            float4 Frag(Pixel i) : SV_Target
+            float4 Frag(Wall w) : SV_Target
             {
-                float metres = length(i.away); float3 view = -i.away / metres, n = normalize(i.normal); if (dot(n, view) < 0) n = -n;
+                Pixel i = w.p; float metres = length(i.away); float3 view = -i.away / metres, n = normalize(i.normal); if (dot(n, view) < 0) n = -n;
                 float3 d = tex2D(_Detail, i.uv).rgb; n = Bend(n, d.xy * 2 - 1, i.away, i.uv);
-                float3 c = tex2D(_MainTex, i.uv).rgb * i.color.rgb, o = Light(c, d.b, n, view, Shade(i, metres), 0, metres); if (_Lit * _DaraceNight.x > 0) o += _DaraceNight.x * Lamps(i.uv, c, d.b, i.color.r + i.color.b);
+                float3 c = tex2D(_MainTex, i.uv).rgb * i.color.rgb * (1 - w.dark * w.dark), o = Light(c, d.b, n, view, Shade(i, metres), 0, metres); if (_Lit * _DaraceNight.x > 0) o += _DaraceNight.x * Lamps(i.uv, c, d.b, i.color.r + i.color.b);
                 return float4(Finish(o, metres), 1);
             }
             ENDCG

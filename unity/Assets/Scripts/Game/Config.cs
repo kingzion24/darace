@@ -27,6 +27,9 @@ namespace Darace
         public static float Hour = -1;
         public const float SunTurn = 34.2f;           // where the sun is in the photographed sky: degrees clockwise from north
         public const float Shadows = 90f;             // how far away shadows are drawn (metres)
+        public const float CloudWide = 640f;          // after how many metres the clouds repeat; smaller makes smaller clouds
+        /// <summary>Where the wind blows the shade of the clouds: metres a second to the east and to the north. In December it comes from the north-east.</summary>
+        public static readonly Vector2 Wind = new Vector2(-4f, -5f);
         static Color Hex(int v) => new Color((v >> 16 & 255) / 255f, (v >> 8 & 255) / 255f, (v & 255) / 255f);
         public static string Clock(int ms) => $"{ms / 60000}:{ms / 1000 % 60:00}.{ms / 10 % 100:00}";
     }
