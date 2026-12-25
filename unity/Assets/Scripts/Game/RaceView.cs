@@ -27,7 +27,7 @@ namespace Darace
     {
         class Puff { public SpriteRenderer R; public float Age, Life; public Vector3 V; public float Grow, Alpha, Spin; public bool Flat, Smoke; }
         Race race; Camera cam; Transform body; MeshFilter shape; MeshRenderer skin; SpriteRenderer shadow; TextMesh slogan; MaterialPropertyBlock tint; Vector2 prev, prevDir, now, dir; float shake, back, tip, duck; Vector4 sway, swayBefore; Vector2 flow; float level, levelBefore, height, grade; GameObject lamps, stopLamps; Transform crew; Vector3 loose, looseV; float shift, shiftWait; int gear; // loose: how far the driver's body is thrown sideways, forward and up
-        MeshFilter line; Vector2 camPos, camDir;
+        MeshFilter line; Crowd crowd; Vector2 camPos, camDir;
         readonly List<MeshFilter> cars = new List<MeshFilter>(); readonly List<SpriteRenderer> shades = new List<SpriteRenderer>(); readonly List<Puff> puffs = new List<Puff>(); readonly Dictionary<int, MeshFilter> police = new Dictionary<int, MeshFilter>(); Mesh watching, stopping; int nextPuff; float dustT, exhaustT;
         class CarLamps { public MeshFilter Glow, Beam; } readonly List<CarLamps> carLamps = new List<CarLamps>(); static readonly Dictionary<string, Mesh> lampMeshes = new Dictionary<string, Mesh>();
         public readonly List<Rival> Rivals = new List<Rival>(); public Vector2 Position => now; public Vector2 Heading => dir; public bool Braking;
@@ -36,7 +36,7 @@ namespace Darace
         public void Init(Camera c) { cam = c; }
         public void Begin(Race r)
         {
-            race = r; foreach (var g in Rivals) Drop(g); Rivals.Clear();
+            race = r; if (crowd) crowd.Forget(); foreach (var g in Rivals) Drop(g); Rivals.Clear();
             if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "shadow", -10); shape = Solid(); body = shape.transform; skin = shape.GetComponent<MeshRenderer>(); slogan = TownView.Label(body, "", 0.075f, Config.Sun, -3.13f, 1.21f); }
             if (crew) Destroy(crew.gameObject); crew = null; if (r.V.Id != "boda") { crew = Art.Solid(body, "Crew", LampMesh(r.V.Id + " crew", () => Models.Crew(r.V.Id)), Art.Surface("paint")).transform; } loose = looseV = Vector3.zero; shift = 0; gear = 0; HideWay();
             Art.Wear(shape, r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; slogan.characterSize = Mathf.Min(0.075f, 0.63f / Mathf.Max(1, slogan.text.Length)); back = Config.CameraBack[Kind]; ring = null; tip = 0; Snap(); prev = now; prevDir = dir; swayBefore = sway; levelBefore = level; flow = dir; grade = (float)race.Grade;
@@ -109,7 +109,7 @@ namespace Darace
             }
             for (int i = n; i < cars.Count; i++) { cars[i].gameObject.SetActive(false); shades[i].enabled = false; }
 
-            Watchers(p, dt);
+            if (!crowd) crowd = new GameObject("Crowd").AddComponent<Crowd>(); crowd.Draw(race, cam, p, dt); Watchers(p, dt);
             var eye = (Vector2)cam.transform.position; var sight = p - eye; float reach = sight.magnitude; if (reach > 0.1f) sight /= reach; else sight = d;
             names.Clear(); foreach (var g in Rivals) if (!g.Live && !g.Done) names.Add((g.Pos - p).sqrMagnitude); names.Sort(); float named = names.Count > Names ? names[Names - 1] : 1e9f; // only the nearest ghosts carry a name
             foreach (var g in Rivals)

@@ -668,6 +668,24 @@ const places = [['Posta', 39.2895, -6.8172], ['Kivukoni', 39.2950, -6.8180], ['S
   ['Jangwani', 39.2690, -6.8112], ['Magomeni', 39.2590, -6.8075], ['Usalama', 39.2536, -6.8056], ['Mwembechai', 39.2491, -6.8040], ['Kagera', 39.2445, -6.8024], ['Manzese', 39.2350, -6.7990], ['Tip Top', 39.2298, -6.7979], ['Urafiki', 39.2241, -6.7969], ['Shekilango', 39.2180, -6.7953], ['Ubungo', 39.2084, -6.7924], ['Kibo', 39.1968, -6.7904], ['Bucha', 39.1821, -6.7890], ['Korogwe', 39.1768, -6.7870], ['Kimara', 39.1665, -6.7868], ['Mbezi Mwisho', 39.1127, -6.7857], ['Kigogo', 39.2500, -6.8180], ['Mabibo', 39.2250, -6.8080],
   ['Kamata', 39.2745, -6.8290], ['Keko', 39.2690, -6.8360], ["Chang'ombe", 39.2620, -6.8400], ['Buguruni', 39.2460, -6.8340], ['Tazara', 39.2448, -6.8450], ['Vingunguti', 39.2330, -6.8490], ['Kipawa', 39.2180, -6.8570], ['Airport', 39.2060, -6.8640], ['Banana', 39.1893, -6.8714], ['Ukonga', 39.1785, -6.8745], ['Tabata', 39.2300, -6.8290], ['Ilala', 39.2580, -6.8240], ['Uhasibu', 39.2795, -6.8600], ['Darajani', 39.2965, -6.8589], ['Kigamboni', 39.3030, -6.8245], ['Tungi', 39.3080, -6.8400]].map(([n, x, y]) => [n, ...P([x, y]).map(v => Math.round(v))]).filter(p => fromSpine([p[1], p[2]]) < 130);
 
+// ---- how many people are on each street: people per 100 metres of it, both sides together, every CROWD_STEP metres ----
+// Kariakoo rests on published figures: more than 200,000 people a day (Kariakoo Market Corporation, told to TRT Afrika) and 13,000 to 15,000 vendors
+// (The Citizen, 3 March 2026). Nobody has published a count for one street. PACKED are the streets that reports name.
+// Everywhere else the open map ranks the streets: shops, malls, offices, schools and bus stops close by. How many people that makes is our own scale.
+// The open map knows few shops in some places that everybody in Dar knows as busy. HEARD gives those a floor, and is our estimate too.
+const CROWD_STEP = 40, MARKET = P([39.27498, -6.8198]), FULL = 230, THIN = 380, PACKED = /[CK]ongo|Nyamwezi|Sik?uk?uk?uu|Mchikichi|Agg?rey/i;
+const HEARD = { Posta: [25, 260], 'Mnazi Mmoja': [30, 170], Kisutu: [25, 150], Gerezani: [28, 140], Kamata: [20, 120], 'Rangi Tatu': [36, 190], 'Kwa Aziz Ali': [28, 150], Mtoni: [20, 120], Manzese: [36, 200], 'Tip Top': [34, 150], Magomeni: [25, 150], Shekilango: [20, 130], Ubungo: [34, 180], Kimara: [30, 150], 'Mbezi Mwisho': [36, 220], Buguruni: [36, 180], Ilala: [30, 150], Vingunguti: [20, 130], Banana: [25, 130], Ukonga: [25, 170], Mwenge: [36, 190], Makumbusho: [28, 160], 'Mlimani City': [30, 170], Tegeta: [30, 170] };
+const draws = [...town.places.map(p => [T([p[4], p[5]]), /store|shopping|restaurant|eatery|cafe|bar$|beauty|bank|printing/.test(p[1]) ? 1 : /mall|market|transit/.test(p[1]) ? 3 : /college|hospital|government|learning/.test(p[1]) ? 1 : 0.3]), ...town.stops.map(s => [T([s[1], s[2]]), 2.5]), ...stations.map(z => [[z.x, z.y], 3])];
+const drawn = new Map(); for (const d of draws) { const k = Math.floor(d[0][0] / 80) + ',' + Math.floor(d[0][1] / 80); drawn.set(k, [...drawn.get(k) || [], d]); }
+function crowd(p, s) {
+  if (s.c === 'busway' || s.c === 'service' || /_link/.test(s.c)) return 0; let pull = 0; const i = Math.floor(p[0] / 80), j = Math.floor(p[1] / 80);
+  for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const [q, w] of drawn.get(a + ',' + b) || []) pull += w * Math.max(0, 1 - dist(p, q) / 80);
+  let most = Math.max(/trunk|primary/.test(s.c) ? 3 : 5, Math.min(36, 3 + 2.6 * pull)); for (const [n, x, y] of places) if (HEARD[n]) most = Math.max(most, HEARD[n][0] * Math.min(1, 1.6 * Math.max(0, 1 - dist(p, [x, y]) / HEARD[n][1])));
+  const d = dist(p, MARKET); if (d < THIN) most = Math.max(most, (PACKED.test(s.n) || d < 90 ? 170 : 75) * Math.min(1, (THIN - d) / (THIN - FULL))); return Math.round(most);
+}
+for (const s of strips) { const L = s.p.slice(1).reduce((a, p, i) => a + dist(s.p[i], p), 0), f = resample(s.p, 2); s.crowd = Array.from({ length: Math.floor(L / CROWD_STEP) + 2 }, (_, k) => crowd(f[Math.min(f.length - 1, k * CROWD_STEP / 2)], s)); }
+{ const at = places.map(([n, x, y]) => [n, Math.max(0, ...strips.flatMap(s => s.p.filter(p => dist(p, [x, y]) < 60).map(p => crowd(p, s))))]).filter(q => q[1]).sort((a, b) => b[1] - a[1]); console.log('people per 100 m:', at.map(q => q.join(' ')).join(', ')); }
+
 // ---- how many seconds of driving are left to each finish, from points along every street -------------
 const left = [];
 {
@@ -700,7 +718,7 @@ const names = [...new Set(strips.map(s => s.n))];
 // Plain arrays of integers in decimetres, so Unity's JsonUtility and the server can both read it.
 const map = {
   attribution: 'Map © OpenStreetMap contributors, Overture Maps (ODbL)', names,
-  roads: strips.map(s => ({ n: names.indexOf(s.n), c: s.c, hw: I(s.hw), one: s.one, ln: s.ln, p: flat(s.high || s.p), up: s.high ? s.high.map(p => Math.round(s.lift(p) * 100)) : [] })),
+  roads: strips.map(s => ({ n: names.indexOf(s.n), c: s.c, hw: I(s.hw), one: s.one, ln: s.ln, p: flat(s.high || s.p), up: s.high ? s.high.map(p => Math.round(s.lift(p) * 100)) : [], cr: s.crowd })),
   ground: { ...ground, x: I(ground.x), y: I(ground.y), step: I(ground.step) },
   routes: races.map(r => ({ id: r.id, from: r.from, to: r.to, ways: routes.filter(q => q.race === r).map(q => ({ name: q.name, km: Math.round(len(q.p) / SCALE / 100) / 10, secs: Math.round(q.time), p: flat(rdp(q.p, 0.3)) })) })),
   buildings: buildings.flatMap(b => [I(b.x), I(b.y), Math.round(b.ux * 1000), Math.round(b.uy * 1000), I(b.w), I(b.d), I(b.h), b.k]),

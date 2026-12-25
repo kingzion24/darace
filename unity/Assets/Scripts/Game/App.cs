@@ -82,7 +82,7 @@ namespace Darace
             float real = Time.unscaledDeltaTime, dt = Mathf.Min(real, 0.1f), shown = 1; var input = Sim.Input.None;
             if (mode == Mode.Waiting)
             {
-                float left = startAt - Time.unscaledTime; int n = Mathf.CeilToInt(left); if (tour > 0) shown = Mathf.Clamp01(1 - (left - 3) / tour); hud.Touring(shown < 1, n); if (n != lastBeep) { lastBeep = n; if (n > 0 && n <= 3) { Sound.Beep(); hud.Say(n.ToString(), Hint, 1.1f); } }
+                float left = startAt - Time.unscaledTime; int n = Mathf.CeilToInt(left); for (clock += dt; clock >= 1f / Race.Hz; clock -= 1f / Race.Hz) race.Idle(Mathf.CeilToInt(left * Race.Hz)); if (tour > 0) shown = Mathf.Clamp01(1 - (left - 3) / tour); hud.Touring(shown < 1, n); if (n != lastBeep) { lastBeep = n; if (n > 0 && n <= 3) { Sound.Beep(); hud.Say(n.ToString(), Hint, 1.1f); } }
                 if (left <= 0) { mode = Mode.Racing; clock = inRoom ? -left - real : 0; /* friends have been driving since then */ Sound.Go(); hud.Say("TWENDE!", "", 1); }
             }
             if (mode == Mode.Menu || mode == Mode.Racing)
@@ -146,6 +146,7 @@ namespace Darace
                     case EventKind.Drift: Sound.Whoosh(); break;
                     case EventKind.Slip: Sound.Whoosh(); break;
                     case EventKind.Busted: Sound.Whistle(); Web.Buzz(200); hud.Say("SIMAMA!", race.Caught == Offence.WrongWay ? "He saw you go the wrong way" : race.Caught == Offence.BusLane ? "He saw you in the mwendokasi lane" : race.Caught == Offence.Crash ? "He saw you hit that car" : "He saw you speeding", 3.2f); break;
+                    case EventKind.Person: Sound.Thud(); Web.Buzz(200); hud.Say("UMEMGONGA MTU!", "You stop and help them up", 4.2f); break;
                     case EventKind.Unseen: hud.Say("UMEPONA!", "The police did not see you", 1.6f); break;
                 }
         }

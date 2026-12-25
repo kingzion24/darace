@@ -9,7 +9,8 @@ using System.Collections.Generic;
 namespace Darace.Sim
 {
     [Serializable] public class RoadData { public int n; public string c; public int hw; public int one; public int ln; public int[] p; /// <summary>On a bridge or flyover: how many centimetres above the ground each point is. Empty for a road on the ground.</summary>
-        public int[] up; }
+        public int[] up; /// <summary>People per 100 metres of street, every 40 metres along it.</summary>
+        public int[] cr; }
     /// <summary>Heights of the ground above the sea in centimetres, on a grid of squares, row by row from the north.</summary>
     [Serializable] public class GroundData { public int x, y, step, cols, rows; public int[] h; }
     [Serializable] public class WayData { public string name; public double km; public int secs; public int[] p; }
@@ -58,7 +59,9 @@ namespace Darace.Sim
     public class Strip
     {
         public Polyline Line; public double Half; public bool OneWay; public string Class, Name; /// <summary>All lanes, both ways together.</summary>
-        public int Lanes = 2;
+        public int Lanes = 2; /// <summary>How full of people the street is, in people per metre of it, both sides together, every 40 metres. tools/build-map.mjs works it out.</summary>
+        public double[] People;
+        public double PeopleAt(double s) { if (People == null || People.Length == 0) return 0; double k = Math.Max(0, s / 40); int i = Math.Min((int)k, People.Length - 1), j = Math.Min(i + 1, People.Length - 1); return People[i] + (People[j] - People[i]) * Math.Min(1, k - i); }
         /// <summary>How high the road runs above the ground at each point, in metres. Null when it lies on the ground.</summary>
         public double[] Up;
         /// <summary>How high above the ground the road is, this far along it.</summary>
@@ -98,7 +101,7 @@ namespace Darace.Sim
         public double Side;
     }
 
-    public class World
+    public partial class World
     {
         public const double Cell = 16;
         /// <summary>Added to the style in map.json for buildings in the row behind.</summary>
@@ -122,7 +125,7 @@ namespace Darace.Sim
             for (int i = 0; i < Strips.Length; i++)
             {
                 var r = d.roads[i]; var l = new Polyline(r.p);
-                Strips[i] = new Strip { Line = l, Half = r.hw / 10.0, OneWay = r.one == 1, Class = r.c, Name = d.names[r.n], Lanes = Math.Max(1, r.ln) };
+                Strips[i] = new Strip { Line = l, Half = r.hw / 10.0, OneWay = r.one == 1, Class = r.c, Name = d.names[r.n], Lanes = Math.Max(1, r.ln) }; if (r.cr != null) { var cr = Strips[i].People = new double[r.cr.Length]; for (int k = 0; k < cr.Length; k++) cr[k] = r.cr[k] / 100.0; }
                 if (r.up != null && r.up.Length == l.X.Length) { var up = Strips[i].Up = new double[r.up.Length]; for (int k = 0; k < up.Length; k++) up[k] = r.up[k] / 100.0; }
                 x0 = Math.Min(x0, l.MinX); y0 = Math.Min(y0, l.MinY); x1 = Math.Max(x1, l.MaxX); y1 = Math.Max(y1, l.MaxY);
             }
@@ -190,7 +193,7 @@ namespace Darace.Sim
             foreach (var q in TownMesh.Poles(this)) Stands(q.X, q.Y, 0.17); foreach (var q in MapMesh.Columns(this)) Stands(q.X, q.Y, 0.65); foreach (var q in d.signs) Stands(q.x / 10.0, q.y / 10.0, 0.08); foreach (var q in Lights) if (q.HasPole) Stands(q.Px, q.Py, 0.13); foreach (var q in Boards) Stands(q.x / 10.0, q.y / 10.0, q.n == "billboard" ? 0.4 : 0.2);
             foreach (var z in Police) { Stands(z.Px, z.Py, 0.35); Kerb(z, 7, 1.7, out double px, out double py); Stands(px, py, 1.1); }
             var blocks = d.blocks ?? new int[0]; for (int i = 0; i + 3 < blocks.Length; i += 4) foreach (int e in new[] { -1, 1 }) Stands(blocks[i] / 10.0 + e * 0.5 * blocks[i + 2] / 1000.0, blocks[i + 1] / 10.0 + e * 0.5 * blocks[i + 3] / 1000.0, 0.25, true); // the concrete between cars and buses at Jangwani
-            Posts = posts.ToArray();
+            Posts = posts.ToArray(); Populate();
         }
 
         /// <summary>Tall signs with the name of a place, and billboards. Never null.</summary>
@@ -315,7 +318,7 @@ namespace Darace.Sim
             }
             px = z.X + z.Tx * on + z.Ty * 6; py = z.Y + z.Ty * on - z.Tx * 6;
         }
-        bool Blocked(double x, double y, double more)
+        internal bool Blocked(double x, double y, double more)
         {
             foreach (int i in BuildingsNear(x, y)) { var b = Buildings[i]; double dx = x - b.X, dy = y - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + more && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + more) return true; }
             return false;
