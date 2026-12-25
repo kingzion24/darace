@@ -12,7 +12,7 @@ namespace Darace
         enum Mode { Menu, Waiting, Racing, Done }
         /// <summary>All races, for the menu. Each has its own map in Resources/Maps, and only the one being driven is loaded.</summary>
         public RaceInfo[] Races { get; private set; } public World World { get; private set; } /// <summary>The race that is loaded.</summary>
-        public Route Route => World.Routes[0]; int loaded = -1; TownView town;
+        public Route Route => World.Routes[0]; int loaded = -1; TownView town; Street street;
          public Sound Sound { get; private set; } public int RouteIndex { get; private set; } public int VehicleIndex { get; private set; }
         /// <summary>Which of the three roads the player picked. The guide follows it.</summary>
         public int WayIndex { get; private set; } Guide guide; RouteTracker toGo; float guideT, idle;
@@ -30,7 +30,7 @@ namespace Darace
             Races = JsonUtility.FromJson<RaceList>(Resources.Load<TextAsset>("Maps/races").text).races; RouteIndex = Mathf.Clamp(PlayerPrefs.GetInt("route", 0), 0, Races.Length - 1); VehicleIndex = Mathf.Clamp(PlayerPrefs.GetInt("vehicle", 0), 0, 2);
             cam = Camera.main; if (!cam) { cam = new GameObject("Main Camera").AddComponent<Camera>(); cam.tag = "MainCamera"; } if (!cam.GetComponent<AudioListener>()) cam.gameObject.AddComponent<AudioListener>();
             cam.orthographic = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.grey; cam.nearClipPlane = 0.5f; cam.farClipPlane = 460; cam.allowHDR = false; cam.cullingMask = ~(1 << TownView.MapLayer | 1 << 9);
-            town = new GameObject("Town").AddComponent<TownView>(); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam); Load(); Sound = gameObject.AddComponent<Sound>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); foreach (var k in TrafficKind.All) { Art.Model(k.Sprite); Art.Surface("model " + k.Sprite); Art.Model(k.Sprite + "_far"); } OpenMenu(); Web.Ready(); // load the traffic now, not in the middle of a race
+            town = new GameObject("Town").AddComponent<TownView>(); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam); Load(); Sound = gameObject.AddComponent<Sound>(); street = gameObject.AddComponent<Street>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); foreach (var k in TrafficKind.All) { Art.Model(k.Sprite); Art.Surface("model " + k.Sprite); Art.Model(k.Sprite + "_far"); } OpenMenu(); Web.Ready(); // load the traffic now, not in the middle of a race
         }
 
         // ---- menu ----
@@ -100,6 +100,7 @@ namespace Darace
             float secs = race.Tick / (float)Race.Hz; foreach (var g in view.Rivals) if (g.Live) g.Glide(dt, 0.25f); else g.Play(mode == Mode.Racing ? secs + clock : secs, ghostHz);
             view.Braking = (input & Sim.Input.Brake) != 0; Sound.Skid(mode == Mode.Racing && race.Sliding ? Mathf.Clamp01((float)race.Speed / 25) : 0);
             town.Signals(race.Tick); view.Draw(mode == Mode.Waiting || mode == Mode.Done ? 1 : Mathf.Clamp01(clock * Race.Hz), dt, mode == Mode.Menu, shown); Sound.Engine((float)race.Rpm, Mathf.Clamp01((float)(Math.Abs(race.Speed) / race.V.Top)), VehicleIndex, mode == Mode.Racing || mode == Mode.Waiting);
+            street.Listen(race, mode == Mode.Menu ? 0 : mode == Mode.Done ? 0.4f : 1, Sound.Muted, dt);
             if (mode == Mode.Waiting || mode == Mode.Racing) { placeT += dt; if (placeT > 1f / 3) { placeT = 0; shownPlace = Place(); if (mode == Mode.Racing) CheckOut(); } if (mode == Mode.Done) return; hud.Tick(race, view, input, shownPlace, view.Rivals.Count + 1); }
         }
 

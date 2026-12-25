@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Darace
 {
-    /// <summary>All sounds are made in code, so there are no audio files to download.</summary>
+    /// <summary>Your own vehicle and the signals of the game, all made in code. What you hear of the town is Street.cs.</summary>
     public class Sound : MonoBehaviour
     {
         const int Rate = 22050; AudioSource engine, fx, tyres; AudioClip crash, thud, beep, go, whoosh, whistle; public bool Muted { get; private set; }
