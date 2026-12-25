@@ -16,9 +16,9 @@ New to the project, or Claude Code opening it for the first time? Read this part
 | --- | --- |
 | `unity/Assets/Scripts/Sim` | the race: driving, traffic, police, the map. No Unity code, because the server runs these files too |
 | `unity/Assets/Scripts/Game` | what you see and press: camera, screens, sound, sharing. `App.cs` is where it starts |
-| `unity/Assets/Resources` | models, painted surfaces, shaders, fonts, and `Maps`: one finished town for each race, and `races.json`, the list for the menu |
+| `unity/Assets/Resources` | models, painted surfaces, sounds, shaders, fonts, and `Maps`: one finished town for each race, and `races.json`, the list for the menu |
 | `server` | scores, ghosts and friend codes, all in `Program.cs` |
-| `data`, `tools` | the real map of Dar, and the scripts that turn it into `Maps`, pictures and models |
+| `data`, `tools` | the real map of Dar, and the scripts that turn it into `Maps`, pictures, models and sounds |
 | `sim-tests` | drives every race and checks the rules |
 
 **Where to go next**
@@ -121,6 +121,8 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | The rows of buildings behind the front one | `placeBack` in `tools/build-map.mjs`, then `npm run map` |
 | Driving beside the road: how far, how soft the edge is, how much grass slows you | `KeepOnRoad`, `Ease` and `Ground` in `unity/Assets/Scripts/Sim/Race.cs`; how far at most is `Verge` in `World.cs`. The solid edges of flyovers are `Parapet` |
 | What stops you beside the road: trees, poles, stalls, columns | `Posts` in `unity/Assets/Scripts/Sim/World.cs` |
+| Street sound: how loud, how often, from how far | `unity/Assets/Scripts/Game/Street.cs`: `Traffic` engines going past, `Horns`, `Mosque`, and `Listen` for shop music and people. The quiet time between two calls to prayer is `PrayerGap` in `Config.cs` |
+| The songs and the recordings | `tools/sounds/build.py` (needs `pip install numpy scipy` and ffmpeg). The songs are written there as notes. |
 | Shadow distance, how far you see | `unity/Assets/Scripts/Game/Config.cs`, and the shaders in `unity/Assets/Resources/Shaders` |
 | How sharp pictures are on the web, and so the download size | `ForPhones` in `unity/Assets/Editor/DaraceBuild.cs` |
 | Buttons, logo, signs | replace a PNG in `unity/Assets/Resources/Sprites`, keeping its name and size. To redraw them all: `tools/sprites/draw.js`, then `npm install` and `npm run sprites` |
@@ -135,6 +137,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - `unity/Assets/Scripts/Sim` is the race itself: plain C# with no Unity in it. The game and the server run the same files.
 - A phone sends its button presses, not its time. The server drives the race again and works out the time, so typed-in times are refused. It does a few at a time (`Referee` in `server/Program.cs`): empty races are refused without driving them, one address never gets every place, and an address that keeps sending races that fail queues behind everybody else.
 - The race keeps real time, also when a phone draws only a few pictures a second. If a player who is alone goes to another browser tab, the race waits; with friends it goes on without them.
+- What you hear of the town comes from its place: the nearest engines and horns, shops with a loudspeaker, people where shops and stops are, and now and then the call to prayer from a mosque you pass. Shops turn their music down while it lasts and shut at night. The sounds only follow the race and never change it. They add about 0.65 MB to the download.
 - The picture you share shows the road you really drove.
 - A race can last 20 minutes (`MaxTicks` in `Race.cs`). The game warns two minutes before and then ends it, because the server drives every race again and takes nothing longer.
 - `tools/data/ways.mjs` searches the road network for three ways between the two places and times them. The game suggests one that is clearly slower than the quickest: the middle one, or the last when the middle one is less than 8% slower (`Suggested` in `World.cs`).
@@ -186,7 +189,7 @@ Rivers run where the open map has them. Bridges over them rise a little more tha
 
 Restaurants, banks and other companies stand where the open map has them, with their name in plain letters and their colour. No logos are used. Which shops are on the front of Mlimani City is real; their order there is ours.
 
-Not real: how each building looks. In the back rows, about half of the houses are made up to fill free ground, and so are many street trees. Most shop signs, stalls, boats, potholes, speed bumps and police spots are made up. The sun is where it really is at that minute; clouds and moon are not. The names on petrol stations, shops, mosques and churches are real where the open map has them; the other shop signs are painted. Landmarks stand in the right place and are modelled by hand from memory, written descriptions and a look at them from above, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
+Not real: how each building looks. In the back rows, about half of the houses are made up to fill free ground, and so are many street trees. Most shop signs, stalls, boats, potholes, speed bumps and police spots are made up. The sun is where it really is at that minute; clouds and moon are not. The call to prayer was recorded in Dar es Salaam, but in the game you hear it at any hour; the voices of people were recorded in Nairobi. Which shops play music is made up. The names on petrol stations, shops, mosques and churches are real where the open map has them; the other shop signs are painted. Landmarks stand in the right place and are modelled by hand from memory, written descriptions and a look at them from above, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
 
 Distances are drawn at half size so that a race takes four to eight minutes, but vehicles and lanes are full size. So buildings shrink, and some small ones are left out where there is no room.
 
@@ -197,5 +200,7 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 Vehicles, and the soldier on the Askari Monument, are free models from [mint.gg](https://mint.gg/free-3d-models), CC0, with fewer triangles and some new colours.
 
 The sky is a photo by [Poly Haven](https://polyhaven.com), CC0. All other surfaces are painted by our own script.
+
+Street sounds, cut and cleaned by our own script: the call to prayer is from [Early morning from the roof of CEFA, Mikocheni B, Dar es Salaam](https://archive.org/details/aporee_35648_40922) by diane.barbe94, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The voices of people are from [Traders and Matatus, Nairobi](https://archive.org/details/aporee_22440_26035) by radio continental drift, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), and so is our cut of it, `market.bytes`. The hum of the city is from [near Luwum Street, Kampala](https://archive.org/details/aporee_19557_22714), public domain. The songs, engines and horns are our own.
 
 Fonts: Bungee and Barlow Condensed, under the SIL Open Font License (texts are next to the fonts).

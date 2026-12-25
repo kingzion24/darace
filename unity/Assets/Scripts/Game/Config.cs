@@ -19,6 +19,9 @@ namespace Darace
         /// <summary>Most ghosts loaded for one race. Raise it for strong phones and fast connections (the server allows 200).</summary>
         public const int Ghosts = 60;
 
+        /// <summary>Quiet seconds after a call to prayer before the next mosque you pass may call. Each mosque calls once in a race.</summary>
+        public const float PrayerGap = 120f;
+
         /// <summary>Seconds from GO! until you can drive. The camera circles the starting point first, and the last 3 are counted down. Races with a code take theirs from the score server: OpeningMs in server/Program.cs.</summary>
         public const float Opening = 10f;
 
