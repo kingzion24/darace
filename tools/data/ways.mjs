@@ -5,6 +5,7 @@
 // For every race: search for the quickest road by driving time, then search again with the roads already
 // found made slower, until there are three clearly different ways. The game suggests the MIDDLE one,
 // so there is always a faster way for players who know the town.
+// A race with 'via' does not search: each of its three ways is the quickest road through the points given for it.
 // To add a race, add a line here, run fetch.py and then `npm run map`.
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -59,12 +60,16 @@ function search(s, t, slow) {
 const cellOf = p => Math.round(p[0] / 12) + ',' + Math.round(p[1] / 12), around = p => [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => cellOf([p[0] + i * 12, p[1] + j * 12]))), out = [];
 for (const r of races) {
   const A = P(r.a), B = P(r.b), J = r.join && P(r.join), s = nearNode(A, k => main.has(k)), t = nearNode(B, heading(J || A, B)), j = J ? nearNode(J, heading(J, B)) : t;
-  const found = [], pace = new Map(), slow = mid => pace.get(cellOf(mid)) || 1, share = (x, y) => { const near = new Set(resample(y.p, 6).flatMap(around)), f = resample(x.p, 6); return f.filter(p => near.has(cellOf(p))).length / f.length; };
+  const found = (r.via || []).map(l => {
+    const at = [s, ...l.map(p => nearNode(P(p), k => main.has(k) && net.get(k).e.some(e => /trunk|primary|secondary|tertiary/.test(e.w.c)))), t], o = { p: [net.get(s).p], used: [], time: 0 };
+    for (let i = 1; i < at.length; i++) { const c = search(at[i - 1], at[i], () => 1); o.p.push(...c.p.slice(1)); o.used.push(...c.used); o.time += c.time; } return o;
+  }), pace = new Map(), slow = mid => pace.get(cellOf(mid)) || 1, share = (x, y) => { const near = new Set(resample(y.p, 6).flatMap(around)), f = resample(x.p, 6); return f.filter(p => near.has(cellOf(p))).length / f.length; };
   for (let n = 0; n < 60 && found.length < 3; n++) {
     const c = search(s, j, slow);
     if (found.every(f => share(c, f) < 0.62) && (!found.length || c.time < found[0].time * 1.6)) found.push(c);
     const hot = new Set(resample(c.p, 6).slice(8, -8).flatMap(around)); for (const k of hot) pace.set(k, Math.min(4, (pace.get(k) || 1) * 1.18));
   }
+  if (process.env.WAYS) for (const f of found) { let was; for (const e of f.used) if (e.w.n !== was) console.log('   ', was = e.w.n, back(e.mid).join()); const twice = new Set(), seen = new Set(); for (const p of f.p) { const k = key(p); if (seen.has(k)) twice.add(back(p).join()); seen.add(k); } console.log('  -- driven twice', [...twice].join(' '), 'shares', found.filter(g => g !== f).map(g => share(f, g).toFixed(2)).join()); }
   found.sort((x, y) => x.time - y.time);
   const along = (f, worth) => { const m = new Map(); for (const e of f.used) if (e.w.n) { const n = e.w.n.replace(/ (Road|Street|Drive|Avenue|road)$/, ''); m.set(n, (m.get(n) || 0) + e.t * worth(e)); } return [...m].sort((x, y) => y[1] - x[1]); };
   const ways = found.map(f => {
