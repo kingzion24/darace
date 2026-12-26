@@ -17,7 +17,7 @@ namespace Darace.Sim
     /// <summary>A river, or a stretch of road that is dug up: its middle line and half its width.</summary>
     [Serializable] public class BandData { public int hw; public int[] p; }
     [Serializable] public class SignData { public string n; public int x, y, tx, ty; }
-    [Serializable] public class RouteData { public string id, from, to; public WayData[] ways; }
+    [Serializable] public class RouteData { public string id, from, to; /* the road the game suggests, counted from 1; 0: the usual rule */ public int suggest; public WayData[] ways; }
     /// <summary>One line of Maps/races.json: a trip for the menu, the part of town it is listed under, and its shortest and longest road in tenths of a kilometre. Its number in the list is its number on the score server.</summary>
     [Serializable] public class RaceInfo { public string id, from, to, area; public int near, far; }
     [Serializable] public class RaceList { public RaceInfo[] races; }
@@ -81,7 +81,7 @@ namespace Darace.Sim
         public bool Behind; }
     public class Way { public string Name; public double Km; public int Seconds; public Polyline Line; }
     /// <summary>A race from A to B with three suggested roads, quickest first. The game suggests one that is clearly slower than the quickest: the middle one, or the last when the middle one is less than 8% slower. Any street counts: only the finish matters.</summary>
-    public class Route { public string Id, From, To; public Way[] Ways; public Way Suggested => Ways[Ways[1].Seconds >= Ways[0].Seconds * 1.08 ? 1 : 2]; public double FinishX, FinishY; }
+    public class Route { public string Id, From, To; public int Told; public Way[] Ways; public Way Suggested => Ways[Told > 0 ? Told - 1 : Ways[1].Seconds >= Ways[0].Seconds * 1.08 ? 1 : 2]; public double FinishX, FinishY; }
 
     /// <summary>A traffic policeman. X, Y is a spot on the road, T the way its traffic goes, and Px, Py where he stands at the kerb.</summary>
     public class PoliceZone { public double X, Y, Tx, Ty, Px, Py; }
@@ -150,7 +150,7 @@ namespace Darace.Sim
             {
                 var r = d.routes[i]; var ways = new Way[r.ways.Length];
                 for (int k = 0; k < ways.Length; k++) ways[k] = new Way { Name = r.ways[k].name, Km = r.ways[k].km, Seconds = r.ways[k].secs, Line = new Polyline(r.ways[k].p) };
-                var l = ways[0].Line; Routes[i] = new Route { Id = r.id, From = r.from, To = r.to, Ways = ways, FinishX = l.X[l.X.Length - 1], FinishY = l.Y[l.Y.Length - 1] };
+                var l = ways[0].Line; Routes[i] = new Route { Id = r.id, From = r.from, To = r.to, Told = r.suggest, Ways = ways, FinishX = l.X[l.X.Length - 1], FinishY = l.Y[l.Y.Length - 1] };
             }
             Shore = new Polyline(d.water);
             Holes = new Pothole[d.holes.Length / 3]; holeCells = new List<int>[cols * rows];

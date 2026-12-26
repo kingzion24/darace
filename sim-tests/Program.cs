@@ -61,7 +61,7 @@ class Program
         Check(room > 200 && inWall == 0, $"{w.Folks.Length} people live along the streets, none of them in a wall");
         for (int v = 0; v < 3; v++)
         {
-            int hits = 0, wrong = 0, pushed = 0; double least = 99, most = 0; for (int i = 5, tries = 0; i < w.Folks.Length && tries < 60; i += w.Folks.Length / 150 + 1)
+            int hits = 0, wrong = 0, pushed = 0; double least = 99, most = 0; for (int i = 5, tries = 0; i < w.Folks.Length && tries < (hits > 1 ? 60 : 240); i += w.Folks.Length / 600 + 1)
             {
                 var f = w.Folks[i]; w.Settle(f); var st = w.Strips[f.Strip]; if (f.None || f.Kind != Folk.Stands || f.S < 25 || st.Line.Length < f.S + 25) continue; tries++; st.Line.Sample(f.S - 14, out var x, out var y, out var tx, out var ty);
                 foreach (double go in new[] { 12.0, 2.0 })

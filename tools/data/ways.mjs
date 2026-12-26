@@ -11,16 +11,17 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 // The trips: from one place everybody knows to another, 3 to 5 minutes for a fair driver on the quicker roads. That is five to nine real kilometres, less where
 // the streets are full. The first thing you see tells you where you are, so every start is right beside its landmark.
+// suggest: the road the game suggests, 1 to 3, where the usual one would be the quickest once there is traffic; it must never be that.
 // area: the part of town it is listed under in the menu. join: from here to the end there is only one sensible road, so the ways differ before it.
 const ASKARI = [39.28985, -6.81690], KARIAKOO = [39.274604, -6.819732], OCEAN_ROAD = [39.29565, -6.8105], STADIUM = [39.27158, -6.8532], MILLENNIUM = [39.2446, -6.7760], MLIMANI = [39.2219, -6.7742], UBUNGO = [39.2115, -6.7921], TAZARA = [39.2445, -6.8455], NYERERE_BRIDGE = [39.3027, -6.85935], TABATA = [39.2310, -6.8253], KIMARA = [39.166879, -6.787253];
 const races = [
   { id: 'posta-stadium', area: 'Town', from: 'Posta', to: 'Mkapa Stadium', a: ASKARI, b: STADIUM },
   { id: 'posta-bridge', area: 'Town', from: 'Posta', to: 'Nyerere Bridge', a: ASKARI, join: [39.2940, -6.8586], b: NYERERE_BRIDGE },
   { id: 'ocean-kariakoo', area: 'Town', from: 'Ocean Road', to: 'Kariakoo', a: OCEAN_ROAD, b: KARIAKOO },
-  { id: 'ocean-coco', area: 'Coast', from: 'Ocean Road', to: 'Coco Beach', a: OCEAN_ROAD, b: [39.28148, -6.7645] },
-  { id: 'slipway-posta', area: 'Coast', from: 'Slipway', to: 'Posta', a: [39.2736, -6.7544], b: ASKARI },
+  { id: 'ocean-coco', area: 'Coast', from: 'Ocean Road', to: 'Coco Beach', a: OCEAN_ROAD, b: [39.28155, -6.7670] },
+  { id: 'slipway-posta', area: 'Coast', from: 'Slipway', to: 'Posta', a: [39.27365, -6.75255], b: ASKARI, suggest: 1 },
   { id: 'seacliff-millennium', area: 'Coast', from: 'Sea Cliff', to: 'Millennium Towers', a: [39.2840, -6.7406], b: MILLENNIUM },
-  { id: 'kariakoo-coco', area: 'Coast', from: 'Kariakoo', to: 'Coco Beach', a: KARIAKOO, b: [39.28148, -6.7645] },
+  { id: 'kariakoo-coco', area: 'Coast', from: 'Kariakoo', to: 'Coco Beach', a: [39.27475, -6.81919], b: [39.28155, -6.7670] },
   { id: 'stpeter-mwenge', area: 'Bagamoyo', from: "St Peter's", to: 'Mwenge', a: [39.2749, -6.7816], b: [39.2308, -6.76573] },
   { id: 'millennium-kawe', area: 'Bagamoyo', from: 'Millennium Towers', to: 'Kawe', a: MILLENNIUM, b: [39.2290, -6.7330] },
   { id: 'millennium-mbezi', area: 'Bagamoyo', from: 'Millennium Towers', to: 'Mbezi Beach', a: MILLENNIUM, b: [39.2071, -6.7008],
@@ -98,6 +99,6 @@ for (const r of races.filter(r => !some.length || some.includes(r.id))) {
     let { p, time } = f; if (J) { const t2 = search(j, t, () => 1); p = [...p, ...t2.p.slice(1)]; time += t2.time; }
     return { name, secs: Math.round(time), p: p.map(back) };
   });
-  ways.forEach((w, i) => { w.name = CALL[r.id]?.[i] || w.name; }); out.push({ id: r.id, from: r.from, to: r.to, area: r.area, ways }); console.log(r.id, ways.map(w => `${w.name} ${(resample(w.p.map(P), 5).length * 5 / 500).toFixed(1)}km ${w.secs}s ${w.p.length}`));
+  ways.forEach((w, i) => { w.name = CALL[r.id]?.[i] || w.name; }); out.push({ id: r.id, from: r.from, to: r.to, area: r.area, suggest: r.suggest, ways }); console.log(r.id, ways.map(w => `${w.name} ${(resample(w.p.map(P), 5).length * 5 / 500).toFixed(1)}km ${w.secs}s ${w.p.length}`));
 }
 writeFileSync(process.argv[3], '[\n' + out.map(r => JSON.stringify(r)).join(',\n') + '\n]\n');

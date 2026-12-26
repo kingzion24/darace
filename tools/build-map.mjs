@@ -748,7 +748,7 @@ const map = {
   attribution: 'Map © OpenStreetMap contributors, Overture Maps (ODbL)', names,
   roads: strips.map(s => ({ n: names.indexOf(s.n), c: s.c, hw: I(s.hw), one: s.one, ln: s.ln, p: flat(s.high || s.p), up: s.high ? s.high.map(p => Math.round(s.lift(p) * 100)) : [], cr: s.crowd })),
   ground: { ...ground, x: I(ground.x), y: I(ground.y), step: I(ground.step) },
-  routes: races.map(r => ({ id: r.id, from: r.from, to: r.to, ways: routes.filter(q => q.race === r).map(q => ({ name: q.name, km: Math.round(len(q.p) / SCALE / 100) / 10, secs: Math.round(q.time), p: flat(rdp(q.p, 0.3)) })) })),
+  routes: races.map(r => ({ id: r.id, from: r.from, to: r.to, suggest: r.suggest, ways: routes.filter(q => q.race === r).map(q => ({ name: q.name, km: Math.round(len(q.p) / SCALE / 100) / 10, secs: Math.round(q.time), p: flat(rdp(q.p, 0.3)) })) })),
   buildings: buildings.flatMap(b => [I(b.x), I(b.y), Math.round(b.ux * 1000), Math.round(b.uy * 1000), I(b.w), I(b.d), I(b.h), b.k]),
   trees: clear.flatMap(t => [I(t[0]), I(t[1]), I(t[2]), t[3]]), water: flat(water[0]), rivers: rivers.map(v => ({ hw: I(v.hw), p: flat(rdp(v.p, 0.3)) })), works: torn.map(l => ({ hw: I(TORN), p: flat(rdp(l, 0.2)) })),
   lights: lights.flatMap(q => [q.junction, q.i, q.dir, I(q.at), q.group, I(q.side)]),
