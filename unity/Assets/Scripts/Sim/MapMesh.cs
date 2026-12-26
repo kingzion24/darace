@@ -204,6 +204,21 @@ namespace Darace.Sim
             return m;
         }
 
+        /// <summary>Where water stands: in half of the potholes, and here and there beside the kerb of a small street. Never over the kerb. Only looked at.</summary>
+        public static List<Pothole> Pools(World w)
+        {
+            var o = new List<Pothole>(); for (int i = 0; i < w.Holes.Length; i += 2) { var h = w.Holes[i]; double r = Math.Min(h.R * 0.95, -w.RoadGap(h.X, h.Y, out _)); if (r > 0.4 && !w.InWater(h.X, h.Y)) o.Add(new Pothole { X = h.X, Y = h.Y, R = r }); }
+            for (int i = 0; i < w.Strips.Length; i++)
+            {
+                var s = w.Strips[i]; if (s.Up != null || s.Class == "busway" || s.Half > 5) continue; for (double d = 14 + i * 37 % 40; d < s.Line.Length - 12; d += 60 + (i * 13 + (int)d) % 50)
+                {
+                    int e = (i + (int)d) % 2 == 0 ? 1 : -1; double r = 0.7 + (i * 7 + (int)d) % 10 * 0.09, at = e * (s.Half - r); s.Line.Sample(d, out var x, out var y, out var tx, out var ty); x -= ty * at; y += tx * at; if (w.RoadGapExcept(x, y, i) > 2 && !w.InWater(x, y)) o.Add(new Pothole { X = x, Y = y, R = r });
+                }
+            }
+            return o;
+        }
+        public static MeshLists Puddles(World w, List<Pothole> pools) { var m = new MeshLists(new Footing(w)); foreach (var h in pools) m.Rect(h.X, h.Y, 1, 0, h.R * 1.25, h.R * 1.25, 0.012, 0xFFFFFFFF); return m; }
+
         /// <summary>Speed humps: a low rounded ridge across the street, painted in stripes.</summary>
         public static MeshLists Humps(World w)
         {
@@ -239,6 +254,15 @@ namespace Darace.Sim
         {
             var m = new MeshLists(); double z0 = Models.Lens[shows]; uint[] halo = { 0x0C6A3000, 0x80480400, 0x8A0C0800 }, disc = { 0x30FF9000, 0xFFB01800, 0xFF301800 }; void Spot(double r, double y, uint col) { int a = m.Vert(-r, -y, z0 - r, 0, 0, col); m.Vert(r, -y, z0 - r, 1, 0, col); m.Vert(r, -y, z0 + r, 1, 1, col); m.Vert(-r, -y, z0 + r, 0, 1, col); m.Quad(a, a + 1, a + 2, a + 3); }
             Spot(0.95, 0.1, halo[shows]); for (int i = 0; i < 2; i++) Spot(0.35, 0.06 + i * 0.01, disc[shows]); return m;
+        }
+        /// <summary>The light in the air in front of headlights, for Shaft.shader.</summary>
+        public static MeshLists Air(double halfL, double halfW, bool single) { var m = new MeshLists(); for (int e = single ? 0 : -1; e <= (single ? 0 : 1); e += 2) Cone(m, e * (halfW - 0.22), halfL + 0.1, halfW > 1.1 ? 0.95 : 0.75, 0, 1, -0.045, 13, 0.1, 1.9, 0x5A503EFF); return m; }
+        /// <summary>A cone of light: where it begins, which way it goes, how long it is, how wide at both ends. The second part of the picture place says how far along it a point is. With the mesh standing on the ground, all of it counts from the ground.</summary>
+        public static void Cone(MeshLists m, double x, double y, double z, double dx, double dy, double dz, double length, double r0, double r1, uint col, bool south = false)
+        {
+            const int n = 14; double l = Math.Sqrt(dx * dx + dy * dy + dz * dz); dx /= l; dy /= l; dz /= l; double ax = Math.Abs(dz) > 0.8 ? 1 : 0, ay = 0, az = ax > 0 ? 0 : 1, d = ax * dx + ay * dy + az * dz; ax -= dx * d; ay -= dy * d; az -= dz * d; l = Math.Sqrt(ax * ax + ay * ay + az * az); ax /= l; ay /= l; az /= l;
+            double bx = dy * az - dz * ay, by = dz * ax - dx * az, bz = dx * ay - dy * ax, f = south ? 1 : -1; int o = m.Count; for (int i = 0; i <= n; i++) { double t = i * 2 * Math.PI / n, c = Math.Cos(t), s = Math.Sin(t), nx = ax * c + bx * s, ny = ay * c + by * s, nz = az * c + bz * s; for (int k = 0; k < 2; k++) { double r = k == 0 ? r0 : r1, q = k * length; m.Vert(x + dx * q + nx * r, f * (y + dy * q + ny * r), z + dz * q + nz * r, 0, k, col); m.Nrm.Add((float)nx); m.Nrm.Add((float)(-f * ny)); m.Nrm.Add((float)-nz); } }
+            for (int i = 0; i < n; i++) m.Quad(o + 2 * i, o + 2 * i + 1, o + 2 * i + 3, o + 2 * i + 2);
         }
         public static MeshLists Beam(double halfL, double halfW) { var m = new MeshLists(); for (int k = 0; k < 2; k++) m.Rect(0, -halfL - 5.5 - k * 2, 0, -1, 6 + k * 3, halfW + 1 + k, 0.04, 0xA0907AFF); return m; }
 

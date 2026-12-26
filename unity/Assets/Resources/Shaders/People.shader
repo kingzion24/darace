@@ -54,7 +54,7 @@ Shader "Darace/People"
                 float3 view = -q.away / metres, n = normalize(q.normal); if (dot(n, view) < 0) n = -n;
                 float kind = floor(q.uv.z + 0.5); float2 spot = (float2(fmod(kind, 4), 3 - floor(kind / 4)) + clamp(frac(q.uv.xy), 0.006, 0.994)) * 0.25; // one square of the cloth picture, laid out again and again
                 float3 c = i.color.rgb * tex2Dgrad(_MainTex, spot, ddx(q.uv.xy) * 0.25, ddy(q.uv.xy) * 0.25).rgb; float metal = i.color.a > 0.002 && i.color.a < 0.061 ? 1 : 0, rough = metal > 0 ? i.color.a * 17 : max(i.color.a, 0.06);
-                float shade = lerp(SHADOW_ATTENUATION(q), 1, saturate((metres / _DaraceShadowEnd - 0.8) * 5)) * Clouds(q.away + _WorldSpaceCameraPos); return float4(Finish(Light(c, rough, n, view, shade, 0, metres, metal), metres), 1);
+                float shade = lerp(SHADOW_ATTENUATION(q), 1, saturate((metres / _DaraceShadowEnd - 0.8) * 5)) * Clouds(q.away + _WorldSpaceCameraPos); return Finish(Light(c, rough, n, view, shade, 0, metres, metal), -view, metres);
             }
             ENDCG
         }

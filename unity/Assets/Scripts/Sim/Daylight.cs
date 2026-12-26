@@ -16,6 +16,8 @@ namespace Darace.Sim
         public double[] Sky;
         /// <summary>0 by day, 1 when street lamps, windows and headlights are on. Stars come out later.</summary>
         public double Lamps, Stars;
+        /// <summary>Colour grading: tint of the dark parts and how rich the colours are; tint of the light parts and how strong the contrast is.</summary>
+        public double[] Darks, Lights;
 
         // sun height, then red green blue of: sun or moon, haze, light from above, from the side, from the ground, sky picture
         static readonly double[][] Hours =
@@ -26,6 +28,17 @@ namespace Darace.Sim
             new[] {   4, 1.15, .550, .200, .660, .430, .300, .280, .280, .380, .320, .260, .250, .160, .110, .075, .620, .500, .500 },
             new[] {  14, 1.75, 1.13, .610, .690, .560, .520, .360, .390, .600, .370, .340, .460, .230, .170, .110, .960, .860, .860 },
             new[] {  32, 1.56, 1.24, .800, .560, .600, .730, .300, .370, .640, .290, .300, .460, .210, .165, .105, .960, .970, 1.03 }, // warm sun, cool blue and purple shade
+        };
+
+        // sun height, then red green blue of the dark parts and of the light parts, richness, contrast
+        static readonly double[][] Grades =
+        {
+            new[] { -12, .86, .96, 1.16, 1.08, 1.00, .88, 1.16, 1.06 }, // blue night, lamps like honey
+            new[] {  -6, .88, .95, 1.18, 1.08, .99, .92, 1.20, 1.04 },
+            new[] {  -1, .95, .93, 1.14, 1.07, .99, .93, 1.26, 1.03 },
+            new[] {   4, .96, .95, 1.10, 1.07, 1.00, .90, 1.28, 1.04 }, // gold against purple
+            new[] {  14, .96, .99, 1.07, 1.04, 1.00, .95, 1.25, 1.05 },
+            new[] {  32, .95, 1.00, 1.07, 1.02, 1.00, .97, 1.24, 1.06 }, // clear midday
         };
 
         /// <summary>The time in Dar, which is three hours ahead of UTC all year.</summary>
@@ -39,8 +52,8 @@ namespace Darace.Sim
             double up = Math.Sin(lat) * Math.Sin(tilt) + Math.Cos(lat) * Math.Cos(tilt) * Math.Cos(hour), east = -Math.Cos(tilt) * Math.Sin(hour), north = Math.Cos(lat) * Math.Sin(tilt) - Math.Sin(lat) * Math.Cos(tilt) * Math.Cos(hour);
             var o = new Daylight { SunTurn = (Math.Atan2(east, north) / Rad + 360) % 360, SunHeight = Math.Asin(Math.Max(-1, Math.Min(1, up))) / Rad };
             int k = 0; while (k < Hours.Length - 2 && o.SunHeight > Hours[k + 1][0]) k++; double[] a = Hours[k], b = Hours[k + 1]; double t = Math.Max(0, Math.Min(1, (o.SunHeight - a[0]) / (b[0] - a[0])));
-            double[] Mix(int c) { var m = new double[3]; for (int i = 0; i < 3; i++) m[i] = a[1 + 3 * c + i] + (b[1 + 3 * c + i] - a[1 + 3 * c + i]) * t; return m; }
-            o.Key = Mix(0); o.Haze = Mix(1); o.FromSky = Mix(2); o.FromSide = Mix(3); o.FromGround = Mix(4); o.Sky = Mix(5);
+            double[] Mix(int c) { var m = new double[3]; for (int i = 0; i < 3 && 1 + 3 * c + i < a.Length; i++) m[i] = a[1 + 3 * c + i] + (b[1 + 3 * c + i] - a[1 + 3 * c + i]) * t; return m; }
+            o.Key = Mix(0); o.Haze = Mix(1); o.FromSky = Mix(2); o.FromSide = Mix(3); o.FromGround = Mix(4); o.Sky = Mix(5); a = Grades[k]; b = Grades[k + 1]; var g = Mix(2); o.Darks = new[] { Mix(0)[0], Mix(0)[1], Mix(0)[2], g[0] }; o.Lights = new[] { Mix(1)[0], Mix(1)[1], Mix(1)[2], g[1] };
             bool moon = o.SunHeight < -3; o.KeyTurn = moon ? (o.SunTurn + 180) % 360 : o.SunTurn; o.KeyHeight = moon ? 50 : Math.Max(2.5, Math.Min(Tallest, o.SunHeight)); // the change happens while neither gives light
             o.Lamps = Ease((5 - o.SunHeight) / 7); o.Stars = Ease((-6 - o.SunHeight) / 6); return o;
         }

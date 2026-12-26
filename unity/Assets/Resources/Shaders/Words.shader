@@ -5,7 +5,7 @@ Shader "Darace/Words"
     SubShader
     {
         Tags { "Queue" = "Transparent" "RenderType" = "Transparent" }
-        Cull Off ZWrite Off ZTest LEqual Blend SrcAlpha OneMinusSrcAlpha
+        Cull Off ZWrite Off ZTest LEqual Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
         Pass
         {
             CGPROGRAM

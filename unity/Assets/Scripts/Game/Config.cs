@@ -33,6 +33,8 @@ namespace Darace
         public const float CloudWide = 640f;          // after how many metres the clouds repeat; smaller makes smaller clouds
         /// <summary>Where the wind blows the shade of the clouds: metres a second to the east and to the north. In December it comes from the north-east.</summary>
         public static readonly Vector2 Wind = new Vector2(-4f, -5f);
+        /// <summary>How strong the shafts of light from the sun are, and how dark the corners of the picture. 0 is none.</summary>
+        public const float Shafts = 0.9f, Corners = 0.22f;
         static Color Hex(int v) => new Color((v >> 16 & 255) / 255f, (v >> 8 & 255) / 255f, (v & 255) / 255f);
         public static string Clock(int ms) => $"{ms / 60000}:{ms / 1000 % 60:00}.{ms / 10 % 100:00}";
     }

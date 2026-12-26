@@ -19,7 +19,7 @@ Shader "Darace/Paint"
             {
                 float metres = length(i.away); float3 view = -i.away / metres, n = normalize(i.normal); if (dot(n, view) < 0) n = -n; Window(i, metres);
                 float metal = i.color.a > 0.002 && i.color.a < 0.061 ? 1 : 0, rough = metal > 0 ? i.color.a * 17 : max(i.color.a, 0.06);
-                return float4(Finish(Light(i.color.rgb, rough, n, view, Shade(i, metres), 0, metres, metal), metres), 1);
+                return Finish(Light(i.color.rgb, rough, n, view, Shade(i, metres), 0, metres, metal), -view, metres);
             }
             ENDCG
         }

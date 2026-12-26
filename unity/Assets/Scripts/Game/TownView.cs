@@ -15,19 +15,20 @@ namespace Darace
         Dictionary<long, List<Action<SurfaceSet>>> riches; readonly Dictionary<long, Transform> rich = new Dictionary<long, Transform>();
         class Lamp { public TrafficLight Of; public GameObject On; public MeshFilter Shape; public Vector3 At; } readonly List<Lamp> lamps = new List<Lamp>(); readonly Mesh[] burning = new Mesh[3];
         /// <summary>How far away balconies, wires, trees and people are built (metres). Slow phones get less.</summary>
-        float detail = 190;
+        float detail = 190; Lens lens; Mirror mirror; Grass grass;
         /// <summary>The same for the goods, washing, cables and stains of StreetKit on the streets where races start.</summary>
         float fine = 115;
 
         /// <summary>Clears away the town that was there and builds this one, seen from a starting point.</summary>
         public void Build(World w, Vector2 from)
         {
-            if (!sky) { Light(); if (Application.isMobilePlatform) Less(1); }
+            if (!sky) { Light(); Effects.Set(Effects.Full); if (Application.isMobilePlatform) { Effects.Set(Effects.Light); Less(1); } }
             else { StopAllCoroutines(); foreach (var f in root.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh) Destroy(f.sharedMesh); Destroy(root.gameObject); signs.Clear(); names.Clear(); lamps.Clear(); built.Clear(); rich.Clear(); raised.Clear(); nextName = 0; }
             world = w; root = new GameObject("Town of " + w.Routes[0].To).transform; root.SetParent(transform, false);
             Vector3 On(double x, double y, float high = 0) => Art.At(x, y, (float)w.Ground(x, y) + high); var solid = new SurfaceSet(w);
             Add("Ground", MapMesh.Ground(w), -2, "grass", Color.white, "Earth"); Add("Banks and road works", MapMesh.Rivers(w, true), -1, "soil", Color.white); Add("Rivers", MapMesh.Rivers(w, false), 0, "", Color.white, "Sea"); Add("Bridges", MapMesh.Decks(w, solid), 1, "concrete", Color.white, "Earth"); foreach (var q in solid) foreach (var m in MapMesh.Split(q.Value)) Art.Solid(root, "Under the bridges", Art.ToMesh(m), Art.Surface(q.Key)); Add("Sea", MapMesh.Water(w), 1, "", Color.white, "Sea"); Add("Yards", MapMesh.Yards(w), 2, "concrete", Color.white); Add("Paving", MapMesh.Roads(w, 1.9, MapMesh.Paving, 4, true), 3, "slabs", Color.white); Add("Verges", MapMesh.Roads(w, 0.85, MapMesh.Grass, ends: false), 4, "grass", Color.white); Add("Roads", MapMesh.Roads(w, 0, MapMesh.Tarmac), 5, "road", Color.white); Add("Mwendokasi lanes", MapMesh.Roads(w, 0, MapMesh.Concrete), 6, "concrete", Color.white);
-            Add("Markings", MapMesh.Markings(w), 7, "", Color.white); Add("Potholes", MapMesh.Holes(w), 8, "pothole", new Color(0.55f, 0.55f, 0.55f)); foreach (var m in MapMesh.Split(MapMesh.Humps(w))) Art.Solid(root, "Speed humps", Art.ToMesh(m), Art.Surface("concrete")).shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Add("Markings", MapMesh.Markings(w), 7, "", Color.white); Add("Potholes", MapMesh.Holes(w), 8, "pothole", new Color(0.55f, 0.55f, 0.55f)); var pools = MapMesh.Pools(w); Add("Puddles", MapMesh.Puddles(w, pools), 9, "", Color.white, "Puddle");
+            var eye = Camera.main; if (!lens) { lens = eye.gameObject.AddComponent<Lens>(); mirror = Mirror.On(eye); grass = gameObject.AddComponent<Grass>(); } mirror.Town(w, pools); grass.Town(w); foreach (var m in MapMesh.Split(MapMesh.Humps(w))) Art.Solid(root, "Speed humps", Art.ToMesh(m), Art.Surface("concrete")).shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             walls = new GameObject("Buildings").transform; walls.SetParent(root, false); blocks = TownMesh.Plan(w); foreach (var k in blocks.Keys) if (Far(k, from) < Config.SeeTo) { var set = TownMesh.Raise(w, blocks[k]); var block = Block(raised, k, walls); foreach (var q in set) if (q.Value.Count > 0) Art.Solid(block, q.Key, Art.ToMesh(q.Value), Art.Surface(q.Key)); }
             street = new GameObject("Close by").transform; street.SetParent(root, false); plans = TownMesh.Details(w); riches = StreetKit.Plan(w); StartCoroutine(Furnish()); StartCoroutine(Raise());
@@ -59,7 +60,7 @@ namespace Darace
             }
             foreach (var q in w.Data.landmarks) { if (Known(q.n) == "") continue; Pin(Known(q.n), q.x / 10.0, q.y / 10.0, High(q.n), new Color(1, 0.72f, 0.4f), true); var d = Art.Stamp(root, "ui_dot", 6, Config.Red); d.gameObject.layer = MapLayer; d.transform.localPosition = Art.At(q.x / 10.0, q.y / 10.0, 1); d.transform.localScale = Vector3.one * 9; }
             foreach (var q in w.Data.places) Pin(q.n, q.x, q.y, 10, Color.white);
-            foreach (var q in signs) q.At = q.T.position;
+            foreach (var q in signs) { q.At = q.T.position; foreach (var part in q.T.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = Mirror.Hidden; } // names floating over the town are not in the water
             // the names of real buildings on their fronts, and of the mwendokasi stations at both ends
             void Fixed(string text, double x, double y, double z, double tx, double ty, double size) { // z counts from the sea
                 var t = Art.Words(root, text, (float)size, Color.white, 11); t.transform.localPosition = Art.At(x, y, (float)z); t.transform.localRotation = Art.Board(tx, ty); t.gameObject.SetActive(false); names.Add(t.gameObject); }
@@ -80,7 +81,7 @@ namespace Darace
         public static TextMesh Label(Transform on, string text, float size, Color colour, float y, float height)
         { var t = Art.Words(on, text, size, colour, 14); t.transform.localPosition = new Vector3(0, y, -height); t.transform.localRotation = Quaternion.LookRotation(Vector3.up, Art.Up); return t; }
 
-        void Add(string name, MeshLists m, int place, string surface, Color tint, string shader = "Layer") { if (m.Count == 0) return; var look = Art.Layer(place, surface, tint, shader); foreach (var part in name == "Sea" ? new List<MeshLists> { m } : MapMesh.Split(m)) Art.Show(root, name, Art.ToMesh(part), look, 0).receiveShadows = true; }
+        void Add(string name, MeshLists m, int place, string surface, Color tint, string shader = "Layer") { if (m.Count == 0) return; var look = Art.Layer(place, surface, tint, shader); foreach (var part in name == "Sea" ? new List<MeshLists> { m } : MapMesh.Split(m)) Art.Show(root, name, Art.ToMesh(part), look, 0, name == "Bridges" || name == "Banks and road works" ? 0 : Mirror.Hidden).receiveShadows = true; }
 
         /// <summary>One sun with real shadows. Light from the sky and the mirror images in glass come from the same photo, coloured for the hour.</summary>
         void Light()
@@ -120,7 +121,7 @@ namespace Darace
         {
             var o = Daylight.At(Now); float turn = (float)o.KeyTurn * Mathf.Deg2Rad, height = (float)o.KeyHeight * Mathf.Deg2Rad, moved = (float)(o.SunTurn - Config.SunTurn) * Mathf.Deg2Rad; var to = new Vector3(Mathf.Sin(turn) * Mathf.Cos(height), Mathf.Cos(turn) * Mathf.Cos(height), -Mathf.Sin(height)); Dark = (float)o.Lamps;
             key.transform.rotation = Quaternion.LookRotation(-to, Vector3.up); void Set(string name, double[] c, float w = 0) => Shader.SetGlobalVector(name, new Vector4((float)c[0], (float)c[1], (float)c[2], w));
-            Set("_DaraceSun", o.Key); Set("_DaraceHaze", o.Haze); Set("_DaraceFromSky", o.FromSky); Set("_DaraceFromSide", o.FromSide); Set("_DaraceFromGround", o.FromGround); Set("_DaraceSkyTint", o.Sky);
+            Set("_DaraceSun", o.Key); Set("_DaraceHaze", o.Haze); Set("_DaraceFromSky", o.FromSky); Set("_DaraceFromSide", o.FromSide); Set("_DaraceFromGround", o.FromGround); Set("_DaraceSkyTint", o.Sky); Set("_DaraceDarks", o.Darks, (float)o.Darks[3]); Set("_DaraceLights", o.Lights, (float)o.Lights[3]); Lens.Sun = to; Lens.SunLight = Mathf.Clamp01((float)(o.Key[0] + o.Key[1] + o.Key[2]) / 2);
             Shader.SetGlobalVector("_DaraceSunDir", new Vector4(to.x, to.y, to.z, Mathf.Sin(height))); Shader.SetGlobalVector("_DaraceNight", new Vector4(Dark, (float)o.Stars, Mathf.Cos(moved), Mathf.Sin(moved))); clouds = (float)o.Clouds; nextHour = Time.unscaledTime + 15;
         }
 
@@ -172,7 +173,8 @@ namespace Darace
         int level; float slow, watched;
         void Watch(float dt)
         {
-            if (dt > 0.25f || level > 2) return; watched += dt; if (dt > 1f / 27) slow += dt; if (watched < 5) return; bool struggling = slow > watched * 0.5f; watched = slow = 0; if (struggling) Less(level + 1);
+            if (dt > 0.25f || level > 2 && Effects.Level == 0) return; bool extras = Effects.Level > Effects.None; watched += dt; if (dt > (extras ? 1f / 40 : 1f / 27)) slow += dt; if (watched < 5) return; bool struggling = slow > watched * 0.5f; watched = slow = 0; if (!struggling) return;
+            if (extras) Effects.Set(Effects.Level - 1); else Less(level + 1); // the extras go first, and already below 40 pictures a second: a smooth race matters more
         }
         /// <summary>0 draws everything. Phones start at 1. Each step has nearer shadows, less detail far away and then fewer dots on the screen.</summary>
         void Less(int to)
@@ -194,7 +196,7 @@ namespace Darace
             for (int k = 0; k < 40 && names.Count > 0; k++) { var g = names[nextName++ % names.Count]; bool on = (p - g.transform.position).sqrMagnitude < 120 * 120; if (g.activeSelf != on) g.SetActive(on); } // a few at a time is enough
             // the clouds follow the clock, so everybody in a live race drives through the same shade
             double blown = DateTime.UtcNow.TimeOfDay.TotalSeconds; Shader.SetGlobalVector("_DaraceClouds", new Vector4((float)(blown * Config.Wind.x % Config.CloudWide), (float)(blown * Config.Wind.y % Config.CloudWide), 1 / Config.CloudWide, clouds));
-            if (Time.unscaledTime > nextHour) SetHour(); Watch(Time.unscaledDeltaTime);
+            if (Time.unscaledTime > nextHour) SetHour(); Watch(Time.unscaledDeltaTime); lens.Wanted();
         }
     }
 }

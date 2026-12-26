@@ -1,11 +1,11 @@
 """Paints the game's surface textures. Everything is made up here by code, brush stroke by brush stroke; no photos are needed.
 
-python3 tools/textures/build.py [folder with the sky photo] ; needs numpy and Pillow. With the word ads in place of the folder it paints only the billboards, with the word iron only the sheets, with the word street only the pictures for the start streets.
+python3 tools/textures/build.py [folder with the sky photo] ; needs numpy and Pillow. With the word ads in place of the folder it paints only the billboards, with the word iron only the sheets, with the word street only the pictures for the start streets, with the word relief only the depth in the second pictures.
 Each surface gets two pictures: name.jpg (colour, shade already in it) and name_m.png
-(red, green: surface direction; blue: roughness; alpha, only on iron: how much is NOT bare metal). The sky is only made again if you give the folder with
+(red, green: surface direction; blue: roughness; alpha: the height, or on iron, rust and warehouse how much is NOT bare metal). The sky is only made again if you give the folder with
 kloofendal_48d_partly_cloudy_puresky.hdr from Poly Haven.
 """
-import sys, os, numpy as np
+import sys, os, glob, numpy as np
 from PIL import Image, ImageFilter, ImageDraw, ImageFont
 SRC = sys.argv[1] if len(sys.argv) > 1 else ''; ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'); OUT = os.path.join(ROOT, 'unity/Assets/Resources/Surfaces'); os.makedirs(OUT, exist_ok=True)
 FONT = os.path.join(ROOT, 'unity/Assets/Resources/Fonts/'); rng = np.random.default_rng(7); N = 1024
@@ -431,12 +431,26 @@ def street():
     x = np.cumsum(np.random.default_rng(110).normal(0, .012, n)) + .5; crack = sum(np.exp(-((X - x[:, None] - b * np.clip(Y - .4, 0, 1)) / .006) ** 2) * (1 if b == 0 else soft(Y, .4, .45)) for b in (0, .5, -.35)); lay(6, np.clip(crack, 0, 1) * soft(Y, .02, .1) * soft(1 - Y, .02, .15) * .8, soot)    # a crack that parts in two
     p = Image.new('L', (n, n), 0); d = ImageDraw.Draw(p); [d.polygon([(x0 + r.uniform(-6, 6), y0), (x0 + 58, y0 + r.uniform(-5, 5)), (x0 + 60, y0 + 74), (x0 + r.uniform(20, 40), y0 + 60 + r.uniform(0, 26)), (x0, y0 + 78)], fill=int(r.uniform(60, 130))) for x0, y0 in ((18, 20), (92, 34), (166, 16), (30, 128), (108, 140), (176, 122))]; lay(7, blur(np.asarray(p, np.float32) / 255, .8) * (1 + noise(2, 111, (n, n)) * .3), np.array([.7, .66, .6]))   # what is left of old posters
     Image.fromarray((np.clip(g, 0, 1) * 255).astype(np.uint8)).save(f'{OUT}/grime.png')
+def relief():
+    """Adds depth to the second pictures: their last part becomes the height of each spot (0.5 is level), worked out from the directions that are already in them. Surfaces with bare metal keep that part for the metal.
+    Pictures that had no second one (shop signs, goods, small things) get one, from their light and dark. Prints how deep each surface is, for Relief in Art.cs."""
+    for name in ('kit', 'signs', 'stock'):
+        g = np.asarray(Image.open(f'{OUT}/{name}.jpg').convert('L').resize((512, 512), Image.LANCZOS), np.float32) / 255; h = blur(g, .8) - blur(g, 9); n = normal(h, 1, 2.2)
+        Image.fromarray((np.clip(np.dstack([n[..., 0] * .5 + .5, n[..., 1] * .5 + .5, np.clip((.62 if name == 'signs' else .8) - h * .5, .3, 1)]), 0, 1) * 255).astype(np.uint8)).save(f'{OUT}/{name}_m.png')
+    for path in sorted(glob.glob(f'{OUT}/*_m.png')):
+        name = os.path.basename(path)[:-6]
+        if name in ('iron', 'rust', 'warehouse'): continue
+        m = np.asarray(Image.open(path).convert('RGB'), np.float32) / 255; s = m.shape[0]; x, y = m[..., 0] * 2 - 1, m[..., 1] * 2 - 1; z = np.sqrt(np.clip(1 - x * x - y * y, .04, 1)); dx, dy = -x / z, y / z # how it climbs to the right and, in rows, downwards
+        fx, fy = np.fft.fftfreq(s)[None] * 2 * np.pi, np.fft.fftfreq(s)[:, None] * 2 * np.pi; k = fx * fx + fy * fy; k[0, 0] = 1; h = np.real(np.fft.ifft2((-1j * fx * np.fft.fft2(dx - dx.mean()) - 1j * fy * np.fft.fft2(dy - dy.mean())) / k)); h -= blur(h.astype(np.float32), s / 14)
+        deep = 2 * np.percentile(abs(h), 98); a = np.clip(h / max(deep, 1e-3) + .5, 0, 1); Image.fromarray((np.clip(np.dstack([m, a]), 0, 1) * 255 + .5).astype(np.uint8)).save(path); print(name, round(float(deep / s), 4))
+
 if __name__ == '__main__':
-    if SRC == 'street': street(); sys.exit()   # only the start streets
-    if SRC == 'ads': ads(); sys.exit()   # only the billboards
+    if SRC == 'relief': relief(); sys.exit()   # only the depth
+    if SRC == 'street': street(); relief(); sys.exit()   # only the start streets
+    if SRC == 'ads': ads(); relief(); sys.exit()   # only the billboards
     if SRC == 'iron': sheets(); sys.exit()
     road(); soil(); grass(); slabs(); tiles(); bark(); leaves(); wall = scan('plaster')
     if SRC: sky()
     simple('concrete', wall, '#d3c6ae'); sheets()
     flats('flats_cream', '#f0dcae', wall, balcony=True); flats('flats_teal', '#6fb3ab', wall, fins=True, band='#efe6d0'); flats('flats_clay', '#d98a5e', wall, balcony=True, bars=.8); flats('flats_white', '#ece6d8', wall, bars=.2)
-    glass(); shops(); arches(); container(); ads(); street(); print(sorted(f for f in os.listdir(OUT) if not f.endswith('.meta')))
+    glass(); shops(); arches(); container(); ads(); street(); relief(); print(sorted(f for f in os.listdir(OUT) if not f.endswith('.meta')))
