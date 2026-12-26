@@ -8,7 +8,7 @@ Powered by Hareha Labs.
 
 New to the project, or Claude Code opening it for the first time? Read this part, then go to the section you need.
 
-**What it is.** There are eight races. Five start at Posta, beside the Askari Monument: to Mbezi Beach, Mbezi Kimara, Mbagala, Ukonga and Kigamboni (over the Nyerere Bridge). One goes from Kariakoo market to Mbagala, one from the Mwenge bus terminal past Mlimani City to Mbezi Mwisho, and one from Millennium Towers at Makumbusho up Bagamoyo Road to Tegeta. A race lasts from four to about ten minutes. Each race has three real roads to the finish. You pick one and the game guides you along it. It suggests one that is not the fastest, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city, painted like an animated film.
+**What it is.** There are seventeen short races, called trips in the menu. Each goes from one known landmark to another: Posta to Mkapa Stadium, Ocean Road to Coco Beach over the Tanzanite Bridge, Sea Cliff to Millennium Towers, Mlimani City to Kimara over the hills, and so on. The menu lists them by part of town: Town, Coast, Bagamoyo, Ubungo and South. A trip takes three to five minutes on its quicker roads. Each race has three real roads to the finish. You pick one and the game guides you along it. It suggests one that is not the fastest, so people who know Dar win. There is a leader of the day, ghosts of earlier players, and codes to race up to four friends live. It runs in a phone browser, it is free, and it should look and feel like the real city, painted like an animated film.
 
 **How it is made.** The game is a Unity 6 project, built for the web. A small .NET 8 server keeps the scores. One Docker container serves both.
 
@@ -32,7 +32,7 @@ New to the project, or Claude Code opening it for the first time? Read this part
 
 1. In `Sim`, use only `+ - * /` and `Math.Sqrt`, `Floor`, `Min`, `Max` and `Abs` for anything that affects the race. The server must get exactly the same result as the phone. The list of rules is at the top of `World.cs`.
 2. If driving, traffic, police or the map change, add 1 to `Race.Version`.
-3. Do not edit the files in `Maps` by hand. Change `tools/build-map.mjs` and run `npm run map`. For one race: `npm run map -- mbagala`.
+3. Do not edit the files in `Maps` by hand. Change `tools/build-map.mjs` and run `npm run map`. For one race: `npm run map -- posta-stadium`.
 4. Run `dotnet run -c Release --project sim-tests` before you push. Every line should say `ok`.
 
 **State of the project.** All the code is written and compiles, and the race rules are tested. The game has been built and played in a computer browser. Still to be checked: its speed on real phones.
@@ -116,7 +116,7 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | The rich detail where races start: which streets have it and how far it reaches | `Streets` in `unity/Assets/Scripts/Sim/StreetKit.cs`. What a shop puts outside is `Goods`, washing, dishes, coolers and cables are `Above`, posters and sellers are `Outside`. The handcart is `Cart`, the food stall `Food`; `Open` decides where they stand. How near it is built, and how much less phones get, is `fine` in `TownView.cs` and `Light` in `StreetKit.cs` |
 | The painted shop signs, shop insides, cloth, posters and wall stains of those streets | `street` in `tools/textures/build.py` (`python3 tools/textures/build.py street` paints only those) |
 | Doors, steps, sign boards, window frames and porches beside the road | `Front` in `unity/Assets/Scripts/Sim/TownMesh.cs` |
-| Which races there are, and where they start | `races` in `tools/data/ways.mjs`, then `fetch.py` and `npm run map` (see the last line of this table). The order in the list is the number of the race on the score server |
+| Which races there are, and where they start | `races` in `tools/data/ways.mjs`: one line for each, with its part of town (`area`). Then `npm run ways` finds the three roads and `npm run map` builds the towns. Only a race that leaves the downloaded stretches needs `area.json` and `fetch.py` first (see the last line of this table). The order in the list is the number of the race on the score server |
 | Trees, stalls, boats, cones | `unity/Assets/Scripts/Sim/Models.cs` |
 | The people who walk in the street: where they go, how they step aside, what hitting one costs | `unity/Assets/Scripts/Sim/Walkers.cs`: `HelpSeconds` is how long you stop, `Knock` the speed from which it counts, `Where` how they walk, `MindPeople` and `Crawl` how cars mind them |
 | How many people a street has | `crowd` in `tools/build-map.mjs`: `HEARD` for one place, `PACKED` for the full streets of Kariakoo. Then `npm run map` |
@@ -152,7 +152,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - The picture you share shows the road you really drove.
 - A race can last 20 minutes (`MaxTicks` in `Race.cs`). The game warns two minutes before and then ends it, because the server drives every race again and takes nothing longer.
 - `tools/data/ways.mjs` searches the road network for three ways between the two places and times them. The game suggests one that is clearly slower than the quickest: the middle one, or the last when the middle one is less than 8% slower (`Suggested` in `World.cs`).
-- Each race has its own town, 700 metres round its three roads, so a phone loads one and not all eight. The score server loads them all.
+- Each race has its own town, 700 metres round its three roads, so a phone loads one and not all seventeen. The score server loads them all.
 - A race opens with 10 seconds at the starting point: the camera circles the vehicle and the screen names the place, the street and the nearest landmark, then 3, 2, 1. It comes closer where buildings stand close. Playing alone you can skip to the countdown.
 - You pick one of the three roads. A turn panel at the top and a line on the corner map show the way; nothing is drawn on the road. Turn off it and they lead you back, or on by a better street. Signs over landmarks and parts of town can be read from 300 metres.
 - The ground has the real hills of Dar: Morogoro Road climbs from Ubungo to Kibo and Baruti, drops to Bucha and climbs again to Kimara Korogwe. Going up costs speed, going down gives it. Everything stands on the same ground (`World.Ground`), so a road cannot be higher or lower than the land beside it, also in a bend.
@@ -174,7 +174,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - Walls, poles, trees and stalls have a soft dark edge where they meet the ground (`Contact.shader`), and it is darker under flyovers. Shade of clouds slides over the town by day. It follows the clock, so everyone in a live race drives through the same shade. Both change only the picture.
 - The sky follows the real clock in Dar, so everyone in a live race sees the same sun, sunset or night. After dark the windows, shops, street lamps and headlights come on. It changes only the picture, never the race.
 - On the map screen, each person counts once for each road they finished on.
-- At Posta and Kariakoo, where six of the eight races start, the streets have far more detail: goods outside the shops, washing on balconies, dishes, cables, stains. It is picture only: it stays within 0.9 m of a wall, above your head, or too far from the road to reach, so it can never stop a vehicle and the server does not need it. It is built in small squares only close to you, so slow phones get less.
+- At Posta and Kariakoo, where many trips start or end, the streets have far more detail: goods outside the shops, washing on balconies, dishes, cables, stains. It is picture only: it stays within 0.9 m of a wall, above your head, or too far from the road to reach, so it can never stop a vehicle and the server does not need it. It is built in small squares only close to you, so slow phones get less.
 - The camera rides low behind the vehicle. Trees and people are built only when you come near them, to keep phones fast.
 - `art/topdown` holds the first, top-down drawings of the vehicles and town. The game no longer loads them; use them for posters and posts.
 - Ghosts are the real drives of earlier players. A race loads up to 60; the server allows 200. Only the nearest six carry a name (`Names` in `RaceView.cs`), and they fade when they stand between the camera and you.
@@ -210,7 +210,7 @@ How many people walk in a street: nobody has published a count street by street,
 
 Not real: how each building looks. In the back rows, about half of the houses are made up to fill free ground, and so are many street trees. Most shop signs, stalls, boats, potholes, speed bumps and police spots are made up. The sun is where it really is at that minute; clouds and moon are not. The call to prayer was recorded in Dar es Salaam, but in the game you hear it at any hour; the voices of people were recorded in Nairobi. Which shops play music is made up. The names on petrol stations, shops, mosques and churches are real where the open map has them; the other shop signs are painted. Landmarks stand in the right place and are modelled by hand from memory, written descriptions and a look at them from above, so they are likenesses, not copies. Streets cover the main roads and what is close to them, not every street in Dar.
 
-Distances are drawn at half size so that a race takes four to eight minutes, but vehicles and lanes are full size. So buildings shrink, and some small ones are left out where there is no room.
+Distances are drawn at half size so that a race stays short, but vehicles and lanes are full size. So buildings shrink, and some small ones are left out where there is no room.
 
 ## Credits
 
