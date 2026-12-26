@@ -87,7 +87,9 @@ def roundabouts(roads):
 roundabouts(roads)
 every = os.path.join(work, 'all-roads.geojson'); json.dump({'features': [feature(r) for r in roads]}, open(every, 'w'))
 subprocess.run(['node', os.path.join(data, '../tools/data/ways.mjs'), every, os.path.join(data, 'dar-ways.json')], check=True)
-ways = unary_union([LineString([metres(c) for c in w['p']]) for r in json.load(open(os.path.join(data, 'dar-ways.json'))) for w in r['ways']])
+# Which part of the town is downloaded: round the ways of the races, and round the lines in area.json, so that races can change without a new download.
+area = json.load(open(os.path.join(data, '../tools/data/area.json')))
+ways = unary_union([LineString([metres(c) for c in l]) for l in [w['p'] for r in json.load(open(os.path.join(data, 'dar-ways.json'))) for w in r['ways']] + area])
 CELL = 20
 def cells(shape, far):
     """The squares of the map within so many metres of a line: quicker to ask than the line itself."""
