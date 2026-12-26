@@ -132,10 +132,13 @@ const along = (l, i) => { const a = l[Math.max(0, i - 1)], b = l[Math.min(l.leng
 // The open map still has them on the old road, so there they are cut out. The valley is open land: no houses are made up in it.
 const [WX, NY] = P([39.2650, -6.8060]), [EX, SY] = P([39.2720, -6.8160]), jangwani = p => p[0] > WX && p[0] < EX && p[1] > NY && p[1] < SY;
 buses = buses.flatMap(b => { if (!b.p.some(jangwani)) return [b]; const out = []; let run = []; for (const p of resample(b.p, 4)) if (jangwani(p)) { if (run.length > 1) out.push({ ...b, p: run }); run = []; } else run.push(p); if (run.length > 1) out.push({ ...b, p: run }); return out; });
+// Ali Hassan Mwinyi and Bagamoyo Road (phase 4) were about two thirds built in October 2026 and are drawn as if finished: two lanes for cars each way, as in TANROADS'
+// design of December 2023, and one bus lane each way in the middle. To take the bus lanes out again, take PHASE4 out of the test below.
+const PHASE4 = /^(Ali Hassan Mwinyi Road|(New )?Bagamoyo Road)$/;
 const MWENDOKASI = /^(Kilwa Road|Gerezani Street|Morogoro Road|Nyerere Road|Mfugale flyover|Bibi Titi Mohamed Road|Nkurumah Street|Uhuru Road|Uhuru Street|Chang'ombe Road|Kawawa Road|Msimbazi Street|Sokoine Drive)$/;
 {
   const big = /^(trunk|primary|secondary|tertiary)$/, sides = join(ways).filter(s => s.one && big.test(s.c)), old = buses.map(b => b.p), made = [];
-  for (const s of sides) if (MWENDOKASI.test(s.n)) {
+  for (const s of sides) if (MWENDOKASI.test(s.n) || PHASE4.test(s.n)) {
     const f = resample(s.p, 6), half = f.map((p, i) => {
       const t = along(f, i); let best = 34, q; for (const o of sides) if (o !== s) { const [d, v] = nearestOn(p, o.p); if (d < best && v[0] * t[0] + v[1] * t[1] < -0.8 && (v[2][0] - p[0]) * -t[1] + (v[2][1] - p[1]) * t[0] > 0) best = d, q = v; }
       return q ? best / 2 - 0.4 : null;
@@ -171,7 +174,7 @@ const strips = join([...ways, ...buses]), meeting = [];
 
 // Squeezed to half size, roads that run side by side overlap. Push them apart until the two directions, the bus
 // lanes and the bus stations between them each have their own space.
-const SAY = { Corner: 'Kona', Butcher: 'Bucha', Korogwe: 'Kimara Korogwe', 'Ubungo maji Terminal': 'Ubungo Maji', 'Morocco Bus Stand': 'Morocco' };
+const SAY = { 'Mwenge bus old station': 'Mwenge', 'Tegeta kwa ndevu': 'Tegeta Kwa Ndevu', Skanskaa: 'Skanska', 'Ubalozi Kituoni': 'Ubalozi', 'Kituoni cha Selander darajani': 'Selander', Corner: 'Kona', Butcher: 'Bucha', Korogwe: 'Kimara Korogwe', 'Ubungo maji Terminal': 'Ubungo Maji', 'Morocco Bus Stand': 'Morocco' };
 // Station names from DART's own lists, by place, because the open map has none there or another one.
 const CALLED = [[39.28202, -6.84893, 'Jitegemee'], [39.28362, -6.84403, 'Polisi Ufundi'], [39.28563, -6.83804, 'Mivinjeni'], [39.28643, -6.83209, 'Bendera Tatu'], [39.28509, -6.83058, 'Bandari'], [39.23546, -6.79946, 'Manzese'],
   [39.27023, -6.91349, 'Zakhem'], [39.26975, -6.90736, 'Maturubai'], [39.26937, -6.90240, 'Kizuiani'], [39.26791, -6.89588, 'Mbagala Sabasaba'], [39.26808, -6.89142, 'Mission'], [39.26859, -6.88420, 'Mtoni Mtongani'], [39.27065, -6.87610, 'Msikitini'], [39.27447, -6.86918, 'Kwa Aziz Ali']];   // the last three go against the open map
@@ -182,7 +185,7 @@ const stations = town.stations.map(s => { const [ux, uy] = turned(s[3], s[4]), [
   .filter(s => fromSpine([s.x, s.y]) < FAR && strips.some(b => { if (b.c !== 'busway') return false; const [d, v] = nearestOn([s.x, s.y], b.p); return d < 7 || d < 16 && Math.abs(v[0] * s.ux + v[1] * s.uy) > 0.95; }));
 {
   // The source has few of the newer stations. Where a long stretch of bus lane has none, put one in, with the name of the bus stop there.
-  const lanes = strips.filter(s => s.c === 'busway'), before = stations.length, taken = new Set(stations.map(s => s.n)), called = town.stops.map(s => ({ n: SAY[s[0]] || s[0].replace(/ ?(bus|brt|daladala)? ?(stop|stand|station|terminal)$/i, '').replace(/ (bus station|station) and.*$/i, '').trim(), p: T([s[1], s[2]]) })).filter(s => !/^(buses going|taxi|uda$|bus$)/i.test(s.n));
+  const lanes = strips.filter(s => s.c === 'busway'), before = stations.length, taken = new Set(stations.map(s => s.n)), called = town.stops.map(s => ({ n: SAY[s[0]] || s[0].replace(/ ?(bus|brt|daladala)? ?(stop|stand|station|terminal)$/i, '').replace(/ (bus station|station) and.*$/i, '').trim(), p: T([s[1], s[2]]) })).filter(s => !/^(buses going|taxi|uda$|bus$|dullah stationery)/i.test(s.n));
   for (const s of lanes) {
     const f = resample(s.p, 5), good = f.map((p, i) => { const t = along(f, i), other = lanes.some(o => { if (o === s) return false; const [d, v] = nearestOn(p, o.p); return d < 12 && v[0] * t[0] + v[1] * t[1] < -0.9; });
       return other && !strips.some(o => { if (o.c === 'busway') return false; const [d, v] = nearestOn(p, o.p); return d < 15 && (Math.abs(v[0] * t[0] + v[1] * t[1]) < 0.9 || /link/.test(o.c)); }) && !spans.some(o => lineDist(p, o.p) < 45); });
@@ -190,6 +193,7 @@ const stations = town.stations.map(s => { const [ux, uy] = turned(s[3], s[4]), [
       if (!good.slice(i - 4, i + 5).every(Boolean) || f[i][0] < LAST || fromSpine(f[i]) > FAR || stations.some(z => dist([z.x, z.y], f[i]) < 215)) continue;
       // the nearest named stop a little further on decides the exact place
       let pick = i, name = ''; let low = 95; for (let k = i; k < Math.min(f.length - 4, i + 24); k++) if (good.slice(k - 4, k + 5).every(Boolean)) for (const c of called) if (c.n && !taken.has(c.n)) { const d = dist(c.p, f[k]); if (d < low) { low = d; pick = k; name = c.n; } }
+      if (!name && strips.some(o => PHASE4.test(o.n) && lineDist(f[i], o.p) < 20)) continue;   // nobody has published where these stations are: only at a bus stop with a name
       const t = along(f, pick); taken.add(name); stations.push({ n: name.slice(0, 22), x: f[pick][0], y: f[pick][1], ux: t[0], uy: t[1], w: 13, d: 1.5 });
     }
   }
