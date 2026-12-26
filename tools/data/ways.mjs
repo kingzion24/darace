@@ -6,16 +6,16 @@
 // found made slower, until there are three clearly different ways. The game suggests the MIDDLE one,
 // so there is always a faster way for players who know the town.
 // A race with 'via' does not search: each of its three ways is the quickest road through the points given for it.
-// To add a race, add a line here, run fetch.py and then `npm run map`.
+// To add a race, add a line here, then `npm run ways` and `npm run map`. Where it goes beyond the roads of tools/data/area.json, add them there and run fetch.py instead.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 // The trips: from one place everybody knows to another, 3 to 5 minutes for a fair driver on the quicker roads. That is five to nine real kilometres, less where
 // the streets are full. The first thing you see tells you where you are, so every start is right beside its landmark.
 // area: the part of town it is listed under in the menu. join: from here to the end there is only one sensible road, so the ways differ before it.
-const ASKARI = [39.28985, -6.81690], KARIAKOO = [39.274604, -6.819732], OCEAN_ROAD = [39.29565, -6.8105], STADIUM = [39.27158, -6.8532], MILLENNIUM = [39.2446, -6.7760], MLIMANI = [39.2219, -6.7742], UBUNGO = [39.2115, -6.7921], TAZARA = [39.2445, -6.8455], NYERERE_BRIDGE = [39.3027, -6.85935], TABATA = [39.2310, -6.8253];
+const ASKARI = [39.28985, -6.81690], KARIAKOO = [39.274604, -6.819732], OCEAN_ROAD = [39.29565, -6.8105], STADIUM = [39.27158, -6.8532], MILLENNIUM = [39.2446, -6.7760], MLIMANI = [39.2219, -6.7742], UBUNGO = [39.2115, -6.7921], TAZARA = [39.2445, -6.8455], NYERERE_BRIDGE = [39.3027, -6.85935], TABATA = [39.2310, -6.8253], KIMARA = [39.166879, -6.787253];
 const races = [
   { id: 'posta-stadium', area: 'Town', from: 'Posta', to: 'Mkapa Stadium', a: ASKARI, b: STADIUM },
-  { id: 'posta-bridge', area: 'Town', from: 'Posta', to: 'Nyerere Bridge', a: ASKARI, b: NYERERE_BRIDGE },
+  { id: 'posta-bridge', area: 'Town', from: 'Posta', to: 'Nyerere Bridge', a: ASKARI, join: [39.2940, -6.8586], b: NYERERE_BRIDGE },
   { id: 'ocean-kariakoo', area: 'Town', from: 'Ocean Road', to: 'Kariakoo', a: OCEAN_ROAD, b: KARIAKOO },
   { id: 'ocean-coco', area: 'Coast', from: 'Ocean Road', to: 'Coco Beach', a: OCEAN_ROAD, b: [39.28148, -6.7645] },
   { id: 'slipway-posta', area: 'Coast', from: 'Slipway', to: 'Posta', a: [39.2736, -6.7544], b: ASKARI },
@@ -23,16 +23,18 @@ const races = [
   { id: 'kariakoo-coco', area: 'Coast', from: 'Kariakoo', to: 'Coco Beach', a: KARIAKOO, b: [39.28148, -6.7645] },
   { id: 'stpeter-mwenge', area: 'Bagamoyo', from: "St Peter's", to: 'Mwenge', a: [39.2749, -6.7816], b: [39.2308, -6.76573] },
   { id: 'millennium-kawe', area: 'Bagamoyo', from: 'Millennium Towers', to: 'Kawe', a: MILLENNIUM, b: [39.2290, -6.7330] },
-  { id: 'mlimani-ubungo', area: 'Ubungo', from: 'Mlimani City', to: 'Ubungo', a: MLIMANI, b: UBUNGO },
-  { id: 'kimara-magufuli', area: 'Ubungo', from: 'Kimara', to: 'Magufuli Terminal', a: [39.166879, -6.787253], b: [39.110137, -6.786567] },
+  { id: 'millennium-mbezi', area: 'Bagamoyo', from: 'Millennium Towers', to: 'Mbezi Beach', a: MILLENNIUM, b: [39.2071, -6.7008],
+    via: [[], [[39.2348, -6.7742], [39.2282, -6.7674]], [[39.2375, -6.7427], [39.2297, -6.7171]]] },
+  { id: 'mlimani-kimara', area: 'Ubungo', from: 'Mlimani City', to: 'Kimara', a: MLIMANI, join: [39.1980, -6.79085], b: KIMARA }, // over the hills of Morogoro Road: Kibo, Baruti, Bucha
+  { id: 'kimara-magufuli', area: 'Ubungo', from: 'Kimara', to: 'Magufuli Terminal', a: KIMARA, b: [39.110137, -6.786567] },
   { id: 'ubungo-tabata', area: 'Ubungo', from: 'Ubungo', to: 'Tabata', a: UBUNGO, b: TABATA },
   { id: 'ocean-tabata', area: 'South', from: 'Ocean Road', to: 'Tabata', a: OCEAN_ROAD, b: TABATA },
-  { id: 'stadium-mbagala', area: 'South', from: 'Mkapa Stadium', to: 'Mbagala', a: STADIUM, b: [39.26937, -6.90084] },
+  { id: 'sgr-mbagala', area: 'South', from: 'SGR Station', to: 'Mbagala', a: [39.2835, -6.8245], b: [39.26937, -6.90084] },
   { id: 'stadium-airport', area: 'South', from: 'Mkapa Stadium', to: 'Airport', a: STADIUM, b: [39.2125, -6.8635] },
   { id: 'tazara-bridge', area: 'South', from: 'TAZARA', to: 'Nyerere Bridge', a: TAZARA, b: NYERERE_BRIDGE },
 ];
 // names on the menu, where the longest street is not what people would call the road
-const CALL = {};
+const CALL = { 'millennium-mbezi': ['Bagamoyo', 'Sayansi and Sam Nujoma', 'Old Bagamoyo'], 'posta-bridge': ['Nelson Mandela', 'Kilwa', "Chang'ombe and Nyerere"], 'millennium-kawe': ['Garden and Mwai Kibaki', 'Senga and Serengeti', 'Chwaku and Mwai Kibaki'], 'kimara-magufuli': ['Morogoro', 'Kwa Yusufu', 'Morogoro Road ya Zamani'], 'mlimani-kimara': ['Sam Nujoma', 'Manet and Shekilango', 'Mori and Shekilango'] };
 const PACE = { trunk: 32, primary: 31, secondary: 27, tertiary: 26, residential: 17, unclassified: 18 }; // game metres a second a good driver averages
 const SCALE = 0.5, LON0 = 39.28, LAT0 = -6.86, KX = Math.cos(LAT0 * Math.PI / 180) * 111320 * SCALE, KY = 110574 * SCALE;
 const P = ([lon, lat]) => [(lon - LON0) * KX, -(lat - LAT0) * KY], back = p => [+(p[0] / KX + LON0).toFixed(6), +(LAT0 - p[1] / KY).toFixed(6)];

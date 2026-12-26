@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "ways": "node tools/data/ways.mjs data/dar-roads.geojson data/dar-ways.json",
     "map": "node tools/build-map.mjs",
     "sprites": "node tools/sprites/make.mjs",
     "models": "node tools/models/build.mjs work/models && node tools/models/far.mjs"

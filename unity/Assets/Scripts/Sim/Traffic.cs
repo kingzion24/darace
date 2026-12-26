@@ -223,7 +223,7 @@ namespace Darace.Sim
                     if (same < -0.7 || gap > 5 || side > wide + 0.6) continue; double back = -(ex * o.Hx + ey * o.Hy); if (back > 0.5 && Math.Abs(ex * o.Hy - ey * o.Hx) < k.HalfW + kind.HalfW * Math.Abs(same) + kind.HalfL * across + 0.6 && c.Id < o.Id) continue;
                 }
                 else if (side > wide - 0.15) continue;
-                double most = Math.Max(0, (gap - 1.8) * 1.4 + Math.Max(0, same) * o.Now); if (most < c.Follow) { c.Follow = most; if (same > 0.3 && o.Now < 1) c.Red = Math.Max(c.Red, o.Red); if (o.Edge && o.Strip == c.Strip && o.Now < 1) c.Edge = true; }
+                double most = Math.Max(0, (gap - 1.8) * 1.4 + Math.Max(0, same) * o.Now); if (most < c.Follow) { c.Follow = most; if (same > 0.3 && o.Now < 1 && !(c.Curving && !o.Curving && o.Strip != c.To.Strip)) c.Red = Math.Max(c.Red, o.Red); /* who is in the crossing already is past that light, and must get out of it */ if (o.Edge && o.Strip == c.Strip && o.Now < 1) c.Edge = true; }
             }
         }
 

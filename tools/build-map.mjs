@@ -93,6 +93,11 @@ const spineCells = new Map(); for (const q of spine) { const k = Math.floor(q[0]
 const fromSpine = p => { let m = 1e9; const x = Math.floor(p[0] / FAR), y = Math.floor(p[1] / FAR); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of spineCells.get(x + i + ',' + (y + j)) || []) m = Math.min(m, dist(p, q)); return m; };
 const minor = c => c === 'residential' || c === 'unclassified';
 ways = ways.filter(w => w.p.some(p => fromSpine(p) < (minor(w.c) ? SIDE : FAR)));
+// A one-way street that ends in nothing, close to the race: the open map goes on there as a yard or a footpath, which the game leaves out. Its cars would queue at the end for ever, so it goes too, and then what led only into it.
+{
+  const cut = []; for (let go = true; go;) { go = false; for (const w of ways) { const e = w.p.at(-1); if (!w.one || /^(trunk|primary|secondary)$/.test(w.c) || fromSpine(e) > SIDE || ways.some(o => o !== w && lineDist(e, o.p) < o.hw + 3) || routes.some(r => lineDist(e, r.p) < 3) || dist(e, w.p[0]) < 3) continue; cut.push(w.n || w.c); ways = ways.filter(o => o !== w); go = true; break; } }
+  if (cut.length) console.log('one-way streets into nothing, left out:', cut.join(', '));
+}
 buses = buses.filter(w => w.p.some(p => fromSpine(p) < FAR));
 const near = (a, b) => dist(a, b) < 0.6;
 function join(list) {
