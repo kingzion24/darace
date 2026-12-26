@@ -219,7 +219,7 @@ namespace Darace.Sim
             {   // of all streets the player touches: the one from which they arrive soonest, unless they clearly drive along another
                 int k = v >> 12; if (done.Contains(k) || !Use(k)) continue; done.Add(k); var r = w.Strips[k]; double gap = net.Nearest(k, x, y, out double at0) - r.Half; if (Math.Abs(r.LiftAt(at0) - level) > 1.2) continue; r.Line.Sample(at0, out _, out _, out var tx, out var ty); double facing = tx * hx + ty * hy, away = Math.Max(0, gap) * 1.2 + (k == strip ? 0 : 0.4);
                 void Try(Node a, int d, double t) { t += away + (1 - d * facing) * (r.OneWay ? 4 : 3) + (k == strip && d != side ? 0.6 : 0); if (t < low) { low = t; i = k; s = at0; to = a; dir = d; here = a == null; SecondsLeft = t; } }
-                if (k == GoalStrip && Math.Abs(goalS - at0) < 400 && (goalS >= at0 || !r.OneWay)) Try(null, goalS >= at0 ? 1 : -1, Cost(k, at0, goalS));
+                if (k == GoalStrip && (goalS >= at0 || !r.OneWay)) Try(null, goalS >= at0 ? 1 : -1, Cost(k, at0, goalS));
                 Node ahead = null, behind = null; foreach (var a in on[k]) { if (a.S >= at0 && ahead == null) ahead = a; if (a.S <= at0) behind = a; if (Math.Abs(a.S - at0) < 9 && a.Left < 1e16 && a.Next != null && a.Next.Strip != k) Try(a, facing >= 0 || r.OneWay ? 1 : -1, a.Left + 0.3); } // inside a junction you can still turn
                 if (ahead != null && ahead.Left < 1e16) Try(ahead, 1, ahead.Left + Cost(k, at0, ahead.S)); if (!r.OneWay && behind != null && behind.Left < 1e16) Try(behind, -1, behind.Left + Cost(k, at0, behind.S));
             }

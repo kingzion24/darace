@@ -34,6 +34,7 @@ namespace Darace
         static RectTransform Column(RectTransform p) { var r = Ui.Fill(p, "Column"); r.anchorMin = new Vector2(0.5f, 0); r.anchorMax = new Vector2(0.5f, 1); r.sizeDelta = new Vector2(1080, 0); return r; }
 
         // ------------------------------------------------------------------ menu
+        string area; int areaOf = -1; // the part of town whose trips are open in the menu, and the trip that was picked when it was opened
         public void Menu(BoardReply board)
         {
             var p = Clear("Menu", false); Ui.Picture(p, "logo", Top, 0, -110, 800, 431); var by = Ui.Label(p, "Powered by " + Config.Studio, 40, Cream, Top, 0, -545, 900, 56); Ui.Shadow(by);
@@ -41,14 +42,17 @@ namespace Darace
 
             var time = Ui.Label(p, Daylight.Clock(TownView.Now).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " in Dar", 34, Cream, TL, 34, -38, 260, 60, TextAnchor.MiddleLeft); Ui.Shadow(time);
             string leader = board == null ? "Scores are offline right now" : board.today.Length > 0 ? $"Leader today: {board.today[0].name}  {Config.Clock(board.today[0].ms)}" : "No leader yet today. Be the first!";
-            var races = app.Races; int row = races.Length > 6 ? 64 : 82, list = races.Length * row, more = list - 312; // a long list gets lower rows, so that it stays below the logo
+            // the trips by part of town: a row of areas, and under it the trips of the open one. Every area gets the height of the longest, so that nothing jumps
+            var races = app.Races; var areas = new List<string>(); foreach (var q in races) if (!areas.Contains(q.area)) areas.Add(q.area); int longest = 0; foreach (var n in areas) longest = Mathf.Max(longest, Array.FindAll(races, q => q.area == n).Length);
+            if (areaOf != app.RouteIndex) { areaOf = app.RouteIndex; area = races[areaOf].area; } const int row = 82, tabs = 92; int more = tabs + longest * row - 312;
             var lead = Ui.Panel(p, Low, 0, 1010 + more, 1000, 92, Config.Sun); Ui.Label(lead.transform, leader, 42, Ink, Mid, -70, 0, 780, 70, TextAnchor.MiddleLeft); Ui.Label(lead.transform, "See all", 36, Ink, new Vector2(1, 0.5f), -34, 0, 150, 60, TextAnchor.MiddleRight); Ui.Click(lead.rectTransform, app.OpenBoard);
 
-            var sheet = Ui.Panel(p, Low, 0, 24, 1032, 966 + more, Cream).transform;
-            for (int i = 0; i < races.Length; i++)
+            var sheet = Ui.Panel(p, Low, 0, 24, 1032, 966 + more, Cream).transform; float wide = 980f / areas.Count;
+            for (int i = 0; i < areas.Count; i++) { string n = areas[i]; bool on = n == area; var r = Ui.Panel(sheet, TL, 26 + i * wide, -22, wide - 8, tabs - 14, on ? Config.Sea : new Color(0, 0, 0, 0.07f)); Ui.Label(r.transform, n, 34, on ? Color.white : Ink, Mid, 0, 0, wide - 24, 60); Ui.Click(r.rectTransform, () => { area = n; Menu(board); }); }
+            for (int i = 0, line = 0; i < races.Length; i++)
             {
-                int k = i; bool on = i == app.RouteIndex; var r = Ui.Panel(sheet, TL, 26, -26 - i * row, 980, row - 8, on ? Ink : new Color(0, 0, 0, 0.07f)); double a = races[i].near / 10.0, b = races[i].far / 10.0;
-                Ui.Label(r.transform, races[i].from + " to " + races[i].to, row < 70 ? 40 : 44, on ? Config.Sun : Ink, new Vector2(0, 0.5f), 34, 0, 640, 68, TextAnchor.MiddleLeft); Ui.Label(r.transform, b - a < 1 ? $"3 roads, {b:0.#} km" : $"3 roads, {a:0} to {b:0} km", 34, on ? Cream : Ink, new Vector2(1, 0.5f), -34, 0, 290, 60, TextAnchor.MiddleRight, Art.Text);
+                if (races[i].area != area) continue; int k = i; bool on = i == app.RouteIndex; var r = Ui.Panel(sheet, TL, 26, -26 - tabs - line++ * row, 980, row - 8, on ? Ink : new Color(0, 0, 0, 0.07f)); double a = races[i].near / 10.0, b = races[i].far / 10.0;
+                Ui.Label(r.transform, races[i].from + " to " + races[i].to, 42, on ? Config.Sun : Ink, new Vector2(0, 0.5f), 34, 0, 660, 68, TextAnchor.MiddleLeft); Ui.Label(r.transform, b - a < 1 ? $"{b:0.#} km" : $"{a:0} to {b:0} km", 34, on ? Cream : Ink, new Vector2(1, 0.5f), -34, 0, 230, 60, TextAnchor.MiddleRight, Art.Text);
                 Ui.Click(r.rectTransform, () => app.Choose(k, app.VehicleIndex));
             }
             for (int i = 0; i < 3; i++)
@@ -57,7 +61,8 @@ namespace Darace
                 Ui.Label(r.transform, VehicleSpec.All[i].Name, 42, on ? Color.white : Ink, Low, 0, 14, 300, 56); Ui.Click(r.rectTransform, () => app.Choose(app.RouteIndex, k));
             }
             Ui.Label(sheet, VehicleSpec.All[app.VehicleIndex].Blurb, 36, Ink, TL, 40, -622 - more, 952, 60, TextAnchor.MiddleCenter, Art.Text);
-            Ui.Button(sheet, "DRIVE", 74, Config.Red, Color.white, TL, 26, -700 - more, 980, 140, app.Briefing); Ui.Button(sheet, "Race a friend", 40, Ink, Cream, TL, 26, -850 - more, 980, 92, FriendMenu);
+            var drive = Ui.Button(sheet, "DRIVE", 74, Config.Red, Color.white, TL, 26, -700 - more, 980, 140, app.Briefing); if (races[app.RouteIndex].area != area) Ui.Label(drive.transform, app.Route.From + " to " + app.Route.To, 28, Cream, Low, 0, 8, 900, 36); // another part of town is open than the picked trip's
+            Ui.Button(sheet, "Race a friend", 40, Ink, Cream, TL, 26, -850 - more, 980, 92, FriendMenu);
         }
 
         // ------------------------------------------------------------------ briefing: three ways to get there

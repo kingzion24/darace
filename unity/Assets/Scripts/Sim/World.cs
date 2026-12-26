@@ -9,16 +9,17 @@ using System.Collections.Generic;
 namespace Darace.Sim
 {
     [Serializable] public class RoadData { public int n; public string c; public int hw; public int one; public int ln; public int[] p; /// <summary>On a bridge or flyover: how many centimetres above the ground each point is. Empty for a road on the ground.</summary>
-        public int[] up; }
+        public int[] up; /// <summary>People per 100 metres of street, every 40 metres along it.</summary>
+        public int[] cr; }
     /// <summary>Heights of the ground above the sea in centimetres, on a grid of squares, row by row from the north.</summary>
     [Serializable] public class GroundData { public int x, y, step, cols, rows; public int[] h; }
     [Serializable] public class WayData { public string name; public double km; public int secs; public int[] p; }
     /// <summary>A river, or a stretch of road that is dug up: its middle line and half its width.</summary>
     [Serializable] public class BandData { public int hw; public int[] p; }
     [Serializable] public class SignData { public string n; public int x, y, tx, ty; }
-    [Serializable] public class RouteData { public string id, from, to; public WayData[] ways; }
-    /// <summary>One line of Maps/races.json: a race for the menu, with its shortest and longest road in tenths of a kilometre. Its number in the list is its number on the score server.</summary>
-    [Serializable] public class RaceInfo { public string id, from, to; public int near, far; }
+    [Serializable] public class RouteData { public string id, from, to; /* the road the game suggests, counted from 1; 0: the usual rule */ public int suggest; public WayData[] ways; }
+    /// <summary>One line of Maps/races.json: a trip for the menu, the part of town it is listed under, and its shortest and longest road in tenths of a kilometre. Its number in the list is its number on the score server.</summary>
+    [Serializable] public class RaceInfo { public string id, from, to, area; public int near, far; }
     [Serializable] public class RaceList { public RaceInfo[] races; }
     [Serializable] public class PlaceData { public string n; public int x, y; }
     /// <summary>Something standing at x, y that looks along (tx, ty); w and d are its half sizes along and across that direction.</summary>
@@ -58,7 +59,9 @@ namespace Darace.Sim
     public class Strip
     {
         public Polyline Line; public double Half; public bool OneWay; public string Class, Name; /// <summary>All lanes, both ways together.</summary>
-        public int Lanes = 2;
+        public int Lanes = 2; /// <summary>How full of people the street is, in people per metre of it, both sides together, every 40 metres. tools/build-map.mjs works it out.</summary>
+        public double[] People;
+        public double PeopleAt(double s) { if (People == null || People.Length == 0) return 0; double k = Math.Max(0, s / 40); int i = Math.Min((int)k, People.Length - 1), j = Math.Min(i + 1, People.Length - 1); return People[i] + (People[j] - People[i]) * Math.Min(1, k - i); }
         /// <summary>How high the road runs above the ground at each point, in metres. Null when it lies on the ground.</summary>
         public double[] Up;
         /// <summary>How high above the ground the road is, this far along it.</summary>
@@ -78,7 +81,7 @@ namespace Darace.Sim
         public bool Behind; }
     public class Way { public string Name; public double Km; public int Seconds; public Polyline Line; }
     /// <summary>A race from A to B with three suggested roads, quickest first. The game suggests one that is clearly slower than the quickest: the middle one, or the last when the middle one is less than 8% slower. Any street counts: only the finish matters.</summary>
-    public class Route { public string Id, From, To; public Way[] Ways; public Way Suggested => Ways[Ways[1].Seconds >= Ways[0].Seconds * 1.08 ? 1 : 2]; public double FinishX, FinishY; }
+    public class Route { public string Id, From, To; public int Told; public Way[] Ways; public Way Suggested => Ways[Told > 0 ? Told - 1 : Ways[1].Seconds >= Ways[0].Seconds * 1.08 ? 1 : 2]; public double FinishX, FinishY; }
 
     /// <summary>A traffic policeman. X, Y is a spot on the road, T the way its traffic goes, and Px, Py where he stands at the kerb.</summary>
     public class PoliceZone { public double X, Y, Tx, Ty, Px, Py; }
@@ -98,7 +101,7 @@ namespace Darace.Sim
         public double Side;
     }
 
-    public class World
+    public partial class World
     {
         public const double Cell = 16;
         /// <summary>Added to the style in map.json for buildings in the row behind.</summary>
@@ -122,7 +125,7 @@ namespace Darace.Sim
             for (int i = 0; i < Strips.Length; i++)
             {
                 var r = d.roads[i]; var l = new Polyline(r.p);
-                Strips[i] = new Strip { Line = l, Half = r.hw / 10.0, OneWay = r.one == 1, Class = r.c, Name = d.names[r.n], Lanes = Math.Max(1, r.ln) };
+                Strips[i] = new Strip { Line = l, Half = r.hw / 10.0, OneWay = r.one == 1, Class = r.c, Name = d.names[r.n], Lanes = Math.Max(1, r.ln) }; if (r.cr != null) { var cr = Strips[i].People = new double[r.cr.Length]; for (int k = 0; k < cr.Length; k++) cr[k] = r.cr[k] / 100.0; }
                 if (r.up != null && r.up.Length == l.X.Length) { var up = Strips[i].Up = new double[r.up.Length]; for (int k = 0; k < up.Length; k++) up[k] = r.up[k] / 100.0; }
                 x0 = Math.Min(x0, l.MinX); y0 = Math.Min(y0, l.MinY); x1 = Math.Max(x1, l.MaxX); y1 = Math.Max(y1, l.MaxY);
             }
@@ -147,7 +150,7 @@ namespace Darace.Sim
             {
                 var r = d.routes[i]; var ways = new Way[r.ways.Length];
                 for (int k = 0; k < ways.Length; k++) ways[k] = new Way { Name = r.ways[k].name, Km = r.ways[k].km, Seconds = r.ways[k].secs, Line = new Polyline(r.ways[k].p) };
-                var l = ways[0].Line; Routes[i] = new Route { Id = r.id, From = r.from, To = r.to, Ways = ways, FinishX = l.X[l.X.Length - 1], FinishY = l.Y[l.Y.Length - 1] };
+                var l = ways[0].Line; Routes[i] = new Route { Id = r.id, From = r.from, To = r.to, Told = r.suggest, Ways = ways, FinishX = l.X[l.X.Length - 1], FinishY = l.Y[l.Y.Length - 1] };
             }
             Shore = new Polyline(d.water);
             Holes = new Pothole[d.holes.Length / 3]; holeCells = new List<int>[cols * rows];
@@ -190,7 +193,7 @@ namespace Darace.Sim
             foreach (var q in TownMesh.Poles(this)) Stands(q.X, q.Y, 0.17); foreach (var q in MapMesh.Columns(this)) Stands(q.X, q.Y, 0.65); foreach (var q in d.signs) Stands(q.x / 10.0, q.y / 10.0, 0.08); foreach (var q in Lights) if (q.HasPole) Stands(q.Px, q.Py, 0.13); foreach (var q in Boards) Stands(q.x / 10.0, q.y / 10.0, q.n == "billboard" ? 0.4 : 0.2);
             foreach (var z in Police) { Stands(z.Px, z.Py, 0.35); Kerb(z, 7, 1.7, out double px, out double py); Stands(px, py, 1.1); }
             var blocks = d.blocks ?? new int[0]; for (int i = 0; i + 3 < blocks.Length; i += 4) foreach (int e in new[] { -1, 1 }) Stands(blocks[i] / 10.0 + e * 0.5 * blocks[i + 2] / 1000.0, blocks[i + 1] / 10.0 + e * 0.5 * blocks[i + 3] / 1000.0, 0.25, true); // the concrete between cars and buses at Jangwani
-            Posts = posts.ToArray();
+            Posts = posts.ToArray(); Populate();
         }
 
         /// <summary>Tall signs with the name of a place, and billboards. Never null.</summary>
@@ -241,7 +244,7 @@ namespace Darace.Sim
         /// <summary>The same for a landmark, which looks along (tx, ty). The bridge and its toll gate stand on the road.</summary>
         public double FloorOf(SpotData q)
         {
-            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0; if (q.n == "landmark_nyerere" || q.n == "landmark_toll") { double lift = 0; foreach (int v in RoadsNear(x, y)) lift = Math.Max(lift, LiftOn(v >> 12, x, y)); return Ground(x, y) + lift; }
+            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0; if (q.n == "landmark_nyerere" || q.n == "landmark_toll" || q.n == "landmark_tanzanite" || q.n == "bridge_fork") { double lift = 0; foreach (int v in RoadsNear(x, y)) lift = Math.Max(lift, LiftOn(v >> 12, x, y)); return Ground(x, y) + lift; }
             double fx = x + tx * q.w / 10.0, fy = y + ty * q.w / 10.0, d = q.d / 10.0; return Math.Max(Ground(fx, fy), Math.Max(Ground(fx - ty * d, fy + tx * d), Ground(fx + ty * d, fy - tx * d)));
         }
         /// <summary>The floor of whatever stands at a point, for a name on its wall. The ground when nothing does.</summary>
@@ -315,7 +318,7 @@ namespace Darace.Sim
             }
             px = z.X + z.Tx * on + z.Ty * 6; py = z.Y + z.Ty * on - z.Tx * 6;
         }
-        bool Blocked(double x, double y, double more)
+        internal bool Blocked(double x, double y, double more)
         {
             foreach (int i in BuildingsNear(x, y)) { var b = Buildings[i]; double dx = x - b.X, dy = y - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + more && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + more) return true; }
             return false;

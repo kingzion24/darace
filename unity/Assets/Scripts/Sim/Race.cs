@@ -60,7 +60,7 @@ namespace Darace.Sim
     }
 
     [Flags] public enum Input : byte { None = 0, Left = 1, Right = 2, Brake = 4, Gas = 8 }
-    public enum EventKind { Crash, Scrape, Slip, Rescue, Finish, Pothole, Busted, Unseen, Bump, Drift, Fall, Rise }
+    public enum EventKind { Crash, Scrape, Slip, Rescue, Finish, Pothole, Busted, Unseen, Bump, Drift, Fall, Rise, Person }
     /// <summary>What traffic police stop you for, if they see it.</summary>
     public enum Offence { None, Speeding, WrongWay, BusLane, Crash }
     public struct RaceEvent { public EventKind Kind; public double X, Y, Power; }
@@ -69,7 +69,7 @@ namespace Darace.Sim
     public partial class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 25;
+        public const int Version = 27;
         /// <summary>Ticks in a second, and the longest a race can last: the game stops it there, and the score server takes nothing longer.</summary>
         public const int Hz = 60, MaxTicks = Hz * 60 * 20;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
@@ -100,9 +100,10 @@ namespace Darace.Sim
         public Offence Doing, Caught; public int Cop = -1;
         public double Speed => Vx * Hx + Vy * Hy;
 
+        /// <param name="traffic">False for an empty town, without cars and without people.</param>
         public Race(World w, int route, int vehicle, bool traffic = true)
         {
-            World = w; Route = w.Routes[route]; V = VehicleSpec.All[vehicle];
+            World = w; Route = w.Routes[route]; V = VehicleSpec.All[vehicle]; people = traffic;
             Route.Ways[0].Line.Sample(4, out X, out Y, out Hx, out Hy); safeX = X; safeY = Y; safeHx = nextHx = Hx; safeHy = nextHy = Hy; nextX = X; nextY = Y;
             stopped = new bool[w.Police.Length]; sins = new int[w.Police.Length]; uint seed = 77; if (traffic) for (int i = 0; i < w.Strips.Length; i++) MakeTraffic(i, ref seed);
         }
@@ -113,7 +114,7 @@ namespace Darace.Sim
         {
             Events.Clear(); if (Finished) return; Tick++;
             Drive(input); X += Vx * Dt; Y += Vy * Dt;
-            MoveTraffic(); HitTraffic(); HitBuildings(); KeepOnRoad(); RoadConditions(); Suspension(); Police(); Rescue(input);
+            MovePeople(Tick); MoveTraffic(); HitTraffic(); HitPeople(); HitBuildings(); KeepOnRoad(); RoadConditions(); Suspension(); Police(); Rescue(input);
             double fx = X - Route.FinishX, fy = Y - Route.FinishY;
             if (fx * fx + fy * fy < FinishRadius * FinishRadius) { Finished = true; Emit(EventKind.Finish, X, Y, 1); }
         }
@@ -402,7 +403,7 @@ namespace Darace.Sim
             double v2 = Vx * Vx + Vy * Vy; stuckTicks = v2 < 4 && (input & Input.Gas) != 0 && (input & Input.Brake) == 0 && Held <= 0 && Down <= 0 ? stuckTicks + 1 : 0;
             // caught in a corner between walls beside the road: six seconds of trying without getting anywhere
             if (Ground == 0 || Held > 0 || Down > 0 || Math.Abs(X - triedX) + Math.Abs(Y - triedY) > 9) { triedX = X; triedY = Y; tried = 0; } else if ((input & (Input.Gas | Input.Brake)) != 0) tried++;
-            if (stuckTicks < 2 * Hz && tried < 6 * Hz) return; tried = 0;
+            if (stuckTicks < (stuckTicks >= 2 * Hz && Queued ? 12 : 2) * Hz && tried < 6 * Hz) return; tried = 0; // behind a slow car or a crowd you are waiting, not stuck
             X = nextX = safeX; Y = nextY = safeY; Hx = nextHx = safeHx; Hy = nextHy = safeHy; Level = nextLevel = safeLevel; Vx = Vy = 0; Roll = rollV = Pitch = pitchV = Z = vz = lastF = Turn = Tip = tipV = Down = 0; Gear = 0; Drifting = false; Stun = 0.3; stuckTicks = 0; Emit(EventKind.Rescue, X, Y, 1);
         }
     }
@@ -470,10 +471,16 @@ namespace Darace.Sim
     /// <summary>A simple driver, for the menu background and for balancing the vehicles.</summary>
     public class Bot
     {
-        readonly Race r; readonly RouteTracker t; double lane; bool blocked; int slow, backing, tries, lost; Input away;
+        readonly Race r; readonly RouteTracker t; double lane; double crowd = 1e9; bool blocked; int slow, backing, tries, lost; Input away;
         public double Care = 1;
         readonly Polyline line; readonly int way; Guide home; double hx1, hy1; bool strayed;
         public Bot(Race race, int way = 0) { r = race; this.way = way; t = new RouteTracker(race.Route.Ways[way]); line = race.Route.Ways[way].Line; }
+        /// <summary>Is somebody close behind, so that backing out has to go gently enough not to knock them over?</summary>
+        bool Behind()
+        {
+            foreach (var k in r.Walkers) { double dx = k.X - r.X, dy = k.Y - r.Y, back = -(dx * r.Hx + dy * r.Hy) - r.V.Half; if (back > -1 && back < 5 && Math.Abs(dx * r.Hy - dy * r.Hx) < r.V.Radius + 1.5) return true; }
+            return false;
+        }
         public Input Next()
         {
             t.Update(r.X, r.Y); var l = line; double f = Math.Max(r.Speed, 4), x, y, tx, ty;
@@ -490,7 +497,11 @@ namespace Darace.Sim
                     }
                     double score = free - Math.Abs(o - lane) * 2; if (score > best) { best = score; pick = k; }
                 }
-                lane = pick * 1.9; blocked = best + Math.Abs(pick * 1.9 - lane) * 2 < f * 0.75 && f > 12;
+                lane = pick * 1.9; crowd = 1e9; foreach (var k in r.Walkers)
+                {   // somebody in the way, or about to be: slow enough to push through
+                    double dx = k.X - r.X, dy = k.Y - r.Y, fw = dx * r.Hx + dy * r.Hy - r.V.Half; if (fw < 0 || fw > 45 || r.Level > 1) continue; l.Sample(Math.Min(l.Length, t.S + fw + r.V.Half), out x, out y, out tx, out ty); double wide = r.V.Radius + 0.55 + (k.Crossing ? 1.2 : 0), side = -(k.X - x) * ty + (k.Y - y) * tx - lane; if (Math.Abs(side) < wide || fw < 12 && Math.Abs(-dx * r.Hy + dy * r.Hx) < wide) crowd = Math.Min(crowd, fw);
+                }
+                blocked = best + Math.Abs(pick * 1.9 - lane) * 2 < f * 0.75 && f > 12;
             }
             l.Sample(Math.Min(l.Length, t.S + 5 + f * 0.42), out x, out y, out tx, out ty); x -= ty * lane; y += tx * lane;
             l.Sample(t.S, out var wayX, out var wayY, out _, out _); double off = Math.Max(Math.Abs(wayX - r.X), Math.Abs(wayY - r.Y)); if (off > 14 || r.StripUnder < 0) strayed = true; else if (off < 8) strayed = false; // no road here on this floor: it is below the bridge it should be on
@@ -509,13 +520,13 @@ namespace Darace.Sim
                 double bend = Math.Abs(ux * wy - uy * wx); if (ux * wx + uy * wy < 0) bend = 1; if (bend < 0.12) continue;
                 double safe = Math.Sqrt(r.V.Corner * 14 / bend) * 0.95 * Care, can = Math.Sqrt(safe * safe + 1.7 * r.V.Brake * Math.Max(0, q - 8)); if (f > can) { i |= Input.Brake; break; }
             }
-            if (blocked || strayed && f > 7) i |= Input.Brake;
+            if (blocked || strayed && f > 7 || r.Speed > Math.Sqrt(6 + 1.2 * r.V.Brake * Math.Max(0, crowd - 3))) i |= Input.Brake;
             foreach (var z in r.World.Police)
             {
                 double a = (z.X - r.X) * z.Tx + (z.Y - r.Y) * z.Ty - Race.SpeedRange, c = Math.Abs(-(z.X - r.X) * z.Ty + (z.Y - r.Y) * z.Tx);
                 if (c < 20 && a > -2 * Race.SpeedRange - 2 && a < 60 && r.Hx * z.Tx + r.Hy * z.Ty > 0 && f > Math.Sqrt(Race.SpeedLimit * Race.SpeedLimit + 1.6 * r.V.Brake * Math.Max(0, a - 2))) i |= Input.Brake;
             }
-            if (backing > 0) { backing--; return away | Input.Brake; } lost = dot < 0 ? lost + 1 : 0; if (r.Speed > 12) tries = 0; slow = r.Speed < 3 && r.Held <= 0 && r.Down <= 0 ? slow + 1 : 0; // stuck against something: back out, turning the other way
+            if (backing > 0) { backing--; return r.Speed < -2.2 && Behind() ? away : away | Input.Brake; } lost = dot < 0 ? lost + 1 : 0; if (r.Speed > 12) tries = 0; slow = r.Speed >= 3 || r.Held > 0 || r.Down > 0 ? 0 : slow < 60 || r.Tick % 8 == 0 || !r.Queued ? slow + 1 : slow; // stuck against something: back out, turning the other way
             if (slow > 80 || lost > 200) { slow = lost = 0; backing = 85 + 60 * Math.Min(3, tries++); away = (i & Input.Right) != 0 ? Input.Left : (i & Input.Left) != 0 ? Input.Right : r.Tick % 2 == 0 ? Input.Left : Input.Right; }
             return (i & Input.Brake) != 0 ? i : i | Input.Gas;
         }

@@ -9,7 +9,7 @@ namespace Darace.Sim
         public int Id, Kind, Dir, Strip, Row; public double Speed, Now = 10, Lane, Side, SideV, Push, Stun, Far, Spin; public bool Passed; public uint Luck;
         /// <summary>Where it is this tick, and how high the road there runs above the ground. S is how far along the street its front wheels are.</summary>
         public double S, X, Y, Hx, Hy, Level;
-        public int ActiveTick = -9, Next; public double Waited, Follow = -1;
+        public int ActiveTick = -9, Next; public double Waited, Patience, Follow = -1;
         /// <summary>The middle between the back wheels, and how far a crash has put the car off its way. That shrinks as it drives on.</summary>
         public double BackX, BackY, OffX, OffY; public bool Loose;
         /// <summary>The next street it will take, and where it leaves this one. Edge: the street stops here at the edge of the map, or it stands in the queue there.</summary>
@@ -17,7 +17,7 @@ namespace Darace.Sim
         /// <summary>The curve from this street into the next: four points, where it starts and ends, how long it is, how far along it the car is (0 to 1), and how fast it can be taken.</summary>
         public double X0, Y0, X1, Y1, X2, Y2, X3, Y3, Start, End, Long, U, TurnSpeed, Swing, TurnLane, LiftA, LiftB;
         /// <summary>Letting the player through, and standing at a red light or behind someone who does. Lean and Dip are only for the picture: out of the corner, and down at the front when braking.</summary>
-        public bool Yields; public double Lean, Dip; /// <summary>When the red light that holds it, or the queue it stands in, was last seen red. Handed back from car to car. Two cars that only wait for each other cannot keep it fresh, so after a while they stop being a queue.</summary>
+        public bool Yields; public double Lean, Dip, CrowdAt; /// <summary>When the red light that holds it, or the queue it stands in, was last seen red. Handed back from car to car. Two cars that only wait for each other cannot keep it fresh, so after a while they stop being a queue.</summary>
         public int Red = -999; public const int Fresh = 3 * Race.Hz;
     }
 
@@ -184,7 +184,7 @@ namespace Darace.Sim
         /// <summary>How fast a car goes now: slower into a corner, behind others and at a crossing, and letting the player through.</summary>
         void Pace(TrafficCar c)
         {
-            var kind = TrafficKind.All[c.Kind]; double go = c.Speed, home = 0, brake = 9, gain = 3; c.Yields = false;
+            var kind = TrafficKind.All[c.Kind]; double go = Math.Min(c.Speed, Crawl(c)), home = 0, brake = 9, gain = 3; c.Yields = false;
             if (c.Curving) go = Math.Min(go, c.TurnSpeed); else if (c.Built) { double to = Math.Max(0, (c.Start - c.S) * c.Dir); go = Math.Min(go, Math.Sqrt(c.TurnSpeed * c.TurnSpeed + 6 * to)); if (to < 14) home = c.Swing; }
             if (c.Edge) go = Math.Min(go, Math.Sqrt(5 * Math.Max(0, World.Strips[c.Strip].Line.Length - (c.Kind == TrafficKind.Brt ? 14 : 1) - c.S)));
             bool wait = false, queue = false, red = false; if (!c.Curving) foreach (var q in World.LightsOn[c.Strip])
@@ -209,6 +209,7 @@ namespace Darace.Sim
             {   // a bend in the street itself
                 World.Net.Lane(c.Strip, c.Dir, c.S + c.Dir * 7, 0, out _, out _, out var bx, out var by); double off = 2 - 2 * (bx * c.Hx + by * c.Hy); if (off > 0.03) c.Follow = Math.Min(c.Follow, Math.Max(3, Math.Sqrt(24 / Math.Sqrt(off))));
             }
+            if (c.Waited < 5 && c.Far < 60 * 60) MindPeople(c, kind);
             double join = ToJoin(c); bool joins = join < c.Long + 10; if (c.Waited < 5 || c.Edge) foreach (var o in Active)
             {   // keep a gap to whoever is in front, also where streets come together
                 double ex = o.X - c.X, ey = o.Y - c.Y; if (ex > 24 || ex < -24 || ey > 24 || ey < -24 || o == c || Apart(o.Level, c.Level)) continue; if (joins && Merges(c, o, join, out double lead, out bool goes))
@@ -222,7 +223,7 @@ namespace Darace.Sim
                     if (same < -0.7 || gap > 5 || side > wide + 0.6) continue; double back = -(ex * o.Hx + ey * o.Hy); if (back > 0.5 && Math.Abs(ex * o.Hy - ey * o.Hx) < k.HalfW + kind.HalfW * Math.Abs(same) + kind.HalfL * across + 0.6 && c.Id < o.Id) continue;
                 }
                 else if (side > wide - 0.15) continue;
-                double most = Math.Max(0, (gap - 1.8) * 1.4 + Math.Max(0, same) * o.Now); if (most < c.Follow) { c.Follow = most; if (same > 0.3 && o.Now < 1) c.Red = Math.Max(c.Red, o.Red); if (o.Edge && o.Strip == c.Strip && o.Now < 1) c.Edge = true; }
+                double most = Math.Max(0, (gap - 1.8) * 1.4 + Math.Max(0, same) * o.Now); if (most < c.Follow) { c.Follow = most; if (same > 0.3 && o.Now < 1 && !(c.Curving && !o.Curving && o.Strip != c.To.Strip)) c.Red = Math.Max(c.Red, o.Red); /* who is in the crossing already is past that light, and must get out of it */ if (o.Edge && o.Strip == c.Strip && o.Now < 1) c.Edge = true; }
             }
         }
 

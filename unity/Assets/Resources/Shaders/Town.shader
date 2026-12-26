@@ -4,7 +4,7 @@ Shader "Darace/Town"
     Properties
     {
         _MainTex ("Surface", 2D) = "white" {} [NoScaleOffset] _Detail ("Direction and roughness", 2D) = "bump" {}
-        _Lit ("Lights at night: 1 windows, 2 shops, 3 billboards", Float) = 0
+        _Lit ("Lights at night: 1 windows, 2 shops, 3 billboards, 4 the rooms of stock.jpg", Float) = 0
         _Sway ("A vehicle's body on its springs: roll, pitch, height", Vector) = (0,0,0,0)
         _Rider ("The rider: sideways, forward, bounce, foot", Vector) = (0,0,0,0)
         _Corners ("1: the last part of a colour says how dark it is there, at the foot of a wall and under a roof", Float) = 0
@@ -30,7 +30,7 @@ Shader "Darace/Town"
             // some rooms have a lamp on; open shops light up their shelves, and the signs above them
             float3 Lamps(float2 uv, float3 c, float rough, float seed)
             {
-                if (_Lit > 2.5) return c * 1.1;
+                if (_Lit > 3.5) return c * float3(3, 2.4, 1.55) + float3(0.03, 0.02, 0.01); if (_Lit > 2.5) return c * 1.1;
                 float2 room = floor(uv * 4); float who = frac(sin(dot(room, float2(12.9898, 78.233)) + floor(seed * 60 + 0.5) * 7.31) * 43758.5453), warm = frac(who * 17.3);
                 if (_Lit < 1.5) return step(who, 0.42) * (1 - smoothstep(0.12, 0.24, rough)) * lerp(float3(0.95, 0.5, 0.17), float3(0.6, 0.72, 0.8), step(0.72, warm)) * (0.35 + 0.5 * warm);
                 float v = frac(uv.y * 2) * 0.5, u = frac(uv.x * 4); float door = step(v, 0.192) * step(0.012, v) * step(abs(u - 0.5), 0.41) * step(0.55, rough), sign = step(0.21, v) * step(v, 0.275);
