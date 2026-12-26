@@ -20,7 +20,7 @@ const file = n => new URL(`../${n}`, import.meta.url), read = n => JSON.parse(re
 const all = read('data/dar-ways.json'), only = process.argv[2];
 if (!only) {
   // the menu needs only the names, so that a phone loads one map and not all of them
-  writeFileSync(file('unity/Assets/Resources/Maps/races.json'), JSON.stringify({ races: all.map(r => { const km = r.ways.map(w => Math.round(w.p.slice(1).reduce((l, q, i) => l + dist(P(w.p[i]), P(q)), 0) / SCALE / 100)); return { id: r.id, from: r.from, to: r.to, near: Math.min(...km), far: Math.max(...km) }; }) }));
+  writeFileSync(file('unity/Assets/Resources/Maps/races.json'), JSON.stringify({ races: all.map(r => { const km = r.ways.map(w => Math.round(w.p.slice(1).reduce((l, q, i) => l + dist(P(w.p[i]), P(q)), 0) / SCALE / 100)); return { id: r.id, from: r.from, to: r.to, area: r.area, near: Math.min(...km), far: Math.max(...km) }; }) }));
   const codes = await Promise.all(all.map(r => new Promise(done => { let said = ''; const p = spawn(process.execPath, [fileURLToPath(import.meta.url), r.id]); p.stdout.on('data', d => said += d); p.stderr.on('data', d => said += d); p.on('close', c => { console.log('==== ' + r.id + '\n' + said); done(c); }); })));
   process.exit(Math.max(...codes));
 }

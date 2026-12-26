@@ -18,8 +18,8 @@ namespace Darace.Sim
     [Serializable] public class BandData { public int hw; public int[] p; }
     [Serializable] public class SignData { public string n; public int x, y, tx, ty; }
     [Serializable] public class RouteData { public string id, from, to; public WayData[] ways; }
-    /// <summary>One line of Maps/races.json: a race for the menu, with its shortest and longest road in tenths of a kilometre. Its number in the list is its number on the score server.</summary>
-    [Serializable] public class RaceInfo { public string id, from, to; public int near, far; }
+    /// <summary>One line of Maps/races.json: a trip for the menu, the part of town it is listed under, and its shortest and longest road in tenths of a kilometre. Its number in the list is its number on the score server.</summary>
+    [Serializable] public class RaceInfo { public string id, from, to, area; public int near, far; }
     [Serializable] public class RaceList { public RaceInfo[] races; }
     [Serializable] public class PlaceData { public string n; public int x, y; }
     /// <summary>Something standing at x, y that looks along (tx, ty); w and d are its half sizes along and across that direction.</summary>
