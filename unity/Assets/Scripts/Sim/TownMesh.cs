@@ -282,7 +282,7 @@ namespace Darace.Sim
         /// <summary>A lamp that burns after dark, and the light under it.</summary>
         static void Light(SurfaceSet s, double x, double y, double gx, double gy, double hx, double hy)
         {
-            foreach (double wide in new[] { 1, 0.7 }) s.On("pool").Rect(gx, gy, hx, hy, 15 * wide, 9.5 * wide, 0.05, 0xB88A50FF); var g = s.On("glow"); g.Rect(x, y, hx, hy, 0.7, 0.7, 8.25, 0xFFC880FF);
+            foreach (double wide in new[] { 1, 0.7 }) s.On("pool").Rect(gx, gy, hx, hy, 15 * wide, 9.5 * wide, 0.05, 0xB88A50FF); var g = s.On("glow"); g.Rect(x, y, hx, hy, 0.7, 0.7, 8.25, 0xFFC880FF); MapMesh.Cone(s.On("shaft"), x, y, 8.2, gx - x, gy - y, -8, 7.9, 0.25, 3.4, 0x6A5232FF, true);
             for (int e = 0; e < 2; e++) { double ax = (e == 0 ? hx : -hy) * 0.9, ay = (e == 0 ? hy : hx) * 0.9; int v = g.Vert(x - ax, y - ay, 7.4, 0, 0, 0xE09040FF); g.Vert(x + ax, y + ay, 7.4, 1, 0, 0xE09040FF); g.Vert(x + ax, y + ay, 9.2, 1, 1, 0xE09040FF); g.Vert(x - ax, y - ay, 9.2, 0, 1, 0xE09040FF); g.Quad(v, v + 1, v + 2, v + 3); }
         }
         /// <summary>A picture from ads.jpg on an upright board that looks along (tx, ty). u and v say which part of the picture.</summary>

@@ -9,7 +9,7 @@ Shader "Darace/Ghost"
         Pass { ZWrite On ColorMask 0 }
         Pass
         {
-            ZWrite Off ZTest LEqual Blend SrcAlpha OneMinusSrcAlpha
+            ZWrite Off ZTest LEqual Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag

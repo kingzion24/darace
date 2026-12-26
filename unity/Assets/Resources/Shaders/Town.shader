@@ -7,6 +7,7 @@ Shader "Darace/Town"
         _Lit ("Lights at night: 1 windows, 2 shops, 3 billboards, 4 the rooms of stock.jpg", Float) = 0
         _Sway ("A vehicle's body on its springs: roll, pitch, height", Vector) = (0,0,0,0)
         _Rider ("The rider: sideways, forward, bounce, foot", Vector) = (0,0,0,0)
+        _Relief ("0: the last part of the second picture says what is not metal; more: it is the height, and this is how deep the surface is", Float) = 0
         _Corners ("1: the last part of a colour says how dark it is there, at the foot of a wall and under a roof", Float) = 0
     }
     SubShader
@@ -22,7 +23,7 @@ Shader "Darace/Town"
             #pragma fragment Frag
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #include "Darace.cginc"
-            float _Lit, _Corners; float4 _Sway, _Rider;
+            float _Lit, _Corners, _Relief; float4 _Sway, _Rider;
             #include "Sway.cginc"
             struct Wall { Pixel p; float dark : TEXCOORD5; };
             // the last part of a wall's colour says how dark its corner is. After that is read, it says how much bare metal is left: a coloured iron sheet is painted, so the stronger its colour, the less
@@ -39,9 +40,10 @@ Shader "Darace/Town"
             float4 Frag(Wall w) : SV_Target
             {
                 Pixel i = w.p; float metres = length(i.away); float3 view = -i.away / metres, n = normalize(i.normal); if (dot(n, view) < 0) n = -n;
-                float4 d = tex2D(_Detail, i.uv); n = Bend(n, d.xy * 2 - 1, i.away, i.uv);
-                float3 c = tex2D(_MainTex, i.uv).rgb * i.color.rgb * (1 - w.dark * w.dark), o = Light(c, d.b, n, view, Shade(i, metres), 0, metres, (1 - d.a) * i.color.a); if (_Lit * _DaraceNight.x > 0) o += _DaraceNight.x * Lamps(i.uv, c, d.b, i.color.r + i.color.b);
-                return float4(Finish(o, metres), 1);
+                float2 uv = i.uv; float4 d = tex2D(_Detail, uv); if (_Relief * _DaraceFancy.y > 0) { uv = Deeper(uv, d.a, _Relief * 0.65 * saturate(2 - metres * 0.05), n, i.away, view); d = tex2D(_Detail, uv); }
+                n = Bend(n, d.xy * 2 - 1, i.away, i.uv); float metal = _Relief > 0 ? 0 : (1 - d.a) * i.color.a, open = _Relief > 0 ? Hollow(d.a, _Relief) : 1;
+                float3 c = tex2D(_MainTex, uv).rgb * i.color.rgb * (1 - w.dark * w.dark), o = Light(c, d.b, n, view, Shade(i, metres), 0, metres, metal, open); float lamp = 0; if (_Lit * _DaraceNight.x > 0) { float3 on = _DaraceNight.x * Lamps(uv, c, d.b, i.color.r + i.color.b); o += on; lamp = max(on.r, max(on.g, on.b)) * 0.4; }
+                return Finish(o, -view, metres, lamp);
             }
             ENDCG
         }

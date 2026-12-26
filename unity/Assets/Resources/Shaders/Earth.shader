@@ -20,10 +20,10 @@ Shader "Darace/Earth"
             Pixel Sunk(Point v) { Pixel o = Vert(v); float far = length(o.away), push = 0.25 + 0.04 * far; o.pos.z -= UNITY_MATRIX_P._m23 * push / (far + push); return o; }
             float4 Frag(Pixel i) : SV_Target
             {
-                float metres = length(i.away); float3 view = -i.away / metres, d = tex2D(_Detail, i.uv).rgb, n = Bend(float3(0, 0, -1), d.xy * 2 - 1, i.away, i.uv);
+                float metres = length(i.away); float3 view = -i.away / metres, n = Bend(float3(0, 0, -1), tex2D(_Detail, i.uv).xy * 2 - 1, i.away, i.uv); float open = Hollow(tex2D(_Detail, i.uv).a, 0.0078);
                 float3 c = lerp(tex2D(_MainTex, i.uv).rgb, tex2D(_MainTex, i.uv.yx * 0.17 + 0.37).rgb, 0.5);
                 float worn = smoothstep(0.48, 0.56, tex2D(_Detail, i.uv * 0.13).b * 0.75 + tex2D(_Detail, i.uv.yx * 0.7).b * 0.25); c = lerp(c, tex2D(_Bare, i.uv).rgb, worn);
-                return float4(Finish(Light(c, 0.92, n, view, Shade(i, metres), 0, metres), metres), 1);
+                return Finish(Light(c, 0.92, n, view, Shade(i, metres), 0, metres, 0, open), -view, metres);
             }
             ENDCG
         }

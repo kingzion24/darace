@@ -29,7 +29,7 @@ namespace Darace
         Race race; Camera cam; Transform body; MeshFilter shape; MeshRenderer skin; SpriteRenderer shadow; TextMesh slogan; MaterialPropertyBlock tint; Vector2 prev, prevDir, now, dir; float shake, back, tip, duck; Vector4 sway, swayBefore; Vector2 flow; float level, levelBefore, height, grade; GameObject lamps, stopLamps; Transform crew; Vector3 loose, looseV; float shift, shiftWait; int gear; // loose: how far the driver's body is thrown sideways, forward and up
         MeshFilter line; Crowd crowd; Vector2 camPos, camDir;
         readonly List<MeshFilter> cars = new List<MeshFilter>(); readonly List<SpriteRenderer> shades = new List<SpriteRenderer>(); readonly List<Puff> puffs = new List<Puff>(); readonly Dictionary<int, MeshFilter> police = new Dictionary<int, MeshFilter>(); Mesh watching, stopping; int nextPuff; float dustT, exhaustT;
-        class CarLamps { public MeshFilter Glow, Beam; } readonly List<CarLamps> carLamps = new List<CarLamps>(); static readonly Dictionary<string, Mesh> lampMeshes = new Dictionary<string, Mesh>();
+        class CarLamps { public MeshFilter Glow, Beam, Air; } readonly List<CarLamps> carLamps = new List<CarLamps>(); static readonly Dictionary<string, Mesh> lampMeshes = new Dictionary<string, Mesh>();
         public readonly List<Rival> Rivals = new List<Rival>(); public Vector2 Position => now; public Vector2 Heading => dir; public bool Braking;
 
         const int Names = 6; readonly List<float> names = new List<float>();
@@ -40,7 +40,7 @@ namespace Darace
             if (!body) { tint = new MaterialPropertyBlock(); shadow = Art.Stamp(transform, "shadow", -10); shape = Solid(); body = shape.transform; skin = shape.GetComponent<MeshRenderer>(); slogan = TownView.Label(body, "", 0.075f, Config.Sun, -3.13f, 1.21f); }
             if (crew) Destroy(crew.gameObject); crew = null; if (r.V.Id != "boda") { crew = Art.Solid(body, "Crew", LampMesh(r.V.Id + " crew", () => Models.Crew(r.V.Id)), Art.Surface("paint")).transform; } loose = looseV = Vector3.zero; shift = 0; gear = 0; HideWay();
             Art.Wear(shape, r.V.Id); slogan.text = r.V.Id == "daladala" ? (r.Route.From + " - " + r.Route.To).ToUpper() : ""; slogan.characterSize = Mathf.Min(0.075f, 0.63f / Mathf.Max(1, slogan.text.Length)); back = Config.CameraBack[Kind]; ring = null; tip = 0; Snap(); prev = now; prevDir = dir; swayBefore = sway; levelBefore = level; flow = dir; grade = (float)race.Grade;
-            if (lamps) Destroy(lamps); if (stopLamps) Destroy(stopLamps); double hl = r.V.Half, hw = r.V.Radius; bool one = r.V.Id == "boda"; lamps = Glow(body, LampMesh(r.V.Id + " lights", () => MapMesh.Lights(hl, hw, one, false)), "glow").gameObject; stopLamps = Glow(body, LampMesh(r.V.Id + " brake", () => MapMesh.Lights(hl, hw, one, true)), "glow").gameObject; stopLamps.SetActive(false); camPos = now; camDir = dir; shake = 0; foreach (var p in puffs) { p.Age = 99; p.R.enabled = false; }
+            if (lamps) Destroy(lamps); if (stopLamps) Destroy(stopLamps); double hl = r.V.Half, hw = r.V.Radius; bool one = r.V.Id == "boda"; lamps = Glow(body, LampMesh(r.V.Id + " lights", () => MapMesh.Lights(hl, hw, one, false)), "glow").gameObject; Glow(lamps.transform, LampMesh(r.V.Id + " air", () => MapMesh.Air(hl, hw, one)), "shaft"); stopLamps = Glow(body, LampMesh(r.V.Id + " brake", () => MapMesh.Lights(hl, hw, one, true)), "glow").gameObject; stopLamps.SetActive(false); camPos = now; camDir = dir; shake = 0; foreach (var p in puffs) { p.Age = 99; p.R.enabled = false; }
         }
         int Kind => System.Array.IndexOf(VehicleSpec.All, race.V);
         MeshFilter Solid() => Art.Solid(transform, "Vehicle", null, Art.Surface("paint")).GetComponent<MeshFilter>();
@@ -55,8 +55,8 @@ namespace Darace
         /// <summary>Head and tail lights, and the patch of light on the road ahead.</summary>
         static CarLamps Lamps(Transform on, string name, double halfL, double halfW, bool one, CarLamps old = null)
         {
-            var glow = LampMesh(name + " lights", () => MapMesh.Lights(halfL, halfW, one, false)); var beam = LampMesh(name + " beam", () => MapMesh.Beam(halfL, one ? 0.5 : halfW));
-            if (old == null) return new CarLamps { Glow = Glow(on, glow, "glow"), Beam = Glow(on, beam, "pool") }; if (old.Glow.sharedMesh != glow) { old.Glow.sharedMesh = glow; old.Beam.sharedMesh = beam; } return old;
+            var glow = LampMesh(name + " lights", () => MapMesh.Lights(halfL, halfW, one, false)); var beam = LampMesh(name + " beam", () => MapMesh.Beam(halfL, one ? 0.5 : halfW)); var air = LampMesh(name + " air", () => MapMesh.Air(halfL, halfW, one));
+            if (old == null) return new CarLamps { Glow = Glow(on, glow, "glow"), Beam = Glow(on, beam, "pool"), Air = Glow(on, air, "shaft") }; if (old.Glow.sharedMesh != glow) { old.Glow.sharedMesh = glow; old.Beam.sharedMesh = beam; old.Air.sharedMesh = air; } return old;
         }
         /// <summary>How far each body leans in a hard corner and dips when braking, as slopes: daladala, bodaboda, bajaji. The bodaboda leans over as a whole instead.</summary>
         static readonly float[] LeanBy = { 0.11f, 0, 0.13f }, DipBy = { 0.055f, 0.08f, 0.08f };
@@ -104,7 +104,7 @@ namespace Darace
                 if (n == cars.Count) { cars.Add(Solid()); shades.Add(Art.Stamp(transform, "shadow", -10)); }
                 var k = TrafficKind.All[c.Kind]; var r = cars[n]; var s = shades[n]; if (!r.gameObject.activeSelf) r.gameObject.SetActive(true); s.enabled = true; float late = (float)(c.Now + c.Push) * (1 - a) / Race.Hz;
                 var q = new Vector2((float)(c.X - c.Hx * late), (float)-(c.Y - c.Hy * late)); bool light = c.Far > (r.sharedMesh == Art.Model(k.Sprite) ? 62 * 62 : 55 * 55); Art.Wear(r, light ? k.Sprite + "_far" : k.Sprite); var ahead = new Vector2((float)c.Hx, (float)-c.Hy); var lie = Lay(q, ahead, 2); if (c.Level > 0) { var road = race.World.Strips[c.Strip]; lie.x += (float)(road.LiftAt(c.S + 2 * c.Dir) - road.LiftAt(c.S - 2 * c.Dir)) / 4; } var place = High(q, Ground(q) + (float)c.Level); r.transform.localPosition = place; r.transform.localRotation = Art.Slope(ahead, lie.x, lie.y) * Art.Facing(c.Hx, c.Hy) * Quaternion.Euler(Mathf.Clamp(-(float)c.Dip * 0.4f, -2, 4), Mathf.Clamp((float)c.Lean, -5, 5) * (k.Sprite == "traffic_boda" ? -5 : 0.9f), 0); // the body leans out of a corner and dips when braking; a boda leans into it
-                if (dark > 0.01f) { if (carLamps.Count <= n) carLamps.Add(null); carLamps[n] = Lamps(r.transform, k.Sprite, k.HalfL, k.HalfW, k.Sprite == "traffic_boda", carLamps[n]); }
+                if (dark > 0.01f) { if (carLamps.Count <= n) carLamps.Add(null); carLamps[n] = Lamps(r.transform, k.Sprite, k.HalfL, k.HalfW, k.Sprite == "traffic_boda", carLamps[n]); bool close = Effects.Level > Effects.None && c.Far < 60 * 60; var shaft = carLamps[n].Air.gameObject; if (shaft.activeSelf != close) shaft.SetActive(close); }
                 Shade(s, place, r.transform.localRotation, (float)k.HalfL, (float)k.HalfW); n++;
             }
             for (int i = n; i < cars.Count; i++) { cars[i].gameObject.SetActive(false); shades[i].enabled = false; }

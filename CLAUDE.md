@@ -12,3 +12,4 @@ Start with the "Start here" section of @README.md. It explains the project, the 
 - Every new file under `unity/Assets` needs its `.meta` file.
 - The look: a warm, painted, animated-film style (rich greens, leafy trees, soft long shadows), but always the real Dar: its buildings, iron roofs, shops and red earth. Never blocky toy shapes.
 - People in the street can be hit, so everybody in `Race.Walkers` must be drawn, on slow phones too. Save triangles, never people. All grown up, no blood.
+- Effects (glow, shafts, mirrors, grass) belong in the steps of `Effects.cs`, so that phones can do without them. A shader writes 1 as the last part of its colour unless the thing shines, or it will glow.
