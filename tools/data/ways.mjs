@@ -66,6 +66,15 @@ function search(s, t, slow) {
   }
   const p = [], used = []; for (let k = t; k; k = prev.get(k)?.k) { p.unshift(net.get(k).p); if (prev.get(k)) used.unshift(prev.get(k).e); } return { p, used, time: real.get(t) };
 }
+// a way that leaves a road only to come back to it a little further on is no other way: where the straight road between two of its points, up to 40 seconds apart, takes hardly more than half as long, it takes that
+function straighten(f, s) {
+  for (let i = 0; i < f.used.length; i++) for (const reach of [40, 20, 10]) {
+    let j = i, was = 0; while (j < f.used.length && was + f.used[j].t <= reach) was += f.used[j++].t; if (j - i < 3 || was < reach / 2) continue;
+    const c = search(i ? f.used[i - 1].to : s, f.used[j - 1].to, () => 1); if (c.time > was * 0.55) continue;
+    f.p.splice(i, j - i + 1, ...c.p); f.used.splice(i, j - i, ...c.used); f.time += c.time - was;
+  }
+  return f;
+}
 const cellOf = p => Math.round(p[0] / 12) + ',' + Math.round(p[1] / 12), around = p => [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => cellOf([p[0] + i * 12, p[1] + j * 12]))), out = [];
 const some = process.argv.slice(4); // give the names of trips to look at only those
 for (const r of races.filter(r => !some.length || some.includes(r.id))) {
@@ -76,7 +85,7 @@ for (const r of races.filter(r => !some.length || some.includes(r.id))) {
   }), pace = new Map(), slow = mid => pace.get(cellOf(mid)) || 1, share = (x, y) => { const near = new Set(resample(y.p, 6).flatMap(around)), f = resample(x.p, 6); return f.filter(p => near.has(cellOf(p))).length / f.length; };
   // first three roads that differ much; where the town has no three such roads, they may share more and take longer
   for (const [alike, longer] of [[0.62, 1.6], [0.75, 1.9], [0.86, 2.2]]) for (let n = (pace.clear(), 0); n < 60 && found.length < 3; n++) {
-    const c = search(s, j, slow);
+    const c = straighten(search(s, j, slow), s);
     if (found.every(f => share(c, f) < alike) && (!found.length || c.time < found[0].time * longer)) found.push(c);
     const hot = new Set(resample(c.p, 6).slice(8, -8).flatMap(around)); for (const k of hot) pace.set(k, Math.min(4, (pace.get(k) || 1) * 1.18));
   }
