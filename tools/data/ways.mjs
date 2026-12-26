@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 // the streets are full. The first thing you see tells you where you are, so every start is right beside its landmark.
 // suggest: the road the game suggests, 1 to 3, where the usual one would be the quickest once there is traffic; it must never be that.
 // area: the part of town it is listed under in the menu. join: from here to the end there is only one sensible road, so the ways differ before it.
-const ASKARI = [39.28985, -6.81690], KARIAKOO = [39.274604, -6.819732], OCEAN_ROAD = [39.29565, -6.8105], STADIUM = [39.27158, -6.8532], MILLENNIUM = [39.2446, -6.7760], MLIMANI = [39.2219, -6.7742], UBUNGO = [39.2115, -6.7921], TAZARA = [39.2445, -6.8455], NYERERE_BRIDGE = [39.3027, -6.85935], TABATA = [39.2310, -6.8253], KIMARA = [39.166879, -6.787253];
+const ASKARI = [39.28985, -6.81690], KARIAKOO = [39.274604, -6.819732], OCEAN_ROAD = [39.29565, -6.8105], STADIUM = [39.27158, -6.8532], MILLENNIUM = [39.2446, -6.7760], MLIMANI = [39.22109, -6.77396], UBUNGO = [39.2115, -6.7921], TAZARA = [39.2445, -6.8455], NYERERE_BRIDGE = [39.3027, -6.85935], TABATA = [39.2310, -6.8253], KIMARA = [39.166879, -6.787253];
 const races = [
   { id: 'posta-stadium', area: 'Town', from: 'Posta', to: 'Mkapa Stadium', a: ASKARI, b: STADIUM },
   { id: 'posta-bridge', area: 'Town', from: 'Posta', to: 'Nyerere Bridge', a: ASKARI, join: [39.2940, -6.8586], b: NYERERE_BRIDGE },
