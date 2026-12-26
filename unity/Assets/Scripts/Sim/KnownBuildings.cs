@@ -36,6 +36,13 @@ namespace Darace.Sim
                 case "landmark_nyerere": Bridge(On, w, d - 7.2, gap); break;
                 case "landmark_toll": Toll(On, d, gap); break;
                 case "landmark_crane": Crane(On); break;
+                case "landmark_tanzanite": Fork(On, w, d, true); break;
+                case "bridge_fork": Fork(On, w, d, false); break;
+                case "landmark_oceanroad": OceanRoad(On, w, d); break;
+                case "landmark_agakhan": AgaKhan(On, w, d); break;
+                case "landmark_seacliff": SeaCliff(On, w, d); break;
+                case "landmark_slipway": Slipway(On, w, d); break;
+                case "landmark_coco": CocoBeach(On, w, d); break;
             }
         }
 
@@ -216,6 +223,91 @@ namespace Darace.Sim
                 double at = e * w * 0.42, x = 0; for (double q = 0; q < 6 && gap(at, x) < 0.7; q += 0.25) x = gap(at, q) > gap(at, -q) ? q : -q; m.Slab(at, x, 1.5, 0.55, 0, 1.2, 0xD9D6CCFF); p.Box(at - 0.75, at + 0.75, 0.42, 1.2, 31, 0xF4F4F0D0, at - 0.45, at + 0.45, 0.34, x); p.Box(at - 0.6, at + 0.6, 0.42, 31, 32.4, 0xF4F4F0D0, at - 0.2, at + 0.2, 0.2, x);
                 for (int k = 0; k < 9; k++) foreach (int f in new[] { -1, 1 }) p.Rod(x, at, 30.4 - k * 1.5, x, at + f * (43 - k * 4.4), 0.5, 0.055, 0.055, 0xF7F7F4C0, 4);
             }
+        }
+        /// <summary>One of the five forks of the Tanzanite Bridge: a stem in the sea, a prong on each side of the road and cables down to the edge of the deck. z is 0 on the road.
+        /// The middle one carries the blue gem that gives the bridge its name; where exactly it hangs in real life we do not know.</summary>
+        static void Fork(Func<string, double, ModelMaker> on, double reach, double half, bool gem)
+        {
+            const uint pale = 0xF1F0EAE0, wire = 0xF7F7F4C0, blue = 0x3B4FD0A0, deep = 0x26309A90; const double top = 15; var m = on("concrete", 0.3); var p = on("paint", 0); double x = half + 0.75;
+            m.Box(-2.4, 2.4, half * 0.55, -7, -2.6, 0xC9C6BDFF, -1.5, 1.5, half * 0.8); m.Box(-1.5, 1.5, x + 0.55, -2.6, -1.3, 0xD9D6CCFF);
+            foreach (int e in new[] { -1, 1 })
+            {
+                p.Box(-1.25, 1.25, 0.55, -1.6, 1.2, pale, -1.1, 1.1, 0.5, e * x); p.Box(-1.1, 1.1, 0.5, 1.2, top, pale, -0.6, 0.6, 0.36, e * x); p.Box(-0.72, 0.72, 0.44, top, top + 0.35, pale, -0.3, 0.3, 0.2, e * x);
+                for (int k = 0; k < 6; k++) foreach (int f in new[] { -1, 1 }) p.Rod(e * x, f * 0.3, top - 0.9 - k * 1.25, e * (half - 0.1), f * (reach * 0.93 - k * 4), 0.6, 0.07, 0.07, wire, 4);
+                if (!gem) continue; p.Rod(e * x, 0, top + 0.35, e * x, 0, top + 1.5, 0.12, 1.15, deep, 6); p.Rod(e * x, 0, top + 1.5, e * x, 0, top + 2.15, 1.15, 0.7, blue, 6, true);
+            }
+        }
+        /// <summary>The old German hospital of 1897 by the sea: white, two floors of shaded verandas with round arches, and two square water towers, each under an eight-sided dome with a star.</summary>
+        static void OceanRoad(Func<string, double, ModelMaker> on, double w, double d)
+        {
+            const uint wall = 0xF3EEE2E0, trim = 0xFBF8F0E0, shade = 0x4A4038FF, dome = 0xB9C2BEC0; var p = on("paint", 0); double f = w - 2.4, side = 1.9, tower = d * 0.52; on("concrete", 0.3).Box(-w, w + 0.3, d + 0.3, 0, 0.4, Stone);
+            p.Box(-w + 0.3, f, d - 0.2, 0.4, 8.4, wall); foreach (double z in new[] { 4.0, 8.0 }) { p.Box(f, w, d - 0.2, z, z + 0.4, trim); p.Box(w - 0.12, w, d - 0.2, z + 0.4, z + 1.0, trim); }
+            int n = Math.Max(6, (int)(d / 1.25)); double bay = (d - 0.2) * 2 / n; for (int i = 0; i <= n; i++) p.Slab(w - 0.2, -d + 0.2 + i * bay, 0.19, 0.2, 0.4, 8, trim);
+            for (int i = 0; i < n; i++)
+            {
+                double x = -d + 0.2 + (i + 0.5) * bay; foreach (double z in new[] { 0.4, 4.4 }) { Arch(p, x, f + 0.03, z + 0.1, z + 3.0, bay * 0.3, shade); for (int k = 0; k < 6; k++) { double a = k * Math.PI / 6, b = (k + 1) * Math.PI / 6, r = bay / 2 - 0.2, h = z + 3.6 - r - 0.05; Facet(p, new[] { x + Math.Cos(a) * r, w - 0.02, h + Math.Sin(a) * r }, new[] { x + Math.Cos(b) * r, w - 0.02, h + Math.Sin(b) * r }, new[] { x + Math.Cos(b) * r, w - 0.02, z + 3.62 }, new[] { x + Math.Cos(a) * r, w - 0.02, z + 3.62 }, trim); } }
+                p.Slab(w - 0.1, x, 0.12, bay * 0.22, 9.0, 9.45, trim); // the notched edge of the flat roof
+            }
+            foreach (int e in new[] { -1, 1 }) { for (int i = 0; i < 4; i++) foreach (double z in new[] { 1.2, 5.2 }) Lancet(p, true, e * (d - 0.17), -w + 1.8 + i * (f + w - 2.6) / 3, z, z + 2.2, 0.5, Pane); p.Box(-w + 0.3, w, 0.12, 8.4, 9.0, trim, x: e * (d - 0.1)); }
+            for (int i = 0; i < n; i++) foreach (double z in new[] { 1.2, 5.2 }) Lancet(p, false, -w + 0.27, -d + 0.2 + (i + 0.5) * bay, z, z + 2.2, 0.45, Pane); on("concrete", 0.3).Box(-w + 0.4, w - 0.2, d - 0.3, 8.4, 8.5, Grey);
+            foreach (int e in new[] { -1, 1 })
+            {
+                double x = e * tower, y = f - 0.4; p.Slab(y, x, side, side, 0.4, 13.6, wall); foreach (double z in new[] { 9.2, 13.4 }) p.Slab(y, x, side + 0.16, side + 0.16, z, z + 0.3, trim); for (int k = 0; k < 4; k++) { double a = k * Math.PI / 2; if (k % 2 == 0) Lancet(p, false, y + (k == 0 ? 1 : -1) * (side + 0.03), x, 10.2, 12.9, 0.62, shade); else Lancet(p, true, x + (k == 1 ? 1 : -1) * (side + 0.03), y, 10.2, 12.9, 0.62, shade); }
+                p.Rod(x, y, 13.7, x, y, 14.9, side * 0.98, side * 0.98, wall, 8); double r = side * 1.06, last = 14.9; for (int k = 1; k <= 5; k++) { double a = k * Math.PI / 10, now = 14.9 + Math.Sin(a) * 2.3, next = side * 1.06 * Math.Cos(a); p.Rod(x, y, last, x, y, now, r, Math.Max(0.05, next), dome, 8); r = next; last = now; }
+                p.Rod(x, y, 17.1, x, y, 18.3, 0.05, 0.05, Gold, 5); for (int k = 0; k < 5; k++) { double a = k * 2 * Math.PI / 5, b = a + 4 * Math.PI / 5; p.Bar(y, x + Math.Sin(a) * 0.42, 18.6 + Math.Cos(a) * 0.42, y, x + Math.Sin(b) * 0.42, 18.6 + Math.Cos(b) * 0.42, 0.06, Gold); }
+            }
+        }
+        /// <summary>The Aga Khan Hospital at the foot of the bridge: a tall pale block with bands of dark glass and a lower wing in front. A guess at its details.</summary>
+        static void AgaKhan(Func<string, double, ModelMaker> on, double w, double d)
+        {
+            const uint sand = 0xE9DFC9E0, white = 0xF6F3EAE0, green = 0x2B6B4FE0; const double top = 25.6; double f = w - 3, back = -w + 0.3; var p = on("paint", 0); on("concrete", 0.3).Box(-w, w + 0.2, d + 0.2, 0, 0.3, Stone); p.Box(back, f, d - 0.4, 0.3, top - 0.9, sand); p.Box(back - 0.15, f + 0.35, d - 0.2, top - 0.9, top, white);
+            for (int i = 0; i < 7; i++)
+            {
+                double z = 1.2 + i * 3.38; p.Box(f, f + 0.04, d - 1, z, z + 1.75, Pane); p.Box(back - 0.04, back, d - 1, z, z + 1.75, Pane); p.Box(f, f + 0.42, d - 0.7, z + 1.9, z + 2.05, white); foreach (int e in new[] { -1, 1 }) p.Box(back + 1, f - 1, 0.02, z, z + 1.75, Pane, x: e * (d - 0.38));
+                int n = (int)(d / 0.95); for (int k = 0; k <= n; k++) p.Slab(f + 0.06, -d + 1 + k * (2 * d - 2) / n, 0.06, 0.1, z, z + 1.75, white);
+            }
+            p.Box(f - 0.2, w - 0.6, 1.9, 0.3, top + 1.6, green, x: d * 0.55); p.Box(w - 0.6, w - 0.56, 1.2, 4.8, top + 0.6, Pane, x: d * 0.55);
+            p.Box(f, w, d - 0.3, 0.3, 4.4, sand); p.Box(w, w + 0.06, d - 1, 0.9, 3.5, Pane); for (int i = 0; i < 9; i++) p.Slab(w + 0.05, -d + 1 + i * (d - 1) / 4, 0.09, 0.16, 0.3, 4.4, sand); p.Box(w - 0.1, w + 2.2, 3, 3.6, 4.0, green, x: -d * 0.3); foreach (int e in new[] { -1, 1 }) p.Slab(w + 1.9, -d * 0.3 + e * 2.6, 0.16, 0.16, 0, 3.6, 0xF6F6F2E0);
+        }
+        /// <summary>A roof of palm leaves: four steep sides up to a short ridge.</summary>
+        static void Makuti(Func<string, double, ModelMaker> on, double x, double y, double hx, double hy, double z0, double z1)
+        {
+            const uint straw = 0xE6CFA4FF, dark = 0x7E6848FF; var t = on("bark", 0.5); var p = on("paint", 0); double r = Math.Max(0, hx - hy) + 0.25;
+            Facet(t, new[] { x - hx, y + hy, z0 }, new[] { x + hx, y + hy, z0 }, new[] { x + r, y, z1 }, new[] { x - r, y, z1 }, straw); Facet(t, new[] { x + hx, y - hy, z0 }, new[] { x - hx, y - hy, z0 }, new[] { x - r, y, z1 }, new[] { x + r, y, z1 }, straw);
+            foreach (int e in new[] { -1, 1 }) Facet(t, new[] { x + e * hx, y + e * hy, z0 }, new[] { x + e * hx, y - e * hy, z0 }, new[] { x + e * r, y, z1 }, new[] { x + e * r, y, z1 }, straw);
+            p.Box(y - hy + 0.05, y + hy - 0.05, hx - 0.05, z0 - 0.22, z0 + 0.02, dark, x: x); p.Bar(y, x - r, z1, y, x + r, z1, 0.14, dark);
+        }
+        /// <summary>The hotel at the tip of the peninsula: long white wings of three floors with balconies, under high roofs of palm leaves.</summary>
+        static void SeaCliff(Func<string, double, ModelMaker> on, double w, double d)
+        {
+            const uint white = 0xF4EEDFE0, wood = 0x6A4A30E0; var p = on("paint", 0); on("concrete", 0.3).Box(-w, w + 0.3, d + 0.3, 0, 0.3, Stone); double f = w - 3.4, mid = d * 0.26, wing = (d - mid) / 2;
+            foreach (int e in new[] { -1, 1 })
+            {
+                double x = e * (mid + wing); p.Box(-w + 0.4, f, wing, 0.3, 10.2, white, x: x); Makuti(on, x, (f - w) / 2, wing + 0.8, (f + w) / 2 + 0.8, 10.2, 14.6); int n = Math.Max(3, (int)(wing / 1.6)); double bay = 2 * wing / n;
+                for (int i = 0; i < n; i++) for (int k = 0; k < 3; k++) { double at = x - wing + (i + 0.5) * bay, z = 0.5 + k * 3.25; p.Slab(f + 0.02, at, 0.04, bay * 0.34, z, z + 2.3, Pane); p.Slab(-w + 0.38, at, 0.04, bay * 0.3, z + 0.7, z + 2.2, Pane); if (k == 0) continue; p.Slab(f + 0.6, at, 0.6, bay * 0.44, z - 0.2, z, white); p.Slab(f + 1.17, at, 0.03, bay * 0.44, z + 0.75, z + 0.85, wood); for (int q = -2; q <= 2; q++) p.Slab(f + 1.17, at + q * bay * 0.21, 0.025, 0.03, z, z + 0.8, wood); }
+                for (int k = 0; k < 3; k++) for (int i = 0; i < 3; i++) p.Slab(-w + 3 + i * (f + w - 5) / 2, e * (d + 0.01), 0.7, 0.03, 1.2 + k * 3.25, 2.8 + k * 3.25, Pane);
+            }
+            p.Box(-w + 0.4, w - 1.6, mid, 0.3, 11.6, white); Makuti(on, 0, (w - 2) / 2 - w / 2, mid + 1, w - 0.4, 11.6, 18.4); Arch(p, 0, w - 1.57, 5.6, 10.6, mid * 0.5, Pane); foreach (int e in new[] { -1, 1 }) p.Slab(w - 1.57, e * mid * 0.74, 0.03, 0.5, 6, 9.6, Pane);
+            p.Box(w - 1.7, w, mid + 1, 4.1, 5.2, white); foreach (int e in new[] { -1, 1 }) foreach (double x in new[] { 0.45, 1.0 }) p.Slab(w - 0.35, e * mid * x, 0.24, 0.24, 0.3, 4.1, white); p.Slab(w - 1.57, 0, 0.03, mid * 0.6, 0.4, 3.6, Pane);
+        }
+        /// <summary>The Slipway on Msasani Bay: an old boatyard made into shops, white walls with round arches and a notched top, and a hotel of five floors behind.</summary>
+        static void Slipway(Func<string, double, ModelMaker> on, double w, double d)
+        {
+            const uint white = 0xF6F1E6E0, wood = 0x5A3A24E0, blue = 0x2C7C92E0; var p = on("paint", 0); on("concrete", 0.3).Box(-w, w + 0.3, d + 0.3, 0, 0.25, Stone); double f = w - 0.6; Block(on, "flats_white", -d * 0.62, d * 0.62, -w + 0.3, -w * 0.05, 0.25, 17, 0xFFFFFFFF); p.Box(-w + 0.2, -w * 0.05 + 0.1, d * 0.62 + 0.1, 17, 17.9, white);
+            p.Box(-w + 0.3, f, d - 0.2, 0.25, 7.2, white); int n = Math.Max(5, (int)(d / 1.6)); double bay = (d - 0.2) * 2 / n; for (int i = 0; i < n; i++) { double x = -d + 0.2 + (i + 0.5) * bay; Arch(p, x, f + 0.03, 0.3, 3.7, bay * 0.33, i % 3 == 1 ? wood : Pane); if (Math.Abs(x) > d * 0.56) { Arch(p, x, f + 0.03, 4.5, 6.5, bay * 0.2, Pane); p.Slab(f + 0.04, x, 0.05, bay * 0.24, 4.35, 4.5, blue); } p.Slab(f - 0.1, x - bay * 0.25, 0.14, bay * 0.13, 7.2, 7.75, white); p.Slab(f - 0.1, x + bay * 0.25, 0.14, bay * 0.13, 7.2, 7.75, white); if (i % 2 == 0) p.Sheet(f, f + 1.3, x - bay * 0.45, 3.9, x + bay * 0.45, 3.9, 0.06, blue); }
+            p.Box(f - 0.1, w, d * 0.5, 4.3, 9.6, white); foreach (int e in new[] { -1, 1 }) { p.Slab(w - 0.35, e * d * 0.5, 0.42, 0.42, 0.25, 10.2, white); for (int i = 0; i < 4; i++) Arch2(p, e * (d - 0.17), -w + 2.2 + i * (f + w - 3.4) / 3, 0.4, 3.5, 0.8, Pane); }
+        }
+        static void Arch2(ModelMaker p, double wall, double y, double z0, double z1, double half, uint col) => Lancet(p, true, wall, y, z0, z1, half, col);
+        /// <summary>Coco Beach: open huts under palm leaves with tables and benches, coolers, and the name on a board over the way down to the sand.</summary>
+        static void CocoBeach(Func<string, double, ModelMaker> on, double w, double d)
+        {
+            const uint wood = 0x7A5636E0; var p = on("paint", 0); foreach (int e in new[] { -1, 1 }) for (int i = 0; i < 2; i++)
+            {
+                double x = e * (d * (0.42 + 0.4 * i)), y = -w * 0.25, h = d * 0.17; foreach (int a in new[] { -1, 1 }) foreach (int b in new[] { -1, 1 }) p.Rod(x + a * h * 0.85, y + b * w * 0.5, 0, x + a * h * 0.85, y + b * w * 0.5, 2.5, 0.09, 0.08, wood, 6); Makuti(on, x, y, h + 0.3, w * 0.66, 2.45, 4.4);
+                p.Slab(y, x, 1.1, 0.42, 0.7, 0.78, wood); foreach (int a in new[] { -1, 1 }) { p.Slab(y, x + a * 0.75, 1.1, 0.16, 0.38, 0.45, wood); p.Slab(y + a * 0.9, x, 0.06, 0.3, 0, 0.7, wood); p.Slab(y + a * 0.9, x + 0.75, 0.05, 0.1, 0, 0.38, wood); p.Slab(y + a * 0.9, x - 0.75, 0.05, 0.1, 0, 0.38, wood); }
+                uint box = i == 0 ? 0xC8262CE0u : 0x2467B0E0u; p.Slab(y - 1.9, x, 0.35, 0.6, 0, 0.8, box); p.Slab(y - 1.9, x, 0.37, 0.62, 0.8, 0.88, 0xF2F0EAE0);
+            }
+            foreach (int e in new[] { -1, 1 }) p.Rod(e * d * 0.27, w - 0.3, 0, e * d * 0.27, w - 0.3, 4.6, 0.13, 0.11, wood, 7); p.Box(w - 0.4, w, d * 0.3, 3.3, 4.6, 0x1E7FA0E0); p.Box(w - 0.42, w + 0.02, d * 0.3 + 0.05, 4.6, 4.72, 0xF2C230E0);
         }
         static void Toll(Func<string, double, ModelMaker> on, double d, Func<double, double, double> gap)
         {

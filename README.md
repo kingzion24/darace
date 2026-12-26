@@ -100,6 +100,9 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | Lane counts and station names told to us by people from Dar | `TOLD` (lanes), `CALLED` (station names we are sure of) and `LIKELY` (names worked out from the order of the stations) in `tools/build-map.mjs`, then `npm run map` |
 | Road works at Kimara, bridge works at Jangwani | `DUG` (from where to where), `torn` and `site` in `tools/build-map.mjs`, then `npm run map`. The machines, piers and cranes are `Site` in `KnownBuildings.cs`. When the work is finished: take the `DUG` block out, and see `OPEN_CLOSED_ROADS` in `tools/data/fetch.py` |
 | Billboards, tall name signs, adverts on light poles | the pictures: `ads` in `tools/textures/build.py` (`python3 tools/textures/build.py ads` paints only those), or paint over `ads.jpg`. Where billboards and name signs stand: `boards` in `tools/build-map.mjs`, then `npm run map`. How they look: `Board`, `Advert` and `Poles` in `unity/Assets/Scripts/Sim/TownMesh.cs` |
+| The Tanzanite Bridge | how high the road is: the line with `Tanzanite Bridge` in `tools/build-map.mjs`; where its five forks stand: the block after `MALL` there, then `npm run map`. What a fork looks like: `Fork` in `KnownBuildings.cs` |
+| Landmarks that stand free up to their road (Ocean Road hospital, Aga Khan, Coco Beach, Sea Cliff, the Slipway) | `OPEN` in `tools/build-map.mjs`, then `npm run map` |
+| Which stretches of Dar are downloaded besides the races | `tools/data/area.json`: points along the roads. `fetch.py` takes everything near them |
 | Universities and colleges | `CAMPUS` in `tools/build-map.mjs`: name, place and kind, then `npm run map`. The gate is `Campus` in `KnownBuildings.cs`, the name you read from far is in `Known` in `TownView.cs` |
 | Traffic lights | which places have them: `TOLD_LIGHTS` and the block round it in `tools/build-map.mjs`, then `npm run map`. How long green, amber and red last: `Shows` in `unity/Assets/Scripts/Sim/World.cs`. The pole and the lamp boxes are `Signal` in `Models.cs`, the burning lamp is `Lamp` in `MapMesh.cs` |
 | Rivers and the bridges over them | `CROSSINGS` in `tools/build-map.mjs`, then `npm run map`; the water is `Rivers` and the rails are in `Decks` in `MapMesh.cs` |
@@ -198,6 +201,8 @@ Traffic lights stand where OpenStreetMap has them (23 December 2026), and nowher
 Universities and colleges stand where the open map has them. Their gates are made up. Petrol stations, malls, supermarkets and restaurant chains near the road have a tall sign with their real name. Where the billboards stand is made up, and so is everything they advertise, except this game: no real company is shown.
 
 Rivers run where the open map has them. Bridges over them rise a little more than in life, so that you see the water. The piers, cranes and machines on the building sites are made up, and so is the shape of the old Central Railway Station.
+
+The Tanzanite Bridge stands where the open map has it. Its five forks, their cables and the four lanes follow written descriptions; how high it is, how far apart the forks stand (evenly here) and where the blue gem hangs are ours. The Ocean Road hospital of 1897 (white, verandas, two water towers with a star on top) follows a description too. The Aga Khan Hospital, the Hotel Sea Cliff, the Slipway and the huts at Coco Beach stand in the right place, but their look is a likeness from memory. Small houses between these and their road are left out, so that you see them.
 
 Restaurants, banks and other companies stand where the open map has them, with their name in plain letters and their colour. No logos are used. Which shops are on the front of Mlimani City is real; their order there is ours.
 

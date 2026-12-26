@@ -244,7 +244,7 @@ namespace Darace.Sim
         /// <summary>The same for a landmark, which looks along (tx, ty). The bridge and its toll gate stand on the road.</summary>
         public double FloorOf(SpotData q)
         {
-            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0; if (q.n == "landmark_nyerere" || q.n == "landmark_toll") { double lift = 0; foreach (int v in RoadsNear(x, y)) lift = Math.Max(lift, LiftOn(v >> 12, x, y)); return Ground(x, y) + lift; }
+            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0; if (q.n == "landmark_nyerere" || q.n == "landmark_toll" || q.n == "landmark_tanzanite" || q.n == "bridge_fork") { double lift = 0; foreach (int v in RoadsNear(x, y)) lift = Math.Max(lift, LiftOn(v >> 12, x, y)); return Ground(x, y) + lift; }
             double fx = x + tx * q.w / 10.0, fy = y + ty * q.w / 10.0, d = q.d / 10.0; return Math.Max(Ground(fx, fy), Math.Max(Ground(fx - ty * d, fy + tx * d), Ground(fx + ty * d, fy - tx * d)));
         }
         /// <summary>The floor of whatever stands at a point, for a name on its wall. The ground when nothing does.</summary>
