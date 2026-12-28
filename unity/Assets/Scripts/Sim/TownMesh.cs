@@ -41,7 +41,8 @@ namespace Darace.Sim
     /// <summary>The solid town: walls and roofs everywhere, and near you the balconies, awnings, tanks, poles, wires, trees and people.</summary>
     public static class TownMesh
     {
-        public const double Near = 128; public const double Ground = 3.6, Floor = 3.2; const double Tile = 12.8;
+        /// <summary>How wide the squares are in which the town is built and shown, in metres: details, and walls with roofs. Small, so that what stands behind a building can be left out (see Skyline.cs), but every square costs draws of its own.</summary>
+        public const double Near = 64, Block = 256; public const double Ground = 3.6, Floor = 3.2; const double Tile = 12.8;
         static readonly string[] Upper = { "flats_cream", "flats_teal", "flats_clay", "flats_white" };
         /// <summary>Painted iron roofs: plain, red, green, blue, brown. And clay or cement tiles.</summary>
         static readonly uint[] Iron = { 0xF4F0E8FF, 0xDADCE0FF, 0xD4624AFF, 0x5FA083FF, 0x5C93C4FF, 0xB07A58FF }, Tiled = { 0xE0764AFF, 0xC85C3CFF, 0xB4694CFF, 0xEA9460FF, 0x8E6A5CFF, 0x7C93A8FF }, Rusty = { 0xE0B4A4FF, 0xC48C7CFF, 0xAC7468FF, 0xF0C4A8FF, 0x946458FF };
@@ -81,10 +82,10 @@ namespace Darace.Sim
         static int Floors(Building b) => Math.Max(1, (int)Math.Round((b.H - Ground) / Floor));
         static int Bays(double length) => Math.Max(1, (int)Math.Round(length / Floor));
 
-        /// <summary>Which buildings and landmarks stand in each big block of town. Landmarks count down from -1.</summary>
+        /// <summary>Which buildings and landmarks stand in each block of town. Landmarks count down from -1.</summary>
         public static Dictionary<long, List<int>> Plan(World w)
         {
-            var o = new Dictionary<long, List<int>>(); void Put(double x, double y, int i) { long k = Models.Block(x, y); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<int>(); l.Add(i); }
+            var o = new Dictionary<long, List<int>>(); void Put(double x, double y, int i) { long k = Models.Block(x, y, Block); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<int>(); l.Add(i); }
             for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; if (b.Style != 8 && b.Style != 10) Put(b.X, b.Y, i); }
             for (int i = 0; i < w.Data.landmarks.Length; i++) { var q = w.Data.landmarks[i]; Put(q.x / 10.0, q.y / 10.0, -1 - i); }
             return o;

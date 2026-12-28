@@ -15,9 +15,12 @@ namespace Darace
         Dictionary<long, List<Action<SurfaceSet>>> riches; readonly Dictionary<long, Transform> rich = new Dictionary<long, Transform>();
         class Lamp { public TrafficLight Of; public GameObject On; public MeshFilter Shape; public Vector3 At; } readonly List<Lamp> lamps = new List<Lamp>(); readonly Mesh[] burning = new Mesh[3];
         /// <summary>How far away balconies, wires, trees and people are built (metres). Slow phones get less.</summary>
-        float detail = 190; Lens lens; Mirror mirror; Grass grass;
+        float detail = 190; Lens lens; Mirror mirror; Grass grass; readonly Cover cover = new Cover();
         /// <summary>The same for the goods, washing, cables and stains of StreetKit on the streets where races start.</summary>
         float fine = 115;
+
+        /// <summary>What stands behind buildings. RaceView asks it about cars.</summary>
+        public Cover Cover => cover;
 
         /// <summary>Clears away the town that was there and builds this one, seen from a starting point.</summary>
         public void Build(World w, Vector2 from)
@@ -30,7 +33,7 @@ namespace Darace
             Add("Markings", MapMesh.Markings(w), 7, "", Color.white); Add("Potholes", MapMesh.Holes(w), 8, "pothole", new Color(0.55f, 0.55f, 0.55f)); var pools = MapMesh.Pools(w); Add("Puddles", MapMesh.Puddles(w, pools), 9, "", Color.white, "Puddle");
             var eye = Camera.main; if (!lens) { lens = eye.gameObject.AddComponent<Lens>(); mirror = Mirror.On(eye); grass = gameObject.AddComponent<Grass>(); } mirror.Town(w, pools); grass.Town(w); foreach (var m in MapMesh.Split(MapMesh.Humps(w))) Art.Solid(root, "Speed humps", Art.ToMesh(m), Art.Surface("concrete")).shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-            walls = new GameObject("Buildings").transform; walls.SetParent(root, false); blocks = TownMesh.Plan(w); foreach (var k in blocks.Keys) if (Far(k, from) < Config.SeeTo) { var set = TownMesh.Raise(w, blocks[k]); var block = Block(raised, k, walls); foreach (var q in set) if (q.Value.Count > 0) Art.Solid(block, q.Key, Art.ToMesh(q.Value), Art.Surface(q.Key)); }
+            cover.Town(w); walls = new GameObject("Buildings").transform; walls.SetParent(root, false); blocks = TownMesh.Plan(w); foreach (var k in blocks.Keys) if (Far(k, from) < Config.SeeTo) { var set = TownMesh.Raise(w, blocks[k]); var block = Block(raised, k, walls); foreach (var q in set) if (q.Value.Count > 0) Put(block, q.Key, q.Value); cover.Stand(blocks[k], true); }
             street = new GameObject("Close by").transform; street.SetParent(root, false); plans = TownMesh.Details(w); riches = StreetKit.Plan(w); StartCoroutine(Furnish()); StartCoroutine(Raise());
 
             foreach (var m in MapMesh.Split(MapMesh.Roads(w, 1.5, r => r.Class == "service" ? 0xFFFFFF60u : 0xFFFFFFFFu, flat: true))) Art.Show(root, "Corner map roads", Art.ToMesh(m), Art.Flat(""), 0, MapLayer);
@@ -132,20 +135,23 @@ namespace Darace
             foreach (var l in lamps) { bool near = (l.At - p).sqrMagnitude < 260 * 260; if (l.On.activeSelf != near) l.On.SetActive(near); if (!near) continue; var m = burning[World.Shows(l.Of, tick)]; if (l.Shape.sharedMesh != m) l.Shape.sharedMesh = m; }
         }
 
-        static double Far(long block, Vector2 p) { Models.Middle(block, out var x, out var y); return Math.Sqrt((x - p.x) * (x - p.x) + (y + p.y) * (y + p.y)); }
+        /// <summary>Puts one mesh of a block on screen, as long as no building stands before it.</summary>
+        void Put(Transform block, string surface, MeshLists shape) { cover.Add(block, Art.Solid(block, surface, Art.ToMesh(shape), Art.Surface(surface)), shape); }
+        static double Far(long block, Vector2 p) { Models.Middle(block, out var x, out var y, TownMesh.Block); return Math.Sqrt((x - p.x) * (x - p.x) + (y + p.y) * (y + p.y)); }
         static Transform Block(Dictionary<long, Transform> into, long key, Transform on) { var b = new GameObject("Block").transform; b.SetParent(on, false); into[key] = b; return b; }
-        static void Clear(Dictionary<long, Transform> from, long key) { foreach (var f in from[key].GetComponentsInChildren<MeshFilter>()) Destroy(f.sharedMesh); Destroy(from[key].gameObject); from.Remove(key); }
+        void Clear(Dictionary<long, Transform> from, long key) { cover.Remove(from[key]); foreach (var f in from[key].GetComponentsInChildren<MeshFilter>()) Destroy(f.sharedMesh); Destroy(from[key].gameObject); from.Remove(key); }
         /// <summary>Puts up the walls and roofs of the next block before it comes out of the haze, and takes down the ones far behind.</summary>
         IEnumerator Raise()
         {
-            const double see = Config.SeeTo + MapMesh.Chunk * 0.75;
+            const double see = Config.SeeTo + TownMesh.Block * 0.75; var clock = new System.Diagnostics.Stopwatch();
             while (true)
             {
-                yield return null; var c = Camera.main; if (!c) continue; Vector2 p = c.transform.position; long best = 0; double near = see; foreach (var k in blocks.Keys) if (!raised.ContainsKey(k)) { double d = Far(k, p); if (d < near) { near = d; best = k; } }
-                foreach (var k in raised.Keys) if (Far(k, p) > see + 120) { Clear(raised, k); break; }
-                if (near >= see) continue; var all = blocks[best]; var set = new SurfaceSet(world); var block = Block(raised, best, walls);
-                for (int i = 0; i < all.Count; i += 40) { TownMesh.Raise(world, all.GetRange(i, Math.Min(40, all.Count - i)), set); if (near > 260) yield return null; } // no hurry while it is still in the haze
-                foreach (var k in set) if (k.Value.Count > 0) { Art.Solid(block, k.Key, Art.ToMesh(k.Value), Art.Surface(k.Key)); if (near > 260) yield return null; }
+                // several small blocks in one frame, as long as they take no time
+                if (!clock.IsRunning || clock.ElapsedMilliseconds >= 2) { yield return null; clock.Restart(); } var c = Camera.main; if (!c) { clock.Reset(); continue; } Vector2 p = c.transform.position; long best = 0; double near = see; foreach (var k in blocks.Keys) if (!raised.ContainsKey(k)) { double d = Far(k, p); if (d < near) { near = d; best = k; } }
+                foreach (var k in raised.Keys) if (Far(k, p) > see + 120) { cover.Stand(blocks[k], false); Clear(raised, k); break; }
+                if (near >= see) { clock.Reset(); continue; } var all = blocks[best]; var set = new SurfaceSet(world); var block = Block(raised, best, walls);
+                for (int i = 0; i < all.Count; i += 40) { TownMesh.Raise(world, all.GetRange(i, Math.Min(40, all.Count - i)), set); if (near > 260 && clock.ElapsedMilliseconds >= 2) { yield return null; clock.Restart(); } } // no hurry while it is still in the haze
+                foreach (var k in set) if (k.Value.Count > 0) { Put(block, k.Key, k.Value); if (near > 260 && clock.ElapsedMilliseconds >= 2) { yield return null; clock.Restart(); } } cover.Stand(all, true);
             }
         }
 
@@ -165,7 +171,7 @@ namespace Darace
                 }
                 bool usual = Next(plans, built, TownMesh.Near, detail); if (!usual && !Next(riches, rich, StreetKit.Cell, fine)) continue; // the ordinary things first
                 var set = new SurfaceSet(world); clock.Restart(); foreach (var make in (usual ? plans : riches)[best]) { make(set); if (clock.ElapsedMilliseconds > (near < 100 && usual ? 8 : 3)) { yield return null; clock.Restart(); } }
-                var block = Block(usual ? built : rich, best, street); foreach (var k in set) if (k.Value.Count > 0) { yield return null; Art.Solid(block, k.Key, Art.ToMesh(k.Value), Art.Surface(k.Key)); }
+                var block = Block(usual ? built : rich, best, street); foreach (var k in set) if (k.Value.Count > 0) { if (clock.ElapsedMilliseconds >= 2) { yield return null; clock.Restart(); } Put(block, k.Key, k.Value); }
             }
         }
 
@@ -185,7 +191,7 @@ namespace Darace
 
         void LateUpdate()
         {
-            var c = Camera.main; if (!c || !sky) return; var p = c.transform.position; sky.position = p;
+            var c = Camera.main; if (!c || !sky) return; var p = c.transform.position; sky.position = p; cover.Look(p);
             foreach (var s in signs)
             {   // always readable, whichever way you come
                 float d = Vector3.Distance(p, s.At); float reach = s.Far ? 300 : 130; bool on = d < reach; if (s.T.gameObject.activeSelf != on) s.T.gameObject.SetActive(on); if (!on) continue;

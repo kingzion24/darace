@@ -33,7 +33,8 @@ namespace Darace
         public readonly List<Rival> Rivals = new List<Rival>(); public Vector2 Position => now; public Vector2 Heading => dir; public bool Braking;
 
         const int Names = 6; readonly List<float> names = new List<float>();
-        public void Init(Camera c) { cam = c; }
+        Cover cover;
+        public void Init(Camera c, Cover hides) { cam = c; cover = hides; }
         public void Begin(Race r)
         {
             race = r; if (crowd) crowd.Forget(); foreach (var g in Rivals) Drop(g); Rivals.Clear();
@@ -101,6 +102,7 @@ namespace Darace
             int n = 0;
             foreach (var c in race.Active)
             {
+                if (c.Far > 20 * 20 && cover.Hides(new Vector2((float)c.X, (float)-c.Y), (float)TrafficKind.All[c.Kind].HalfL + (dark > 0.01f ? 14 : 4), (float)(race.World.Ground(c.X, c.Y) + c.Level) + 4)) continue; // round the corner; the room is for its shadow, and at night for its lights
                 if (n == cars.Count) { cars.Add(Solid()); shades.Add(Art.Stamp(transform, "shadow", -10)); }
                 var k = TrafficKind.All[c.Kind]; var r = cars[n]; var s = shades[n]; if (!r.gameObject.activeSelf) r.gameObject.SetActive(true); s.enabled = true; float late = (float)(c.Now + c.Push) * (1 - a) / Race.Hz;
                 var q = new Vector2((float)(c.X - c.Hx * late), (float)-(c.Y - c.Hy * late)); bool light = c.Far > (r.sharedMesh == Art.Model(k.Sprite) ? 62 * 62 : 55 * 55); Art.Wear(r, light ? k.Sprite + "_far" : k.Sprite); var ahead = new Vector2((float)c.Hx, (float)-c.Hy); var lie = Lay(q, ahead, 2); if (c.Level > 0) { var road = race.World.Strips[c.Strip]; lie.x += (float)(road.LiftAt(c.S + 2 * c.Dir) - road.LiftAt(c.S - 2 * c.Dir)) / 4; } var place = High(q, Ground(q) + (float)c.Level); r.transform.localPosition = place; r.transform.localRotation = Art.Slope(ahead, lie.x, lie.y) * Art.Facing(c.Hx, c.Hy) * Quaternion.Euler(Mathf.Clamp(-(float)c.Dip * 0.4f, -2, 4), Mathf.Clamp((float)c.Lean, -5, 5) * (k.Sprite == "traffic_boda" ? -5 : 0.9f), 0); // the body leans out of a corner and dips when braking; a boda leans into it

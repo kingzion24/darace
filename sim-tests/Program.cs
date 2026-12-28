@@ -23,10 +23,27 @@ class Program
         return bad == 0 ? 0 : 1;
     }
 
+    /// <summary>What Skyline says is behind buildings really is: the straight line from the eye to its top goes through one, or past it by less than 10 cm. That is as fine as its lines of sight are.</summary>
+    static void Hidden(World w)
+    {
+        var line = w.Routes[0].Ways[0].Line; var sky = new Skyline(); var all = new bool[w.Buildings.Length]; Array.Fill(all, true); int asked = 0, hidden = 0, wrong = 0;
+        for (double s = 50; s < line.Length; s += line.Length / 12)
+        {
+            line.Sample(s, out var ex, out var ey, out _, out _); double ez = w.Ground(ex, ey) + 5.6; if (w.OverRiver(ex, ey)) continue; sky.Look(w, ex, ey, ez, all); var near = w.Buildings.Where(b => Math.Abs(b.X - ex) < 230 && Math.Abs(b.Y - ey) < 230).ToList();
+            foreach (var b in near)
+            {
+                double top = w.FloorOf(b) + b.H; if (Math.Sqrt((b.X - ex) * (b.X - ex) + (b.Y - ey) * (b.Y - ey)) < 25) continue; asked++; if (!sky.Hides(new Bulk { X0 = (float)b.X - 1, X1 = (float)b.X + 1, Y0 = (float)b.Y - 1, Y1 = (float)b.Y + 1, Top = (float)top })) continue; hidden++;
+                bool met = false; for (int k = 1; k < 2000 && !met; k++) { double t = k / 2000.0, x = ex + (b.X - ex) * t, y = ey + (b.Y - ey) * t, z = ez + (top - ez) * t; foreach (var q in near) if (q != b && Math.Abs((x - q.X) * q.Ux + (y - q.Y) * q.Uy) < q.W + 0.1 && Math.Abs(-(x - q.X) * q.Uy + (y - q.Y) * q.Ux) < q.D + 0.1 && z < w.FloorOf(q) + q.H) { met = true; break; } }
+                if (!met) wrong++;
+            }
+        }
+        Check(wrong == 0 && hidden * 5 > asked, $"{hidden} of {asked} buildings round the road are behind others, {wrong} of them wrongly");
+    }
+
     static void Town(World w, World server, RaceInfo info)
     {
         Say($"---- {info.from} to {info.to}: {w.Strips.Length} streets, {w.Buildings.Length} buildings"); Check(w.Routes[0].Id == info.id, "the map is the one the menu names"); Lights(w); double wide = w.Strips.Max(s => Math.Max(Math.Max(w.MidX - s.Line.MinX, s.Line.MaxX - w.MidX), Math.Max(w.MidY - s.Line.MinY, s.Line.MaxY - w.MidY))); Check(wide + 20 < short.MaxValue / 4.0 && server.MidX == w.MidX && server.MidY == w.MidY, $"ghosts can be stored everywhere on the map ({wide:0} m from its middle, at most {short.MaxValue / 4} fit)");
-        var took = new double[3];
+        Hidden(w); var took = new double[3];
         for (int route = 0; route < w.Routes.Length; route++) for (int v = 0; v < 3; v++)
         {
             var best = (t: int.MaxValue, b: new byte[0], crash: 0, slip: 0, resc: 0, top: 0.0);
