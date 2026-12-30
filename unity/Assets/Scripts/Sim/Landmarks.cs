@@ -10,6 +10,7 @@ namespace Darace.Sim
         public static void Build(SurfaceSet s, SpotData q, World town)
         {
             if (Stations.Has(q)) { if (q.n == "landmark_askari") AskariGarden(s, q.x / 10.0, q.y / 10.0); return; } double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0; ModelMaker On(string surface, double uv = 0.35) => new ModelMaker(s.On(surface)) { Uv = uv }.Place(x, y, tx, ty);
+            if (Shore((f, uv) => On(f, uv), q, q.w / 10.0, q.d / 10.0)) return;
             switch (q.n)
             {
                 case "landmark_askari": Askari(On("concrete"), On("paint", 0)); AskariGarden(s, x, y); Models.Stand(s, "soldier", x, y, tx, ty, 3.3, Bronze); break;

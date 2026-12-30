@@ -291,14 +291,14 @@ namespace Darace.Sim
         {
             const double edge = 0.003; var m = s.On("ads"); double rx = ty * half, ry = -tx * half; u0 += edge; u1 -= edge; v0 += edge; v1 -= edge; int a = m.Vert(x - rx, y - ry, z0, u0, v0, 0xFFFFFFFF); m.Vert(x + rx, y + ry, z0, u1, v0, 0xFFFFFFFF); m.Vert(x + rx, y + ry, z1, u1, v1, 0xFFFFFFFF); m.Vert(x - rx, y - ry, z1, u0, v1, 0xFFFFFFFF); m.Quad(a, a + 1, a + 2, a + 3);
         }
-        /// <summary>A billboard on one thick leg, with a picture on both sides and lamps below, or a tall sign with a place's name.</summary>
+        /// <summary>A billboard on one thick leg, with a picture on both sides (none yet when its number is -1: a plain board) and lamps below, or a tall sign with a place's name.</summary>
         public static void Board(SurfaceSet s, SpotData q)
         {
             double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0, w = q.w / 10.0, h = q.d / 10.0, z = q.z / 10.0; var p = On(s, "paint", x, y, tx, ty); const uint steel = 0xAEB4B809, dark = 0x3A3D42C0;
             if (q.n == "billboard")
             {
-                On(s, "concrete", x, y, tx, ty, 0.5).Box(-0.8, 0.8, 0.8, 0, 0.35, 0xC9C5BCFF); p.Rod(0, 0, 0.3, 0, 0, z + 0.2, 0.36, 0.32, steel, 12); p.Box(-0.3, 0.3, w * 0.96, z - 0.12, z + 0.12, dark); p.Box(-0.26, 0.26, w + 0.1, z + 0.1, z + 2 * h + 0.2, dark); int row = q.c / 2, col = q.c % 2;
-                foreach (int e in new[] { -1, 1 }) { int c = e > 0 ? q.c % 6 : (q.c + 2) % 6; Advert(s, x + tx * 0.28 * e, y + ty * 0.28 * e, tx * e, ty * e, w, z + 0.15, z + 0.15 + 2 * h, c % 2 / 2.0, (c % 2 + 1) / 2.0, 0.75 - c / 2 * 0.25, 1 - c / 2 * 0.25); for (int k = -1; k <= 1; k++) { p.Bar(e * 0.25, k * w * 0.6, z - 0.05, e * 1.3, k * w * 0.6, z - 0.3, 0.04, steel); p.Slab(e * 1.35, k * w * 0.6, 0.12, 0.3, z - 0.38, z - 0.24, dark); } }
+                On(s, "concrete", x, y, tx, ty, 0.5).Box(-0.8, 0.8, 0.8, 0, 0.35, 0xC9C5BCFF); p.Rod(0, 0, 0.3, 0, 0, z + 0.2, 0.36, 0.32, steel, 12); p.Box(-0.3, 0.3, w * 0.96, z - 0.12, z + 0.12, dark); p.Box(-0.26, 0.26, w + 0.1, z + 0.1, z + 2 * h + 0.2, dark);
+                foreach (int e in new[] { -1, 1 }) { int c = e > 0 ? q.c % 6 : (q.c + 2) % 6; if (q.c < 0) p.Slab(e * 0.27, 0, 0.012, w, z + 0.15, z + 0.15 + 2 * h, 0xF1EEE6E0); else Advert(s, x + tx * 0.28 * e, y + ty * 0.28 * e, tx * e, ty * e, w, z + 0.15, z + 0.15 + 2 * h, c % 2 / 2.0, (c % 2 + 1) / 2.0, 0.75 - c / 2 * 0.25, 1 - c / 2 * 0.25); for (int k = -1; k <= 1; k++) { p.Bar(e * 0.25, k * w * 0.6, z - 0.05, e * 1.3, k * w * 0.6, z - 0.3, 0.04, steel); p.Slab(e * 1.35, k * w * 0.6, 0.12, 0.3, z - 0.38, z - 0.24, dark); } }
                 return;
             }
             // the name itself is written by the view; its board is in Models.Details

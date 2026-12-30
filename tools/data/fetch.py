@@ -5,6 +5,8 @@ data/dar-ways.json (the races), data/dar-roads.geojson and data/dar-town.json. R
     pip install duckdb shapely rasterio pyproj
     python3 tools/data/fetch.py <empty work folder>
 
+With SAME_WAYS=1 before it, the races stay as they are and only the town is downloaded, for a new stretch in area.json.
+
 Overture has no lane counts and no bus lanes, so those come from OpenStreetMap: the lane counts by asking
 for the main roads by number, the bus lanes from data/dar-busways.geojson. Few buildings have a height either:
 where Overture has none it is measured from Google's Open Buildings 2.5D Temporal (2023, CC BY 4.0).
@@ -16,7 +18,7 @@ from multiprocessing import Pool
 import duckdb, numpy as np, rasterio
 from pyproj import Transformer
 from rasterio.windows import Window
-from shapely.geometry import LineString, Point, Polygon, box, shape
+from shapely.geometry import LineString, MultiLineString, Point, Polygon, box, shape
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
@@ -45,7 +47,18 @@ def layer(path, columns):
 # The road's own number in OpenStreetMap. A numbered road such as Morogoro Road (T1) names its route first, so take the source that stands for the road itself.
 OSM = "[x.record_id for x in sources if coalesce(x.property, '') = ''][1] as rid"
 KEEP = {'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified'}; BIG = {'trunk', 'primary', 'secondary', 'tertiary'}
-roads = [r for r in layer('theme=transportation/type=segment', 'id, names.primary as name, class, subclass, subtype, access_restrictions, road_flags, level_rules, ' + OSM) if r['subtype'] == 'road' and r['class'] in KEEP]
+# Kivukoni: the open map calls the streets to the State House, the fish market and the Kigamboni ferry "service" roads, like the lanes inside a yard, but everybody drives there.
+# Their numbers in OpenStreetMap: Luthuli Street, Magogoni Street, Kivukoni Front, Barack Obama Drive at the fish market, the ferry's loop, Madaraka Street, and the ramp in Kigamboni.
+STREETS = {'w' + n for n in '23363328 370433128 25929298 445961688 445961683 23331865 302916092 306215063 27514573 889330901 1138454517'.split()}
+def street(r):
+    if r['class'] != 'service' or (r['rid'] or '').split('@')[0] not in STREETS: return r
+    r['class'] = 'unclassified'
+    for a in r['access_restrictions'] or []:
+        # the sea road in front of the State House is only for people with a permit: the game has the part north of it, up to the gate
+        if a['access_type'] == 'allowed' and a['between']: r['g']['coordinates'] = [q for q in r['g']['coordinates'] if q[1] > -6.8122]
+    r['access_restrictions'] = [a for a in r['access_restrictions'] or [] if not a['between']]
+    return r
+roads = [r for r in map(street, layer('theme=transportation/type=segment', 'id, names.primary as name, class, subclass, subtype, access_restrictions, road_flags, level_rules, ' + OSM)) if r['subtype'] == 'road' and r['class'] in KEEP]
 # Roads closed for building work are left out, so the races take the way round, as people do. In December 2026 that is the old Morogoro Road
 # across Jangwani, which the open map expects back in March 2027. To drive the old road again, set this to True and run fetch.py and `npm run map`.
 OPEN_CLOSED_ROADS = False
@@ -86,14 +99,14 @@ def roundabouts(roads):
     print(done, 'roundabouts made one way')
 roundabouts(roads)
 every = os.path.join(work, 'all-roads.geojson'); json.dump({'features': [feature(r) for r in roads]}, open(every, 'w'))
-subprocess.run(['node', os.path.join(data, '../tools/data/ways.mjs'), every, os.path.join(data, 'dar-ways.json')], check=True)
+if not os.environ.get('SAME_WAYS'): subprocess.run(['node', os.path.join(data, '../tools/data/ways.mjs'), every, os.path.join(data, 'dar-ways.json')], check=True)
 # Which part of the town is downloaded: round the ways of the races, and round the lines in area.json, so that races can change without a new download.
 area = json.load(open(os.path.join(data, '../tools/data/area.json')))
-ways = unary_union([LineString([metres(c) for c in l]) for l in [w['p'] for r in json.load(open(os.path.join(data, 'dar-ways.json'))) for w in r['ways']] + area])
+ways = MultiLineString([[metres(c) for c in l] for l in [w['p'] for r in json.load(open(os.path.join(data, 'dar-ways.json'))) for w in r['ways']] + area])
 CELL = 20
 def cells(shape, far):
     """The squares of the map within so many metres of a line: quicker to ask than the line itself."""
-    out = set(); area = shape.buffer(far); near = prep(area)
+    out = set(); area = unary_union([g.buffer(far) for g in getattr(shape, 'geoms', [shape])]); near = prep(area)
     for part in getattr(area, 'geoms', [area]):
         x0, y0, x1, y1 = part.bounds
         for i in range(int(x0 // 500), int(x1 // 500) + 1):
@@ -232,7 +245,7 @@ def rings(g): return [g['coordinates']] if g['type'] == 'Polygon' else g['coordi
 sea = unary_union([Polygon([metres(c) for c in p[0]], [[metres(c) for c in h] for h in p[1:]]).buffer(0) for w in layer('theme=base/type=water', 'names.primary as name, subtype, class') if w['subtype'] == 'ocean' for p in rings(w['g'])])
 sea = sea.intersection(box(*metres((WEST, SOUTH)), *metres((EAST + .02, NORTH + .015)))); parts = list(sea.geoms) if hasattr(sea, 'geoms') else [sea]; parts.sort(key=lambda p: -p.area); print('sea', [round(p.area) for p in parts[:5]])
 # rivers and streams near the races, for the water under the bridges
-near_ways = ways.buffer(330); rivers = []
+near_ways = unary_union([g.buffer(330) for g in ways.geoms]); rivers = []
 for w in layer('theme=base/type=water', 'names.primary as name, subtype, class'):
     if w['class'] not in ('river', 'stream') or w['g']['type'] != 'LineString': continue
     line = LineString([metres(c) for c in w['g']['coordinates']]).intersection(near_ways)

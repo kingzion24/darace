@@ -21,17 +21,24 @@ namespace Darace.Sim
             new Kind { Landmark = "landmark_magufuli", Picture = "magufuli", W = 30, D = 13 }, new Kind { Landmark = "landmark_mwenge", Picture = "mwenge", W = 30, D = 15 },
             Place("landmark_askari", "askarimonument", 2.2, 2.2), Place("landmark_clocktower", "clocktower", 2.2, 2.2), Place("landmark_uhuru", "uhurumonument", 2.6, 2.6), Place("landmark_stjoseph", "stjoseph", 9, 16), Place("landmark_azania", "azaniafront", 9, 16), Place("landmark_stpeter", "stpeter", 16.4, 8.4, true), Place("landmark_kariakoo", "kariakoomarket", 11, 16), Place("landmark_stadium", "stadium", 27, 33),
             Place("landmark_mkapatowers", "mkapatower", 7.4, 7.4), Place("landmark_pssf", "pspftower", 7.6, 6.8), Place("landmark_tpa", "tpatower", 5, 4), Place("landmark_jubilee", "jubileetowers", 10, 8), Place("landmark_airport", "airport", 46, 16), Place("landmark_millennium", "millenniumtowers", 14, 12), Place("landmark_eaclc", "eaclc", 49, 25), Place("landmark_mlimani", "mlimanicity", 40, 13.5),
-            Place("landmark_oceanroad", "oceanroad", 18.3, 8.6), Place("landmark_agakhan", "agakhan", 14.2, 9.6), Place("landmark_seacliff", "seacliff", 27, 12), Place("landmark_slipway", "slipway", 20, 10), Place("landmark_coco", "beachbar", 12, 9.7), Place("landmark_ferry", "ferryboat", 27.8, 6.6), Place("landmark_ferryterminal", "ferryterminal", 18, 9), Place("landmark_fishmarket", "fishmarket", 19, 11),
-            Place("landmark_ikulu", "statehouse", 29, 12.8), Place("landmark_jnicc", "jnicc", 31, 18.2), Place("landmark_hyatt", "hyatt", 27.8, 15), Place("landmark_porttower", "porttower", 10.8, 8), Place("fuel_", "petrolstation", 11, 8.5), Place("", "clinic", 10.4, 8), Place("", "hotel", 11.6, 8.2), Place("", "officetower", 9.5, 9), Place("", "villa", 11.6, 9.6),
+            Place("landmark_oceanroad", "oceanroad", 18.3, 8.6), Place("landmark_agakhan", "agakhan", 14.2, 9.6), Place("landmark_seacliff", "seacliff", 27, 12), Place("landmark_slipway", "slipway", 20, 10), Place("landmark_coco", "beachbar", 8.6, 6.6), Place("harbour_ferry", "ferryboat", 27.8, 6.6, true), Place("landmark_ferry", "ferryterminal", 18, 9), Place("landmark_fishmarket", "fishmarket", 19, 11),
+            Place("landmark_ikulu", "statehouse", 29, 12.8), Place("landmark_jnicc", "jnicc", 31, 18.2), Place("landmark_hyatt", "hyatt", 27.8, 15), Place("landmark_harbourtower", "porttower", 10.8, 8), Place("fuel_", "petrolstation", 11, 8.5), Place("", "clinic", 10.4, 8), Place("", "hotel", 11.6, 8.2), Place("", "officetower", 9.5, 9), Place("", "villa", 11.6, 9.6),
         };
         const int Own = 11; // from here on they are in landmarks.bytes
         public const int Entrance = 0, Bay = 1, Shelter = 2, Sign = 3, Seller = 4, Bench = 5;
         /// <summary>The model of an entrance: 4 m of platform and 4 m of ramp, half as wide as Half; one bay is 10 m long.</summary>
         const double Way = 8, Long = 10, Half = 1.4;
         public const double Floor = 0.9;
-        static int Of(string landmark) => !On ? -1 : landmark.StartsWith("fuel_", StringComparison.Ordinal) ? Array.FindIndex(Kinds, k => k.Landmark == "fuel_") : Array.FindIndex(Kinds, k => k.Landmark == landmark);
+        static int Of(string landmark) { if (!On) return -1; if (landmark.StartsWith("fuel_", StringComparison.Ordinal)) landmark = "fuel_"; else if (landmark == "beach_bar") landmark = "landmark_coco"; return Array.FindIndex(Kinds, k => k.Landmark == landmark); }
+        /// <summary>A big building with a name in the parts of town the user asked for (big_ in the map): its shared model, unless that would look stretched. Then Shore in ShoreBuildings.cs draws it.</summary>
+        static int Big(SpotData q, out double sz)
+        {
+            sz = 1; int kind = !On ? -1 : q.n == "big_hospital" ? 0 : q.n == "big_hotel" ? 1 : q.n == "big_office" ? 2 : -1; if (kind < 0) return -1; int first = Array.FindIndex(Kinds, k => k.Picture == "clinic");
+            for (int i = 0; i < 3; i++) { int at = kind == 0 ? new[] { 0, 1, 2 }[i] : kind == 1 ? new[] { 1, 0, 2 }[i] : new[] { 2, 1, 0 }[i]; if (kind != 0 && at == 0) continue; if (Fits(at, q.d / 10.0 / Kinds[first + at].W, q.w / 10.0 / Kinds[first + at].D, q.z / 10.0, out sz)) return first + at; } return -1;
+        }
+        static bool Fits(int kind, double sx, double sd, double high, out double sz) { sz = high / Tops[kind]; double mid = Math.Sqrt(sx * sd); return mid >= 0.45 && sx / sd <= 1.7 && sd / sx <= 1.7 && sz / mid <= 2.1 && sz / mid >= 0.6; }
         /// <summary>Is this landmark one of the modelled ones? Then Landmarks.cs leaves it out.</summary>
-        public static bool Has(SpotData q) => Of(q.n) >= 0;
+        public static bool Has(SpotData q) => Of(q.n) >= 0 || Big(q, out _) >= 0;
         static void Way1(SpotData q, out double tx, out double ty) { double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty); tx = q.tx / l; ty = q.ty / l; }
 
         // ---- hospitals, hotels and office towers that have a name on the map: one model each, made larger or smaller to fit the plan and the height of the real building ----
@@ -48,8 +55,8 @@ namespace Darace.Sim
                 {
                     if (b.Behind || b.Style > 4 || o.ContainsKey(b) || Painted.Has(w, b)) continue; double dx = x - b.X, dy = y - b.Y, a = dx * b.Ux + dy * b.Uy, c = -dx * b.Uy + dy * b.Ux; if (Math.Abs(a) > b.W + 1.5 || Math.Abs(c) > b.D + 1.5) continue;
                     // its front is the side with the name
-                    bool along = Math.Abs(a) - b.W > Math.Abs(c) - b.D; double e = (along ? a : c) < 0 ? -1 : 1, fx = along ? b.Ux * e : -b.Uy * e, fy = along ? b.Uy * e : b.Ux * e, wide = along ? b.D : b.W, deep = along ? b.W : b.D; var k = Kinds[first + kind]; double sx = wide / k.W, sd = deep / k.D, sz = b.H / Tops[kind], mid = Math.Sqrt(sx * sd);
-                    if (mid < 0.45 || sx / sd > 1.7 || sd / sx > 1.7 || sz / mid > 2.1 || sz / mid < 0.6) break; // it would look stretched: the building stays as it was
+                    bool along = Math.Abs(a) - b.W > Math.Abs(c) - b.D; double e = (along ? a : c) < 0 ? -1 : 1, fx = along ? b.Ux * e : -b.Uy * e, fy = along ? b.Uy * e : b.Ux * e, wide = along ? b.D : b.W, deep = along ? b.W : b.D; var k = Kinds[first + kind]; double sx = wide / k.W, sd = deep / k.D;
+                    if (!Fits(kind, sx, sd, b.H, out var sz)) break; // it would look stretched: the building stays as it was
                     o[b] = new HouseKit.Placed { Of = first + kind, Station = true, X = b.X, Y = b.Y, Fx = fx, Fy = fy, Sx = sx, Sd = sd, Sz = sz, On = b, More = 25 }; break;
                 }
             }
@@ -68,9 +75,9 @@ namespace Darace.Sim
         public static void Plan(World w, Action<HouseKit.Placed> put)
         {
             if (!On) return; HouseKit.Placed One(int of, double x, double y, double fx, double fy, double sx = 1, double sd = 1) => new HouseKit.Placed { Of = of, Station = true, X = x, Y = y, Fx = fx, Fy = fy, Sx = sx, Sd = sd, Sz = 1 };
-            foreach (var q in w.Data.landmarks) { int k = Of(q.n); if (k < 0) continue; Way1(q, out var tx, out var ty); double x = q.x / 10.0, y = q.y / 10.0, wide = q.d / 10.0, deep = q.w / 10.0; var kind = Kinds[k];
+            foreach (var q in w.Data.landmarks) { int k = Of(q.n); double high = 0; if (k < 0) k = Big(q, out high); if (k < 0) continue; Way1(q, out var tx, out var ty); double x = q.x / 10.0, y = q.y / 10.0, wide = q.d / 10.0, deep = q.w / 10.0; var kind = Kinds[k];
                 if (kind.Side) { double at = deep; deep = wide; wide = at; double a = tx; tx = ty; ty = -a; if (w.RoadGap(x - tx * deep, y - ty * deep, out _) < w.RoadGap(x + tx * deep, y + ty * deep, out _)) { tx = -tx; ty = -ty; } } // turned a quarter, towards the nearer road
-                var h = One(k, x, y, tx, ty, wide / kind.W, deep / kind.D); if (kind.Known) h.Sz = (h.Sx + h.Sd) / 2; if (kind.Landmark == "fuel_") h.Wall = Brand(q.n); h.Known = q; h.More = Math.Max(q.w, q.d) / 10.0 + 25; put(h); }
+                var h = One(k, x, y, tx, ty, wide / kind.W, deep / kind.D); if (kind.Known) h.Sz = high > 0 ? high : (h.Sx + h.Sd) / 2; if (kind.Landmark == "fuel_") h.Wall = Brand(q.n); h.Known = q; h.More = Math.Max(q.w, q.d) / 10.0 + 25; put(h); }
             foreach (var h in Named(w).Values) put(h);
             foreach (var q in w.Data.stops)
             {   // the platforms in the game are 18 to 90 m long: an entrance at each end, and as many bays between them as fit
