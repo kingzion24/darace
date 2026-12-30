@@ -23,19 +23,24 @@ def read(path):
     m = j['materials'][0]; pick = lambda t: pics[j['textures'][t['index']]['source']] if t else None; q = m['pbrMetallicRoughness']; return shapes, pick(q['baseColorTexture']), pick(m.get('normalTexture')), pick(q.get('metallicRoughnessTexture'))
 
 
-def pack(P, N, C, U, T):
+def pack(P, N, C, U, T, painted=0):   # painted: 255 where the game paints a colour of its own over the picture
     r = np.zeros(len(P), np.dtype([('p', '<i2', 3), ('n', 'i1', 3), ('c', 'u1', 4), ('u', '<f4', 2)])); r['p'] = np.round(np.stack([P[:, 0], P[:, 2], P[:, 1]], 1) * 500); r['n'] = np.round(np.clip(np.stack([N[:, 0], N[:, 2], N[:, 1]], 1), -1, 1) * 127)
-    r['c'][:, :3] = np.round(np.clip(srgb(C[:, :3]), 0, 1) * 255); r['c'][:, 3] = 0; r['u'] = np.stack([U[:, 0], 1 - U[:, 1]], 1)
+    r['c'][:, :3] = np.round(np.clip(srgb(C[:, :3]), 0, 1) * 255); r['c'][:, 3] = painted; r['u'] = np.stack([U[:, 0], 1 - U[:, 1]], 1)
     return struct.pack('<iiff', len(P), len(T), np.abs(P[:, 0]).max(), np.abs(P[:, 2]).max()) + r.tobytes() + T.astype('<u2').tobytes()
 def rough(g, name):   # flat, so only the roughness counts; glass is smooth, and that is where rooms light up at night
     m = np.full((*g.shape, 4), 255, np.uint8); m[..., :2] = 128; m[..., 2] = np.maximum(g, 28); Image.fromarray(m).save(f'{OUT}Surfaces/{name}_m.png')
 
-near, far, done = [], [], set(); sheet = np.full((512, 1024, 3), 150, np.uint8)
-for name, picture, light, at in ORDER:
-    shapes, colour, _, orm = read(f'{ROOT}/art/stations/{name}.glb'); s = next(iter(shapes.values())); near.append(pack(*s)); print(f'{name:20}{len(s[4]) // 3:5} triangles', end='')
-    if picture not in done: done.add(picture); colour.resize((1024, 1024), Image.LANCZOS).save(f'{OUT}Surfaces/{picture}.jpg', quality=88); rough(np.asarray(orm.resize((512, 512)))[..., 1], picture)
-    if not light: far.append(struct.pack('<iiff', 0, 0, 0, 0)); print(); continue
-    shapes, colour, _, _ = read(f'{ROOT}/art/stations/{name}_far.glb'); s = next(iter(shapes.values())); x, y = at % 4, at // 4; u = np.clip(s[3], 0.004, 0.996); s[3] = np.stack([(u[:, 0] + x) / 4, (u[:, 1] + y) / 2], 1)
-    sheet[y * 256:y * 256 + 256, x * 256:x * 256 + 256] = np.asarray(colour.resize((256, 256))); far.append(pack(*s)); print(f'{len(s[4]) // 3:6} far')
-for name, all in (('stations', near), ('stations_far', far)): open(f'{OUT}Models/{name}.bytes', 'wb').write(struct.pack('<i', len(all)) + b''.join(all))
-c = sheet.astype(int); glass = (c[..., 2] > c[..., 0] + 12) & (c.max(2) < 120); Image.fromarray(sheet).save(OUT + 'Surfaces/stationsfar.jpg', quality=88); rough(np.where(glass, 40, 215).astype(np.uint8), 'stationsfar')
+def build(order, art, far_picture, wide, high, size=lambda name: 1024):
+    """Writes the shapes (file and file_far are named after art) and the pictures. far_picture is cut in squares of 256, wide by high."""
+    near, far, done = [], [], set(); sheet = np.full((high * 256, wide * 256, 3), 150, np.uint8)
+    for name, picture, light, at in order:
+        shapes, colour, _, orm = read(f'{ROOT}/art/{art}/{name}.glb'); s = next(iter(shapes.values())); near.append(pack(*s)); print(f'{name:20}{len(s[4]) // 3:5} triangles', end='')
+        if picture not in done: done.add(picture); z = size(name); colour.resize((z, z), Image.LANCZOS).save(f'{OUT}Surfaces/{picture}.jpg', quality=88); rough(np.asarray(orm.resize((z // 2, z // 2)))[..., 1], picture)
+        if not light: far.append(struct.pack('<iiff', 0, 0, 0, 0)); print(); continue
+        shapes, colour, _, _ = read(f'{ROOT}/art/{art}/{name}_far.glb'); s = next(iter(shapes.values())); x, y = at % wide, at // wide; u = np.clip(s[3], 0.004, 0.996); s[3] = np.stack([(u[:, 0] + x) / wide, (u[:, 1] + y) / high], 1)
+        sheet[y * 256:y * 256 + 256, x * 256:x * 256 + 256] = np.asarray(colour.resize((256, 256))); far.append(pack(*s)); print(f'{len(s[4]) // 3:6} far')
+    for name, all in ((art, near), (art + '_far', far)): open(f'{OUT}Models/{name}.bytes', 'wb').write(struct.pack('<i', len(all)) + b''.join(all))
+    c = sheet.astype(int); glass = (c[..., 2] > c[..., 0] + 12) & (c.max(2) < 120); Image.fromarray(sheet).save(f'{OUT}Surfaces/{far_picture}.jpg', quality=88); rough(np.where(glass, 40, 215).astype(np.uint8), far_picture)
+
+
+if __name__ == '__main__': build(ORDER, 'stations', 'stationsfar', 4, 2)

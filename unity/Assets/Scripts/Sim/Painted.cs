@@ -60,7 +60,7 @@ namespace Darace.Sim
         /// <summary>The largest plain box inside a building, for what hides behind it (Skyline.cs): half its length and width, and its height.</summary>
         public static void Solid(World w, Building b, int seed, out double hw, out double hd, out double high)
         {
-            hw = b.W; hd = b.D; high = b.H; if (!Has(w, b)) return; high = 1e9; double less = 0.05; var all = Houses(w, b, seed); foreach (var q in all) if (q.Kit != null) { var t = HouseKit.Kits[q.Kit.Of]; high = Math.Min(high, (all.Count > 1 ? Math.Min(t.Solid, t.Beside) : t.Solid) * q.Kit.Sz); less = Math.Max(less, t.Inside * Math.Max(q.Kit.Sx, q.Kit.Sd)); } else { high = Math.Min(high, q.Top - (q.Kind == Kind.Terrace ? High : 0)); if (q.Kind == Kind.Corner) less = Math.Max(less, Cut(q.B) * 0.5); } hw = Math.Max(0.1, hw - less); hd = Math.Max(0.1, hd - less);
+            hw = b.W; hd = b.D; high = b.H; if (Stations.Stands(w, b)) { high = 0; return; } if (!Has(w, b)) return; high = 1e9; double less = 0.05; var all = Houses(w, b, seed); foreach (var q in all) if (q.Kit != null) { var t = HouseKit.Kits[q.Kit.Of]; high = Math.Min(high, (all.Count > 1 ? Math.Min(t.Solid, t.Beside) : t.Solid) * q.Kit.Sz); less = Math.Max(less, t.Inside * Math.Max(q.Kit.Sx, q.Kit.Sd)); } else { high = Math.Min(high, q.Top - (q.Kind == Kind.Terrace ? High : 0)); if (q.Kind == Kind.Corner) less = Math.Max(less, Cut(q.B) * 0.5); } hw = Math.Max(0.1, hw - less); hd = Math.Max(0.1, hd - less);
         }
         static double Cut(Building b) => Math.Min(2.2, Math.Min(b.W, b.D) * 0.55);
 

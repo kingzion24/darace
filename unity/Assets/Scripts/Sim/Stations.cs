@@ -4,35 +4,68 @@ using System.Collections.Generic;
 namespace Darace.Sim
 {
     /// <summary>
-    /// The mwendokasi stations, daladala stops, railway stations and bus terminals modelled in Blender (art/stations, turned into game files by tools/models/stations.py). They stand in the town the way the modelled houses do (Houses.cs): light far away, full close to the camera.
+    /// The mwendokasi stations, daladala stops, railway stations and bus terminals modelled in Blender (art/stations, turned into game files by tools/models/stations.py), and the other landmarks and the petrol stations (art/landmarks, tools/models/landmarks.py). They stand in the town the way the modelled houses do (Houses.cs): light far away, full close to the camera.
     /// Picture only. What of a daladala stop is solid is in Posts in World.cs.
     /// </summary>
     public static class Stations
     {
         /// <summary>false brings back the stations and buildings made in code (Landmarks.cs, KnownBuildings.cs).</summary>
         public static bool On = true;
-        /// <summary>In the order of ORDER in tools/models/stations.py: its picture, and for a landmark half its width and half its depth.</summary>
-        class Kind { public string Picture = "stops", Landmark; public double W, D; }
+        /// <summary>In the order of ORDER in tools/models/stations.py and then of ORDER in landmarks.py: its picture, and for a landmark half its width and half its depth. A Known one keeps its shape when it is made smaller or larger to fit its plan. Side: its long front looks sideways from the way the plan points.</summary>
+        class Kind { public string Picture = "stops", Landmark; public double W, D; public bool Known, Side; }
+        static Kind Place(string landmark, string picture, double w, double d, bool side = false) => new Kind { Landmark = landmark, Picture = picture, W = w, D = d, Known = true, Side = side };
         static readonly Kind[] Kinds =
         {
             new Kind(), new Kind(), new Kind(), new Kind(), new Kind(), new Kind(),
             new Kind { Landmark = "landmark_oldstation", Picture = "oldstation", W = 13, D = 7 }, new Kind { Landmark = "landmark_sgr", Picture = "sgr", W = 17, D = 15 }, new Kind { Landmark = "landmark_tazara", Picture = "tazara", W = 24, D = 8 },
             new Kind { Landmark = "landmark_magufuli", Picture = "magufuli", W = 30, D = 13 }, new Kind { Landmark = "landmark_mwenge", Picture = "mwenge", W = 30, D = 15 },
+            Place("landmark_askari", "askarimonument", 2.2, 2.2), Place("landmark_clocktower", "clocktower", 2.2, 2.2), Place("landmark_uhuru", "uhurumonument", 2.6, 2.6), Place("landmark_stjoseph", "stjoseph", 9, 16), Place("landmark_azania", "azaniafront", 9, 16), Place("landmark_stpeter", "stpeter", 16.4, 8.4, true), Place("landmark_kariakoo", "kariakoomarket", 11, 16), Place("landmark_stadium", "stadium", 27, 33),
+            Place("landmark_mkapatowers", "mkapatower", 7.4, 7.4), Place("landmark_pssf", "pspftower", 7.6, 6.8), Place("landmark_tpa", "tpatower", 5, 4), Place("landmark_jubilee", "jubileetowers", 10, 8), Place("landmark_airport", "airport", 46, 16), Place("landmark_millennium", "millenniumtowers", 14, 12), Place("landmark_eaclc", "eaclc", 49, 25), Place("landmark_mlimani", "mlimanicity", 40, 13.5),
+            Place("landmark_oceanroad", "oceanroad", 18.3, 8.6), Place("landmark_agakhan", "agakhan", 14.2, 9.6), Place("landmark_seacliff", "seacliff", 27, 12), Place("landmark_slipway", "slipway", 20, 10), Place("landmark_coco", "beachbar", 12, 9.7), Place("landmark_ferry", "ferryboat", 27.8, 6.6), Place("landmark_ferryterminal", "ferryterminal", 18, 9), Place("landmark_fishmarket", "fishmarket", 19, 11),
+            Place("landmark_ikulu", "statehouse", 29, 12.8), Place("landmark_jnicc", "jnicc", 31, 18.2), Place("landmark_hyatt", "hyatt", 27.8, 15), Place("landmark_porttower", "porttower", 10.8, 8), Place("fuel_", "petrolstation", 11, 8.5), Place("", "clinic", 10.4, 8), Place("", "hotel", 11.6, 8.2), Place("", "officetower", 9.5, 9),
         };
+        const int Own = 11; // from here on they are in landmarks.bytes
         public const int Entrance = 0, Bay = 1, Shelter = 2, Sign = 3, Seller = 4, Bench = 5;
         /// <summary>The model of an entrance: 4 m of platform and 4 m of ramp, half as wide as Half; one bay is 10 m long.</summary>
         const double Way = 8, Long = 10, Half = 1.4;
         public const double Floor = 0.9;
-        static int Of(string landmark) => On ? Array.FindIndex(Kinds, k => k.Landmark == landmark) : -1;
+        static int Of(string landmark) => !On ? -1 : landmark.StartsWith("fuel_", StringComparison.Ordinal) ? Array.FindIndex(Kinds, k => k.Landmark == "fuel_") : Array.FindIndex(Kinds, k => k.Landmark == landmark);
         /// <summary>Is this landmark one of the modelled ones? Then Landmarks.cs leaves it out.</summary>
         public static bool Has(SpotData q) => Of(q.n) >= 0;
         static void Way1(SpotData q, out double tx, out double ty) { double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty); tx = q.tx / l; ty = q.ty / l; }
+
+        // ---- hospitals, hotels and office towers that have a name on the map: one model each, made larger or smaller to fit the plan and the height of the real building ----
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<World, Dictionary<Building, HouseKit.Placed>> shared = new System.Runtime.CompilerServices.ConditionalWeakTable<World, Dictionary<Building, HouseKit.Placed>>(); static readonly double[] Tops = { 11.1, 25.8, 41.4 }; // how high the clinic, the hotel and the office tower are
+        static int Shared(string name)
+        { string n = name.ToLowerInvariant(); bool Has(string words) { foreach (var q in words.Split(' ')) if (n.Contains(q)) return true; return false; } return Has("hospital clinic dispensary") ? 0 : Has("hotel lodge") ? 1 : Has("tower plaza") ? 2 : -1; }
+        static Dictionary<Building, HouseKit.Placed> Named(World w)
+        {
+            if (shared.TryGetValue(w, out var o)) return o; o = new Dictionary<Building, HouseKit.Placed>(); int first = Array.FindIndex(Kinds, k => k.Picture == "clinic");
+            foreach (var q in w.Data.named)
+            {
+                int kind = Shared(q.n); if (kind < 0) continue; double x = q.x / 10.0, y = q.y / 10.0;
+                foreach (var b in w.Buildings)
+                {
+                    if (b.Behind || b.Style > 4 || o.ContainsKey(b) || Painted.Has(w, b)) continue; double dx = x - b.X, dy = y - b.Y, a = dx * b.Ux + dy * b.Uy, c = -dx * b.Uy + dy * b.Ux; if (Math.Abs(a) > b.W + 1.5 || Math.Abs(c) > b.D + 1.5) continue;
+                    // its front is the side with the name
+                    bool along = Math.Abs(a) - b.W > Math.Abs(c) - b.D; double e = (along ? a : c) < 0 ? -1 : 1, fx = along ? b.Ux * e : -b.Uy * e, fy = along ? b.Uy * e : b.Ux * e, wide = along ? b.D : b.W, deep = along ? b.W : b.D; var k = Kinds[first + kind]; double sx = wide / k.W, sd = deep / k.D, sz = b.H / Tops[kind], mid = Math.Sqrt(sx * sd);
+                    if (mid < 0.45 || sx / sd > 1.7 || sd / sx > 1.7 || sz / mid > 2.1 || sz / mid < 0.6) break; // it would look stretched: the building stays as it was
+                    o[b] = new HouseKit.Placed { Of = first + kind, Station = true, X = b.X, Y = b.Y, Fx = fx, Fy = fy, Sx = sx, Sd = sd, Sz = sz, On = b, More = 25 }; break;
+                }
+            }
+            return shared.GetValue(w, _ => o);
+        }
+        /// <summary>Does one of the shared models stand on the plan of this building? Then the town leaves the building out.</summary>
+        public static bool Stands(World w, Building b) => On && Named(w).ContainsKey(b);
 
         /// <summary>Adds everything modelled to the plan of the town. Each big building has a place of its own there, because it is seen in full from further away.</summary>
         public static void Plan(World w, Action<HouseKit.Placed> put)
         {
             if (!On) return; HouseKit.Placed One(int of, double x, double y, double fx, double fy, double sx = 1, double sd = 1) => new HouseKit.Placed { Of = of, Station = true, X = x, Y = y, Fx = fx, Fy = fy, Sx = sx, Sd = sd, Sz = 1 };
-            foreach (var q in w.Data.landmarks) { int k = Of(q.n); if (k < 0) continue; Way1(q, out var tx, out var ty); var h = One(k, q.x / 10.0, q.y / 10.0, tx, ty, q.d / 10.0 / Kinds[k].W, q.w / 10.0 / Kinds[k].D); h.Known = q; h.More = Math.Max(q.w, q.d) / 10.0 + 25; put(h); }
+            foreach (var q in w.Data.landmarks) { int k = Of(q.n); if (k < 0) continue; Way1(q, out var tx, out var ty); double x = q.x / 10.0, y = q.y / 10.0, wide = q.d / 10.0, deep = q.w / 10.0; var kind = Kinds[k];
+                if (kind.Side) { double at = deep; deep = wide; wide = at; double a = tx; tx = ty; ty = -a; if (w.RoadGap(x - tx * deep, y - ty * deep, out _) < w.RoadGap(x + tx * deep, y + ty * deep, out _)) { tx = -tx; ty = -ty; } } // turned a quarter, towards the nearer road
+                var h = One(k, x, y, tx, ty, wide / kind.W, deep / kind.D); if (kind.Known) h.Sz = (h.Sx + h.Sd) / 2; if (kind.Landmark == "fuel_") h.Wall = Brand(q.n); h.Known = q; h.More = Math.Max(q.w, q.d) / 10.0 + 25; put(h); }
+            foreach (var h in Named(w).Values) put(h);
             foreach (var q in w.Data.stops)
             {   // the platforms in the game are 18 to 90 m long: an entrance at each end, and as many bays between them as fit
                 Way1(q, out var tx, out var ty); double x = q.x / 10.0, y = q.y / 10.0, half = q.w / 10.0, wide = q.d / 10.0 / Half, room = 2 * half - 2 * Way; int bays = room < 4 ? 0 : Math.Max(1, (int)Math.Round(room / Long)); double end = bays == 0 ? 0 : half - Way, s = bays == 0 ? half / Way : 1;
@@ -59,9 +92,14 @@ namespace Darace.Sim
             }
         }
 
-        static HouseKit.Shape[] near, far;
+        /// <summary>The colour of a petrol company, for the roof over its pumps.</summary>
+        static uint Brand(string n) { switch (n) { case "fuel_total": return 0xD8262CFF; case "fuel_puma": return 0xC4161CFF; case "fuel_engen": return 0x1C3F94FF; case "fuel_gbp": return 0x1F7A3AFF; case "fuel_lake": return 0x1B62B0FF; case "fuel_camel": return 0xE8A81EFF; case "fuel_oilcom": return 0xE86A1EFF; case "fuel_meru": return 0x1F6A40FF; default: return 0x2F7D4CFF; } }
+
+        static HouseKit.Shape[] near, far, ownNear, ownFar;
         /// <summary>Adds one of them to a mesh, full or light.</summary>
         public static void Build(World w, SurfaceSet set, HouseKit.Placed h, bool full)
-        { var s = (full ? near ??= HouseKit.Read("stations") : far ??= HouseKit.Read("stations_far"))[h.Of]; if (s.Points == 0) return; if (h.Known != null) set.Foot.Hold(w.FloorOf(h.Known)); HouseKit.Add(set.On(full ? Kinds[h.Of].Picture : "stationsfar"), s, h); set.Foot.Follow(); }
+        {
+            bool own = h.Of >= Own; var s = own ? (full ? ownNear ??= HouseKit.Read("landmarks") : ownFar ??= HouseKit.Read("landmarks_far"))[h.Of - Own] : (full ? near ??= HouseKit.Read("stations") : far ??= HouseKit.Read("stations_far"))[h.Of]; if (s.Points == 0) return; if (h.Known != null) set.Foot.Hold(w.FloorOf(h.Known)); else if (h.On != null) set.Foot.Hold(w.FloorOf(h.On)); HouseKit.Add(set.On(full ? Kinds[h.Of].Picture : own ? "landmarksfar" : "stationsfar"), s, h); set.Foot.Follow();
+        }
     }
 }

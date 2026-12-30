@@ -97,7 +97,7 @@ namespace Darace.Sim
             foreach (int at in block)
             {
                 if (at < 0) { var known = w.Data.landmarks[-1 - at]; set.Foot.Hold(w.FloorOf(known)); Landmarks.Build(set, known, w); set.Foot.Follow(); continue; }
-                var b = w.Buildings[at]; set.Foot.Hold(w.FloorOf(b)); int seed = at + 1; if (Painted.Has(w, b)) { Painted.Raise(w, set, b, seed); continue; } var c = Corners(b); double t = 0.88 + 0.12 * Rnd(seed); uint col = b.Style == 12 || b.Style == 13 ? Grey(0.9 + 0.1 * Rnd(seed), 0.02) : b.Style == 4 || b.Style == 5 || b.Style == 6 ? Grey(t, (Rnd(seed + 5000) - 0.5) * 0.07) : Paint(seed, t);
+                var b = w.Buildings[at]; if (Stations.Stands(w, b)) continue; set.Foot.Hold(w.FloorOf(b)); int seed = at + 1; if (Painted.Has(w, b)) { Painted.Raise(w, set, b, seed); continue; } var c = Corners(b); double t = 0.88 + 0.12 * Rnd(seed); uint col = b.Style == 12 || b.Style == 13 ? Grey(0.9 + 0.1 * Rnd(seed), 0.02) : b.Style == 4 || b.Style == 5 || b.Style == 6 ? Grey(t, (Rnd(seed + 5000) - 0.5) * 0.07) : Paint(seed, t);
                 bool close = !b.Behind || w.RoadGap(b.X, b.Y, out _) < Math.Max(b.W, b.D) + 9; // near enough to a road to see the foot of its walls
                 for (int k = 0; k < 4; k++)
                 {
@@ -140,7 +140,7 @@ namespace Darace.Sim
         public static Dictionary<long, List<Action<SurfaceSet>>> Details(World w)
         {
             var o = new Dictionary<long, List<Action<SurfaceSet>>>(); void At(double x, double y, Action<SurfaceSet> make) { long k = Models.Block(x, y, Near); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<Action<SurfaceSet>>(); l.Add(make); }
-            for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; int seed = i + 1; At(b.X, b.Y, s => { Planted(s, b); if (Painted.Has(w, b) && b.Behind) { s.Foot.Hold(w.FloorOf(b)); Painted.Dress(w, s, b, seed); s.Foot.Follow(); } if (b.Behind) return; Dress(w, s, b, seed); StreetKit.Fronts(w, s, b, seed); }); }
+            for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; int seed = i + 1; At(b.X, b.Y, s => { Planted(s, b); if (Painted.Has(w, b) && b.Behind) { s.Foot.Hold(w.FloorOf(b)); Painted.Dress(w, s, b, seed); s.Foot.Follow(); } if (b.Behind || Stations.Stands(w, b)) return; Dress(w, s, b, seed); StreetKit.Fronts(w, s, b, seed); }); }
             for (int i = 0; i < w.Strips.Length; i++) Roadside(w, i, At);
             Models.Street(w, At); return o;
         }
