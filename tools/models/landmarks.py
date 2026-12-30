@@ -5,7 +5,8 @@ python3 tools/models/landmarks.py ; needs numpy and Pillow. It prints what to wr
 import numpy as np, stations as s
 # the order here is the order of the landmarks in Kinds in Sim/Stations.cs
 ORDER = ['AskariMonument', 'ClockTower', 'UhuruMonument', 'StJoseph', 'AzaniaFront', 'StPeter', 'KariakooMarket', 'Stadium', 'MkapaTower', 'PspfTower', 'TpaTower', 'JubileeTowers', 'Airport', 'MillenniumTowers', 'Eaclc', 'MlimaniCity', 'OceanRoad', 'AgaKhan', 'SeaCliff', 'Slipway', 'BeachBar',
-         'FerryBoat', 'FerryTerminal', 'FishMarket', 'StateHouse', 'Jnicc', 'Hyatt', 'PortTower', 'PetrolStation', 'Clinic', 'Hotel', 'OfficeTower', 'Villa']
+         'FerryBoat', 'FerryTerminal', 'FishMarket', 'StateHouse', 'Jnicc', 'Hyatt', 'PortTower', 'PetrolStation', 'Clinic', 'Hotel', 'OfficeTower', 'Villa',
+         'OldBoma', 'CityHall', 'OldPostOffice', 'AtimanHouse', 'RitaTower', 'JohariRotana', 'HarbourView', 'ZanzibarFerry', 'NbcHouse', 'NewAfrica']
 SMALL = {'ClockTower', 'UhuruMonument', 'BeachBar'}
 QUARTER = {'AskariMonument': 0.0, 'ClockTower': 0.25, 'UhuruMonument': 0.5, 'BeachBar': 0.75}   # these small ones share the first square of the light picture
 plain, reads = s.pack, s.read; now = ''
@@ -18,4 +19,4 @@ def pack(P, N, C, U, T):
     k = 0.5 if np.abs(P).max() > 65 else 1; P = P * k; print(f'  W = {np.abs(P[:, 0]).max():.1f}, D = {np.abs(P[:, 2]).max():.1f}, high {P[:, 1].max():.1f}', end=''); return plain(P, N, C, U, T, paint)
 
 
-if __name__ == '__main__': s.pack, s.read = pack, read; rest = [n for n in ORDER if n not in QUARTER]; s.build([(n, n.lower(), 1, QUARTER[n] if n in QUARTER else 1 + rest.index(n)) for n in ORDER], 'landmarks', 'landmarksfar', 8, 4, lambda n: 512 if n in SMALL else 1024)
+if __name__ == '__main__': s.pack, s.read = pack, read; rest = [n for n in ORDER if n not in QUARTER]; s.build([(n, n.lower(), 1, QUARTER[n] if n in QUARTER else 1 + rest.index(n)) for n in ORDER], 'landmarks', 'landmarksfar', 8, 5, lambda n: 512 if n in SMALL else 1024)

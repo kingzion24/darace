@@ -14,7 +14,9 @@ namespace Darace.Sim
         public static bool Town(World w) => On && w.Routes[0].Id == Trip;
         public static bool Near(World w, double x, double y) => Town(w) && (x - X) * (x - X) + (y - Y) * (y - Y) < R * R;
         /// <summary>Is this one of the houses, flats, shops and offices of the trial street? Halls, containers, mosques and churches keep their look.</summary>
-        public static bool Has(World w, Building b) => (b.Style <= 4 || b.Style == 9) && Near(w, b.X, b.Y);
+        public static bool Trial(World w, Building b) => (b.Style <= 4 || b.Style == 9) && Near(w, b.X, b.Y);
+        /// <summary>The same, or a building at Posta or Kariakoo that a modelled house stands for, on every other trip.</summary>
+        public static bool Has(World w, Building b) => Trial(w, b) || Modelled(w).ContainsKey(b);
 
         const double Ground = TownMesh.Ground, High = 3; const uint White = 0xFFFFFFFF, Trim = 0xF3E6CFFF, Maroon = 0x7A5254FF, Earth = 0xC98A5EFF;
         /// <summary>Paints of Dar's walls: mint, coral, ochre, cream, terracotta, sky, sand, rose, white, sea green.</summary>
@@ -33,7 +35,7 @@ namespace Darace.Sim
         /// <summary>A long building becomes a row of houses, each with its own height and colour.</summary>
         static List<House> Houses(World w, Building b, int seed)
         {
-            if (town != w) { all = new List<House>[w.Buildings.Length]; town = w; } if (all[seed - 1] != null) return all[seed - 1]; var o = new List<House>(); bool named = false; double sign = 0;
+            if (!Trial(w, b)) return Modelled(w)[b]; if (town != w) { all = new List<House>[w.Buildings.Length]; town = w; } if (all[seed - 1] != null) return all[seed - 1]; var o = new List<House>(); bool named = false; double sign = 0;
             if (!b.Behind) foreach (var n in w.Data.named) { double dx = n.x / 10.0 - b.X, dy = n.y / 10.0 - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + 1.5 && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + 1.5) { named = true; sign = Math.Max(sign, n.z / 10.0 + 0.7); } } // its name is written on the wall, some high up
             bool along = b.W >= b.D; double L = Math.Max(b.W, b.D), S = Math.Min(b.W, b.D); int need = sign < Ground ? 1 : 1 + (int)Math.Ceiling((sign - Ground) / High); bool tower = need > 2; int lots = tower ? 1 : Math.Max(1, Math.Min(b.Behind ? 3 : 5, (int)Math.Round(2 * L / (b.Behind ? 11 : 9)))); int real = b.H < 6.3 ? 1 : b.H < 8.5 ? 2 : b.H < 11.5 ? 3 : 4, last = -1;
             for (int k = 0; k < lots; k++)
@@ -50,6 +52,49 @@ namespace Darace.Sim
                 h.Kit = new HouseKit.Placed { Of = kit, X = q.X, Y = q.Y, Fx = fx, Fy = fy, Sx = sx, Sd = sd, Sz = sz, Wall = h.Col, Trim = t.Trim[Pick(h.Seed + 73, t.Trim.Length)], On = b }; q.H = t.Tops * sz;
             }
             return all[seed - 1] = o;
+        }
+        // ---- Posta and Kariakoo on every trip: the houses, flats and towers modelled in Blender stand on the plans of the map, as high as the real buildings. Road, leaves and light stay as they are ----
+        /// <summary>The parts of town that have them: middle and how far they reach, in metres of the game. Kariakoo round the market, and Posta from the SGR station to the ferries and Askari.</summary>
+        static readonly double[][] Parts = { new[] { -190.0, -2300, 330 }, new[] { 376.0, -2239, 360 } };
+        class Part { public Dictionary<Building, List<House>> Of = new Dictionary<Building, List<House>>(); public Dictionary<SpotData, HouseKit.Placed> Names = new Dictionary<SpotData, HouseKit.Placed>(); }
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<World, Part> parts = new System.Runtime.CompilerServices.ConditionalWeakTable<World, Part>();
+        static Dictionary<Building, List<House>> Modelled(World w) => On && Kits ? PartOf(w).Of : none; static readonly Dictionary<Building, List<House>> none = new Dictionary<Building, List<House>>();
+        static Part PartOf(World w)
+        {
+            if (parts.TryGetValue(w, out var o)) return o; o = new Part(); if (Town(w)) return parts.GetValue(w, _ => o);
+            for (int i = 0; i < w.Buildings.Length; i++)
+            {
+                var b = w.Buildings[i]; if (b.Style > 4 && b.Style != 9 || !Array.Exists(Parts, p => (b.X - p[0]) * (b.X - p[0]) + (b.Y - p[1]) * (b.Y - p[1]) < p[2] * p[2]) || Stations.Stands(w, b)) continue;
+                var names = new List<SpotData>(); if (!b.Behind) foreach (var n in w.Data.named) { double dx = n.x / 10.0 - b.X, dy = n.y / 10.0 - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + 0.9 && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + 0.9) names.Add(n); }
+                double L = Math.Max(b.W, b.D); int most = names.Count > 0 && L < 9 ? 1 : Math.Max(1, Math.Min(7, (int)Math.Round(2 * L / (b.H > 14 ? 12 : b.H < 4.5 ? 10 : 8.6)))), seed = i + 1; List<House> list = null;
+                foreach (int lots in new[] { most, most + 1, most - 1, most + 2 }) if (list == null && lots > 0) list = Row(w, b, seed, lots, names);
+                if (list == null) continue; o.Of[b] = list; foreach (var n in names) { HouseKit.Placed by = null; double near = 1e9; foreach (var h in list) { double dx = n.x / 10.0 - h.B.X, dy = n.y / 10.0 - h.B.Y, d = dx * dx + dy * dy; if (d < near) { near = d; by = h.Kit; } } o.Names[n] = by; }
+            }
+            return parts.GetValue(w, _ => o);
+        }
+        /// <summary>So many modelled houses side by side on the plan of a building; null when one of them would look stretched.</summary>
+        static List<House> Row(World w, Building b, int seed, int lots, List<SpotData> names)
+        {
+            bool along = b.W >= b.D; double L = Math.Max(b.W, b.D), S = Math.Min(b.W, b.D); int last = -1; var list = new List<House>();
+            for (int k = 0; k < lots; k++)
+            {
+                int id = seed + k * 1777; double half = L / lots, at = -L + (2 * k + 1) * half; int c = Pick(id + 5000, Paints.Length); if (c == last) c = (c + 3) % Paints.Length; last = c;
+                var q = new Building { X = b.X + (along ? b.Ux : -b.Uy) * at, Y = b.Y + (along ? b.Uy : b.Ux) * at, Ux = b.Ux, Uy = b.Uy, W = along ? half : S, D = along ? S : half, H = b.H, Style = b.Style, Behind = b.Behind }; double best = 1e9, fx = 0, fy = 0; bool across = false;
+                for (int j = 0; j < 4; j++)
+                {   // the front looks at the side with the name, else at the nearest road that no other house stands before
+                    bool side = j % 2 == 1; double e = j < 2 ? 1 : -1, nx = e * (side ? q.Ux : -q.Uy), ny = e * (side ? q.Uy : q.Ux), off = side ? q.W : q.D, gap = w.RoadGap(q.X + nx * (off + 1.2), q.Y + ny * (off + 1.2), out _) + (TownMesh.Built(w, q.X + nx * (off + 1.2), q.Y + ny * (off + 1.2)) ? 60 : 0);
+                    foreach (var n in names) { double l = Math.Sqrt((double)n.tx * n.tx + (double)n.ty * n.ty); if (-(n.tx * nx + n.ty * ny) > 0.9 * l) gap -= 100; } if (gap < best) { best = gap; fx = nx; fy = ny; across = side; }
+                }
+                double wide = across ? q.D : q.W, deep = across ? q.W : q.D; int kit = HouseKit.PickHigh(wide, deep, b.H, Rnd(id + 71), out double sz); if (kit < 0) return null; var t = HouseKit.Kits[kit];
+                q.H = t.Tops * sz; list.Add(new House { Seed = id, Floors = 1, Kind = Kind.Flats, Col = kit == HouseKit.Glass ? Mix(Paints[c], White, 0.75) : t.Body > 20 ? Mix(Paints[c], 0xFFF4E0FF, 0.45) : Mix(Paints[c], 0xFFF4E0FF, 0.22), B = q, Kit = new HouseKit.Placed { Of = kit, X = q.X, Y = q.Y, Fx = fx, Fy = fy, Sx = wide / t.W, Sd = deep / t.D, Sz = sz, Trim = t.Trim[Pick(id + 73, t.Trim.Length)], On = b } }); list[k].Kit.Wall = list[k].Col;
+            }
+            return list;
+        }
+        /// <summary>A name on a wall that a modelled house now stands for hangs before its balconies and over its awnings, as shops there do it.</summary>
+        public static void Hang(World w, SpotData q, double high, ref double x, ref double y, ref double z)
+        {
+            if (!On || !Kits || !PartOf(w).Names.TryGetValue(q, out var h)) return; double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), nx = -q.tx / l, ny = -q.ty / l; var t = HouseKit.Kits[h.Of]; bool front = nx * h.Fx + ny * h.Fy > 0.9; double off = front ? t.D * h.Sd : Math.Abs(nx * h.Fx + ny * h.Fy) > 0.9 ? t.D * h.Sd : t.W * h.Sx, now = (x - h.X) * nx + (y - h.Y) * ny;
+            double more = off + (front ? t.Out * h.Sd : 0.3) - now; x += nx * more; y += ny * more; if (z < 9 || z > t.Body * h.Sz) z = t.Sign * h.Sz + high;
         }
         /// <summary>Is the building drawn as a walled yard, or with a modelled house that has its own shop front? Then nothing more is put before it.</summary>
         public static bool Yard(World w, Building b, int seed) => Has(w, b) && Houses(w, b, seed).Exists(h => h.Kit != null || h.Kind == Kind.Yard);

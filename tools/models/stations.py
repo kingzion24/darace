@@ -41,6 +41,7 @@ def build(order, art, far_picture, wide, high, size=lambda name: 1024):
         if side == 128: q = int(at * 4) % 4; x += q % 2 * 128; y += q // 2 * 128
         u = np.clip(s[3], 0.004, 0.996); s[3] = np.stack([(u[:, 0] * side + x) / wide / 256, (u[:, 1] * side + y) / high / 256], 1); sheet[y:y + side, x:x + side] = np.asarray(colour.resize((side, side))); far.append(pack(*s)); print(f'{len(s[4]) // 3:6} far')
     for name, all in ((art, near), (art + '_far', far)): open(f'{OUT}Models/{name}.bytes', 'wb').write(struct.pack('<i', len(all)) + b''.join(all))
+    sheet = np.asarray(Image.fromarray(sheet).resize((wide * 256, 2 ** round(np.log2(high * 256))), Image.LANCZOS))   # the sides must be powers of two
     c = sheet.astype(int); glass = (c[..., 2] > c[..., 0] + 12) & (c.max(2) < 120); Image.fromarray(sheet).save(f'{OUT}Surfaces/{far_picture}.jpg', quality=88); rough(np.where(glass, 40, 215).astype(np.uint8), far_picture)
 
 

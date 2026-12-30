@@ -8,7 +8,7 @@ import io, json, os, struct, numpy as np
 from PIL import Image
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'); OUT = ROOT + '/unity/Assets/Resources/'
 # the order here is the order of Kit in Sim/Houses.cs
-ORDER = ['CornerFlats', 'DukaRow', 'KariakooShophouse', 'MarketStalls', 'MasakiHouse', 'Mosque', 'PostaOldHouse', 'PostaTower', 'RedRoofHouse', 'SlabFlats', 'SwahiliHouse', 'Unfinished', 'YellowShop']
+ORDER = ['CornerFlats', 'DukaRow', 'KariakooShophouse', 'MarketStalls', 'MasakiHouse', 'Mosque', 'PostaOldHouse', 'PostaTower', 'RedRoofHouse', 'SlabFlats', 'SwahiliHouse', 'Unfinished', 'YellowShop', 'FlatsTower', 'GlassTower', 'OfficeBlock']
 KIND = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}; WIDE = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 srgb = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 0) ** (1 / 2.4) - .055)
 

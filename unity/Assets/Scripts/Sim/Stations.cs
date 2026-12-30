@@ -23,6 +23,7 @@ namespace Darace.Sim
             Place("landmark_mkapatowers", "mkapatower", 7.4, 7.4), Place("landmark_pssf", "pspftower", 7.6, 6.8), Place("landmark_tpa", "tpatower", 5, 4), Place("landmark_jubilee", "jubileetowers", 10, 8), Place("landmark_airport", "airport", 46, 16), Place("landmark_millennium", "millenniumtowers", 14, 12), Place("landmark_eaclc", "eaclc", 49, 25), Place("landmark_mlimani", "mlimanicity", 40, 13.5),
             Place("landmark_oceanroad", "oceanroad", 18.3, 8.6), Place("landmark_agakhan", "agakhan", 14.2, 9.6), Place("landmark_seacliff", "seacliff", 27, 12), Place("landmark_slipway", "slipway", 20, 10), Place("landmark_coco", "beachbar", 8.6, 6.6), Place("harbour_ferry", "ferryboat", 27.8, 6.6, true), Place("landmark_ferry", "ferryterminal", 18, 9), Place("landmark_fishmarket", "fishmarket", 19, 11),
             Place("landmark_ikulu", "statehouse", 29, 12.8), Place("landmark_jnicc", "jnicc", 31, 18.2), Place("landmark_hyatt", "hyatt", 27.8, 15), Place("landmark_harbourtower", "porttower", 10.8, 8), Place("fuel_", "petrolstation", 11, 8.5), Place("", "clinic", 10.4, 8), Place("", "hotel", 11.6, 8.2), Place("", "officetower", 9.5, 9), Place("", "villa", 11.6, 9.6),
+            Place("landmark_boma", "oldboma", 7, 4.4), Place("landmark_cityhall", "cityhall", 12.2, 6.2), Place("landmark_oldpost", "oldpostoffice", 14.7, 5), Place("landmark_atiman", "atimanhouse", 7.4, 5.4), Place("landmark_rita", "ritatower", 9.4, 9), Place("landmark_rotana", "joharirotana", 12.2, 9.2), Place("landmark_harbourview", "harbourview", 9.6, 7.2), Place("landmark_zanzibar", "zanzibarferry", 16, 6.2), Place("landmark_nbc", "nbchouse", 13, 7.8), Place("landmark_newafrica", "newafrica", 14.4, 10.4),
         };
         const int Own = 11; // from here on they are in landmarks.bytes
         public const int Entrance = 0, Bay = 1, Shelter = 2, Sign = 3, Seller = 4, Bench = 5;
@@ -53,7 +54,7 @@ namespace Darace.Sim
                 int kind = Shared(q.n); if (kind < 0) continue; double x = q.x / 10.0, y = q.y / 10.0;
                 foreach (var b in w.Buildings)
                 {
-                    if (b.Behind || b.Style > 4 || o.ContainsKey(b) || Painted.Has(w, b)) continue; double dx = x - b.X, dy = y - b.Y, a = dx * b.Ux + dy * b.Uy, c = -dx * b.Uy + dy * b.Ux; if (Math.Abs(a) > b.W + 1.5 || Math.Abs(c) > b.D + 1.5) continue;
+                    if (b.Behind || b.Style > 4 || o.ContainsKey(b) || Painted.Trial(w, b)) continue; double dx = x - b.X, dy = y - b.Y, a = dx * b.Ux + dy * b.Uy, c = -dx * b.Uy + dy * b.Ux; if (Math.Abs(a) > b.W + 1.5 || Math.Abs(c) > b.D + 1.5) continue;
                     // its front is the side with the name
                     bool along = Math.Abs(a) - b.W > Math.Abs(c) - b.D; double e = (along ? a : c) < 0 ? -1 : 1, fx = along ? b.Ux * e : -b.Uy * e, fy = along ? b.Uy * e : b.Ux * e, wide = along ? b.D : b.W, deep = along ? b.W : b.D; var k = Kinds[first + kind]; double sx = wide / k.W, sd = deep / k.D;
                     if (!Fits(kind, sx, sd, b.H, out var sz)) break; // it would look stretched: the building stays as it was

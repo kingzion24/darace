@@ -11,21 +11,23 @@ namespace Darace.Sim
     {
         /// <summary>The town is swapped between full and light houses in squares of this size, in metres.</summary>
         public const double Cell = 40;
-        /// <summary>One modelled house: half its width and half its depth at the walls, and, for what hides behind it (Skyline.cs), how high it is solid and how far the solid part lies inside the walls, because of open verandas and balconies. Beside: how high no gap is left between it and a neighbour on the same plan. Tops: how high it is drawn, for the camera. Trim: what its awning or roof may be painted with.</summary>
-        public class Kit { public string Name; public double W, D, Solid, Inside, Tops, Beside = 99; public uint[] Trim; }
+        /// <summary>One modelled house: half its width and half its depth at the walls, and, for what hides behind it (Skyline.cs), how high it is solid and how far the solid part lies inside the walls, because of open verandas and balconies. Beside: how high no gap is left between it and a neighbour on the same plan. Tops: how high it is drawn, for the camera. Body: how high its walls are. Out and Sign: where a name hangs, how far before its front and how high its lower edge. Trim: what its awning or roof may be painted with.</summary>
+        public class Kit { public string Name; public double W, D, Solid, Inside, Tops, Beside = 99, Body, Out = 1.2, Sign = 3.3; public uint[] Trim; }
         static readonly uint[] Cloth = { 0x2F9C82FF, 0xD9572FFF, 0x3E6FB0FF, 0xE0A02EFF, 0xB8443CFF }, Tiles = { 0xC4482AFF, 0xB25A3AFF, 0x9C4A3CFF }, Doors = { 0x3F8A64FF, 0x3A6FA0FF, 0xA8583AFF };
         /// <summary>In the order of ORDER in tools/models/houses.py.</summary>
         public static readonly Kit[] Kits =
         {
-            new Kit { Name = "CornerFlats", W = 4, D = 3.5, Solid = 11.5, Inside = 1.4, Tops = 15.1, Trim = Cloth }, new Kit { Name = "DukaRow", W = 5.11, D = 2.82, Solid = 2.2, Inside = 0.6, Tops = 4.3, Trim = Cloth },
-            new Kit { Name = "KariakooShophouse", W = 4, D = 3.5, Solid = 9, Inside = 1.6, Tops = 12.5, Trim = Cloth }, new Kit { Name = "MarketStalls", W = 4, D = 3.8, Solid = 0.3, Inside = 1, Tops = 3.1, Trim = Cloth },
-            new Kit { Name = "MasakiHouse", W = 4.6, D = 4.6, Solid = 0.3, Inside = 1.6, Tops = 9, Trim = Tiles }, new Kit { Name = "Mosque", W = 4.4, D = 3.8, Solid = 4, Inside = 0.6, Tops = 15.1, Trim = Doors },
-            new Kit { Name = "PostaOldHouse", W = 4.6, D = 4.2, Solid = 5.5, Inside = 2.1, Tops = 9.9, Trim = Tiles }, new Kit { Name = "PostaTower", W = 6, D = 5, Solid = 28, Inside = 2.7, Beside = 6, Tops = 36.5, Trim = Cloth },
-            new Kit { Name = "RedRoofHouse", W = 4.2, D = 3.6, Solid = 5.5, Inside = 1.6, Tops = 9.3, Trim = Cloth }, new Kit { Name = "SlabFlats", W = 6.6, D = 3.6, Solid = 14, Inside = 1.4, Tops = 17.5, Trim = Doors },
-            new Kit { Name = "SwahiliHouse", W = 5, D = 3.6, Solid = 2.4, Inside = 1.7, Tops = 6, Trim = Doors }, new Kit { Name = "Unfinished", W = 4, D = 3.5, Solid = 3, Inside = 0.6, Tops = 7.5, Trim = Doors },
-            new Kit { Name = "YellowShop", W = 4.2, D = 3.4, Solid = 3, Inside = 0.6, Tops = 4.4, Trim = Cloth },
+            new Kit { Name = "CornerFlats", W = 4, D = 3.5, Solid = 11.5, Inside = 1.4, Tops = 15.1, Body = 12.6, Out = 1.25, Sign = 3.3, Trim = Cloth }, new Kit { Name = "DukaRow", W = 5.11, D = 2.82, Solid = 2.2, Inside = 0.6, Tops = 4.3, Body = 3.6, Out = 0.25, Sign = 3.3, Trim = Cloth },
+            new Kit { Name = "KariakooShophouse", W = 4, D = 3.5, Solid = 9, Inside = 1.6, Tops = 12.5, Body = 9.8, Out = 1.25, Sign = 3.3, Trim = Cloth }, new Kit { Name = "MarketStalls", W = 4, D = 3.8, Solid = 0.3, Inside = 1, Tops = 3.1, Body = 3, Out = 0.3, Sign = 3, Trim = Cloth },
+            new Kit { Name = "MasakiHouse", W = 4.6, D = 4.6, Solid = 0.3, Inside = 1.6, Tops = 9, Body = 7, Out = 0.3, Sign = 3, Trim = Tiles }, new Kit { Name = "Mosque", W = 4.4, D = 3.8, Solid = 4, Inside = 0.6, Tops = 15.1, Body = 6, Out = 0.3, Sign = 3, Trim = Doors },
+            new Kit { Name = "PostaOldHouse", W = 4.6, D = 4.2, Solid = 5.5, Inside = 2.1, Tops = 9.9, Body = 7.3, Out = 0.3, Sign = 3.2, Trim = Tiles }, new Kit { Name = "PostaTower", W = 6, D = 5, Solid = 28, Inside = 2.7, Beside = 6, Tops = 36.5, Body = 28.6, Out = 0.4, Sign = 3.7, Trim = Cloth },
+            new Kit { Name = "RedRoofHouse", W = 4.2, D = 3.6, Solid = 5.5, Inside = 1.6, Tops = 9.3, Body = 7, Out = 1.2, Sign = 3.2, Trim = Cloth }, new Kit { Name = "SlabFlats", W = 6.6, D = 3.6, Solid = 14, Inside = 1.4, Tops = 17.5, Body = 15.8, Out = 1.2, Sign = 3.2, Trim = Doors },
+            new Kit { Name = "SwahiliHouse", W = 5, D = 3.6, Solid = 2.4, Inside = 1.7, Tops = 6, Body = 3.8, Out = 0.9, Sign = 2.9, Trim = Doors }, new Kit { Name = "Unfinished", W = 4, D = 3.5, Solid = 3, Inside = 0.6, Tops = 7.5, Body = 6.2, Out = 0.3, Sign = 3.1, Trim = Doors },
+            new Kit { Name = "YellowShop", W = 4.2, D = 3.4, Solid = 3, Inside = 0.6, Tops = 4.4, Body = 4.1, Out = 0.3, Sign = 3.2, Trim = Cloth },
+            new Kit { Name = "FlatsTower", W = 5, D = 4.2, Solid = 27, Inside = 1.4, Tops = 31, Body = 28.5, Out = 1.2, Sign = 3.6, Trim = Cloth }, new Kit { Name = "GlassTower", W = 6.4, D = 5.6, Solid = 48.5, Inside = 1.2, Tops = 53, Beside = 6, Body = 49.5, Out = 0.4, Sign = 3.6, Trim = Cloth },
+            new Kit { Name = "OfficeBlock", W = 7, D = 4.6, Solid = 22.5, Inside = 1.7, Tops = 26, Body = 23.5, Out = 0.75, Sign = 3.9, Trim = Doors },
         };
-        const int Corner = 0, Duka = 1, Shophouse = 2, Old = 6, Tower = 7, RedRoof = 8, Slab = 9, Swahili = 10, Bare = 11, Shop = 12;
+        const int Corner = 0, Duka = 1, Shophouse = 2, Old = 6, Tower = 7, RedRoof = 8, Slab = 9, Swahili = 10, Bare = 11, Shop = 12, Flats = 13, Offices = 15; public const int Glass = 14;
         /// <summary>Which houses suit a building of 1, 2, 3 or 4 and more floors. The more often one is named, the more often it is taken.</summary>
         static readonly int[][] Suits = { new[] { Shop, Duka, Swahili, Shop, Swahili, Duka }, new[] { Old, RedRoof, Swahili, Bare, RedRoof, Old, Shop }, new[] { Shophouse, Old, RedRoof, Shophouse, Bare }, new[] { Shophouse, Corner, Slab, Shophouse, RedRoof, Corner } };
         const double Narrow = 0.68, Wide = 1.45, Askew = 1.6;
@@ -37,6 +39,19 @@ namespace Darace.Sim
         {
             bool Fits(int k) { double a = w / Kits[k].W, b = d / Kits[k].D; return a > Narrow && a < Wide && b > Narrow && b < Wide && a / b < Askew && b / a < Askew; }
             if (tower && Fits(Tower)) return Tower; var from = Suits[Math.Max(1, Math.Min(4, floors)) - 1]; int first = (int)(chance * from.Length) % from.Length; for (int i = 0; i < from.Length; i++) { int k = from[(first + i) % from.Length]; if (Fits(k)) return k; } return -1;
+        }
+
+        static readonly int[] Any = { Corner, Duka, Shophouse, Old, Tower, RedRoof, Slab, Swahili, Bare, Shop, Flats, Glass, Offices, Shophouse, Corner, RedRoof };
+        /// <summary>The house for a plan and a building as high as the real one; sz is how much it is stretched upwards. -1 when none fits.</summary>
+        public static int PickHigh(double w, double d, double high, double chance, out double sz)
+        {
+            sz = 1; int first = (int)(chance * Any.Length) % Any.Length, best = -1; double least = 1e9;
+            for (int i = 0; i < Any.Length; i++)
+            {
+                int k = Any[(first + i) % Any.Length]; var t = Kits[k]; double a = w / t.W, b = d / t.D, up = Math.Min(high / t.Body, k == Glass ? 1.7 : 99); if (a < 0.5 || a > 1.65 || b < 0.4 || b > 1.75 || a / b > 2.4 || b / a > 2 || up < 0.62 || up > (k == Glass ? 1.7 : 1.45)) continue;
+                double off = Math.Max(0, Math.Max(up, 1 / up) - 1.18) + Math.Max(0, Math.Max(a / b, b / a) - 1.35) + Math.Max(0, 0.65 - Math.Min(a, b)); if (off < least) { least = off; best = k; sz = up; } if (off == 0) break; // the first that fits well, by chance, else the one stretched least
+            }
+            return best;
         }
 
         // ---- the shapes ----
@@ -72,7 +87,7 @@ namespace Darace.Sim
         public static Dictionary<long, List<Placed>> Plan(World w)
         {
             var o = new Dictionary<long, List<Placed>>(); void Put(Placed h) { long k = Models.Block(h.X, h.Y, Cell); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<Placed>(); l.Add(h); }
-            Stations.Plan(w, Put); if (Painted.Town(w)) for (int i = 0; i < w.Buildings.Length; i++) if (Painted.Has(w, w.Buildings[i])) foreach (var h in Painted.Modelled(w, w.Buildings[i], i + 1)) Put(h); return o;
+            Stations.Plan(w, Put); for (int i = 0; i < w.Buildings.Length; i++) if (Painted.Has(w, w.Buildings[i])) foreach (var h in Painted.Modelled(w, w.Buildings[i], i + 1)) Put(h); return o;
         }
     }
 }
