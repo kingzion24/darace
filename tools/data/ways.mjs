@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 // The trips: from one place everybody knows to another, 3 to 5 minutes for a fair driver on the quicker roads. That is five to nine real kilometres, less where
 // the streets are full. The first thing you see tells you where you are, so every start is right beside its landmark.
 // suggest: the road the game suggests, 1 to 3, where the usual one would be the quickest once there is traffic; it must never be that.
-// area: the part of town it is listed under in the menu. join: from here to the end there is only one sensible road, so the ways differ before it.
+// area: the part of town it is listed under in the menu. stop: the finish, where it is not at a point of the road: on the last stretch before b. join: from here to the end there is only one sensible road, so the ways differ before it.
 const ASKARI = [39.28985, -6.81690], KARIAKOO = [39.274604, -6.819732], OCEAN_ROAD = [39.29565, -6.8105], STADIUM = [39.27158, -6.8532], MILLENNIUM = [39.2446, -6.7760], MLIMANI = [39.22109, -6.77396], UBUNGO = [39.2115, -6.7921], TAZARA = [39.2445, -6.8455], NYERERE_BRIDGE = [39.3027, -6.85935], TABATA = [39.2310, -6.8253], KIMARA = [39.166879, -6.787253];
 const races = [
   { id: 'posta-stadium', area: 'Town', from: 'Posta', to: 'Mkapa Stadium', a: ASKARI, b: STADIUM },
@@ -27,7 +27,7 @@ const races = [
   { id: 'millennium-mbezi', area: 'Bagamoyo', from: 'Millennium Towers', to: 'Mbezi Beach', a: MILLENNIUM, b: [39.2071, -6.7008],
     via: [[], [[39.2348, -6.7742], [39.2282, -6.7674]], [[39.2375, -6.7427], [39.2297, -6.7171]]] },
   { id: 'mlimani-kimara', area: 'Ubungo', from: 'Mlimani City', to: 'Kimara', a: MLIMANI, join: [39.1980, -6.79085], b: KIMARA }, // over the hills of Morogoro Road: Kibo, Baruti, Bucha
-  { id: 'kimara-magufuli', area: 'Ubungo', from: 'Kimara', to: 'Magufuli Terminal', a: KIMARA, b: [39.110137, -6.786567] },
+  { id: 'kimara-magufuli', area: 'Ubungo', from: 'Kimara', to: 'Magufuli Terminal', a: KIMARA, join: [39.110137, -6.786567], b: [39.105538, -6.788245], stop: [39.107999, -6.787344] }, // opposite the terminal. Its own road is reached by a flyover with two tight roundabouts, too hard to drive as a finish
   { id: 'ubungo-tabata', area: 'Ubungo', from: 'Ubungo', to: 'Tabata', a: UBUNGO, b: TABATA },
   { id: 'ocean-tabata', area: 'South', from: 'Ocean Road', to: 'Tabata', a: OCEAN_ROAD, b: TABATA },
   { id: 'sgr-mbagala', area: 'South', from: 'SGR Station', to: 'Mbagala', a: [39.2835, -6.8245], b: [39.26937, -6.90084] },
@@ -97,6 +97,7 @@ for (const r of races.filter(r => !some.length || some.includes(r.id))) {
     // named after the streets that only this way takes; the part it shares with another counts little
     const near = new Set(found.filter(g => g !== f).flatMap(g => resample(g.p, 6).flatMap(around))), mine = along(f, e => near.has(cellOf(e.mid)) ? 0.25 : 1), name = mine.filter((x, i) => i < 1 || i < 2 && x[1] > mine[0][1] * 0.3).map(x => x[0]).join(' and ');
     let { p, time } = f; if (J) { const t2 = search(j, t, () => 1); p = [...p, ...t2.p.slice(1)]; time += t2.time; }
+    if (r.stop) { const S = P(r.stop), a = p.at(-2), b = p.at(-1), k = ((S[0] - a[0]) * (b[0] - a[0]) + (S[1] - a[1]) * (b[1] - a[1])) / dist(a, b) ** 2; if (k <= 0 || k > 1) throw new Error(r.id + ': stop is not on the last stretch'); time -= dist(a, b) * (1 - k) / (PACE[f.used.at(-1).w.c] || 20); p = [...p.slice(0, -1), [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]]; }
     return { name, secs: Math.round(time), p: p.map(back) };
   });
   ways.forEach((w, i) => { w.name = CALL[r.id]?.[i] || w.name; }); out.push({ id: r.id, from: r.from, to: r.to, area: r.area, suggest: r.suggest, ways }); console.log(r.id, ways.map(w => `${w.name} ${(resample(w.p.map(P), 5).length * 5 / 500).toFixed(1)}km ${w.secs}s ${w.p.length}`));
