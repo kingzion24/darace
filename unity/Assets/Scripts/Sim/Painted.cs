@@ -5,11 +5,11 @@ namespace Darace.Sim
 {
     /// <summary>
     /// The painted look, tried on one trip first: the streets round the start at Kariakoo. Seen from the raised camera, the town there is made of small houses, each with its own shape, roof and colour: shops with iron roofs, flats with a terrace, corner houses, Swahili houses with a hipped roof, walled yards with a tree.
-    /// Picture only. Every house stands inside the plan of the building on the map, so the race and the score server never notice it; only the heights are ours, one to four floors. To try another street, change Trip and the circle; false in On brings back the old look.
+    /// Picture only. Every house stands inside the plan of the building on the map, so the race and the score server never notice it; only the heights are ours, one to four floors. To try another street, change Trip and the circle; false in On brings back the old look, false in Kits the houses built here instead of the ones modelled in Blender.
     /// </summary>
     public static class Painted
     {
-        public static bool On = true; const string Trip = "kariakoo-coco"; const double X = -190, Y = -2300, R = 330;
+        public static bool On = true, Kits = true; const string Trip = "kariakoo-coco"; const double X = -190, Y = -2300, R = 330;
         /// <summary>Is this the town of the trial street? Its road, paving, leaves and light are painted too, all along the race, because a change halfway would show.</summary>
         public static bool Town(World w) => On && w.Routes[0].Id == Trip;
         public static bool Near(World w, double x, double y) => Town(w) && (x - X) * (x - X) + (y - Y) * (y - Y) < R * R;
@@ -28,7 +28,7 @@ namespace Darace.Sim
 
         // ---- which houses stand on the plan of a building ----
         enum Kind { Shop, Flats, Corner, Terrace, Swahili, Yard }
-        class House { public Building B; public int Seed, Floors; public Kind Kind; public uint Col; public double Top => B.H; }
+        class House { public Building B; public int Seed, Floors; public Kind Kind; public uint Col; public HouseKit.Placed Kit; public double Top => B.H; } // Kit: a house modelled in Blender stands here instead (Houses.cs)
         static World town; static List<House>[] all;
         /// <summary>A long building becomes a row of houses, each with its own height and colour.</summary>
         static List<House> Houses(World w, Building b, int seed)
@@ -43,16 +43,24 @@ namespace Darace.Sim
                 int c = Pick(id + 5000, Paints.Length); if (c == last) c = (c + 3) % Paints.Length; last = c; if (kind == Kind.Swahili && c != 5) c = new[] { 3, 8, 6, 3 }[c % 4];
                 o.Add(new House { Seed = id, Floors = floors, Kind = kind, Col = Paints[c], B = new Building { X = b.X + (along ? b.Ux : -b.Uy) * at, Y = b.Y + (along ? b.Uy : b.Ux) * at, Ux = b.Ux, Uy = b.Uy, W = along ? half : S, D = along ? S : half, H = kind == Kind.Yard ? 1.9 : Ground + (floors - 1) * High, Style = b.Style, Behind = b.Behind } });
             }
+            if (Kits && !named) foreach (var h in o)
+            {   // a modelled house, where one fits: its front looks to the nearest road that no other house stands before
+                var q = h.B; double best = 1e9, fx = 0, fy = 0; bool across = false; for (int k = 0; k < 4; k++) { bool side = k % 2 == 1; double e = k < 2 ? 1 : -1, nx = e * (side ? q.Ux : -q.Uy), ny = e * (side ? q.Uy : q.Ux), off = side ? q.W : q.D, gap = w.RoadGap(q.X + nx * (off + 1.2), q.Y + ny * (off + 1.2), out _) + (TownMesh.Built(w, q.X + nx * (off + 1.2), q.Y + ny * (off + 1.2)) ? 60 : 0); if (gap < best) { best = gap; fx = nx; fy = ny; across = side; } }
+                double wide = across ? q.D : q.W, deep = across ? q.W : q.D; int kit = HouseKit.Pick(wide, deep, real, b.H > 30, Rnd(h.Seed + 71)); if (kit < 0) continue; var t = HouseKit.Kits[kit]; double sx = wide / t.W, sd = deep / t.D, sz = Math.Max(0.86, Math.Min(1.08, Math.Sqrt(sx * sd)));
+                h.Kit = new HouseKit.Placed { Of = kit, X = q.X, Y = q.Y, Fx = fx, Fy = fy, Sx = sx, Sd = sd, Sz = sz, Wall = h.Col, Trim = t.Trim[Pick(h.Seed + 73, t.Trim.Length)], On = b }; q.H = t.Tops * sz;
+            }
             return all[seed - 1] = o;
         }
-        /// <summary>Is the whole building drawn as a walled yard? Then nobody sells anything in front of it.</summary>
-        public static bool Yard(World w, Building b, int seed) => Has(w, b) && Houses(w, b, seed)[0].Kind == Kind.Yard;
+        /// <summary>Is the building drawn as a walled yard, or with a modelled house that has its own shop front? Then nothing more is put before it.</summary>
+        public static bool Yard(World w, Building b, int seed) => Has(w, b) && Houses(w, b, seed).Exists(h => h.Kit != null || h.Kind == Kind.Yard);
+        /// <summary>The modelled houses that stand on the plan of this building.</summary>
+        public static IEnumerable<HouseKit.Placed> Modelled(World w, Building b, int seed) { foreach (var h in Houses(w, b, seed)) if (h.Kit != null) yield return h.Kit; }
         /// <summary>How high the highest house on this plan is drawn, for the camera. Any other building: its own height.</summary>
         public static double Height(World w, Building b, int seed) { if (!Has(w, b)) return b.H; double h = 0; foreach (var q in Houses(w, b, seed)) h = Math.Max(h, q.Top + 0.9); return h; }
         /// <summary>The largest plain box inside a building, for what hides behind it (Skyline.cs): half its length and width, and its height.</summary>
         public static void Solid(World w, Building b, int seed, out double hw, out double hd, out double high)
         {
-            hw = b.W; hd = b.D; high = b.H; if (!Has(w, b)) return; high = 1e9; double less = 0.05; foreach (var q in Houses(w, b, seed)) { high = Math.Min(high, q.Top - (q.Kind == Kind.Terrace ? High : 0)); if (q.Kind == Kind.Corner) less = Math.Max(less, Cut(q.B) * 0.5); } hw = Math.Max(0.1, hw - less); hd = Math.Max(0.1, hd - less);
+            hw = b.W; hd = b.D; high = b.H; if (!Has(w, b)) return; high = 1e9; double less = 0.05; var all = Houses(w, b, seed); foreach (var q in all) if (q.Kit != null) { var t = HouseKit.Kits[q.Kit.Of]; high = Math.Min(high, (all.Count > 1 ? Math.Min(t.Solid, t.Beside) : t.Solid) * q.Kit.Sz); less = Math.Max(less, t.Inside * Math.Max(q.Kit.Sx, q.Kit.Sd)); } else { high = Math.Min(high, q.Top - (q.Kind == Kind.Terrace ? High : 0)); if (q.Kind == Kind.Corner) less = Math.Max(less, Cut(q.B) * 0.5); } hw = Math.Max(0.1, hw - less); hd = Math.Max(0.1, hd - less);
         }
         static double Cut(Building b) => Math.Min(2.2, Math.Min(b.W, b.D) * 0.55);
 
@@ -159,7 +167,7 @@ namespace Darace.Sim
         /// <summary>Builds the walls and the roofs of a building of the trial streets.</summary>
         public static void Raise(World w, SurfaceSet set, Building b, int seed)
         {
-            bool foot = !b.Behind || w.RoadGap(b.X, b.Y, out _) < Math.Max(b.W, b.D) + 9; foreach (var h in Houses(w, b, seed)) Raise(w, set, h, foot);
+            bool foot = !b.Behind || w.RoadGap(b.X, b.Y, out _) < Math.Max(b.W, b.D) + 9; foreach (var h in Houses(w, b, seed)) if (h.Kit == null) Raise(w, set, h, foot);
         }
         static void Raise(World w, SurfaceSet set, House h, bool foot)
         {
@@ -238,7 +246,7 @@ namespace Darace.Sim
 
         // ---- what stands out from the walls and on the roofs: only near the camera ----
         /// <summary>Balconies, window sills, coolers, plants, awnings, tanks, dishes, and the tree in a yard.</summary>
-        public static void Dress(World w, SurfaceSet s, Building b, int seed) { foreach (var h in Houses(w, b, seed)) Dress(w, s, h); }
+        public static void Dress(World w, SurfaceSet s, Building b, int seed) { foreach (var h in Houses(w, b, seed)) if (h.Kit == null) Dress(w, s, h); }
         static void Dress(World w, SurfaceSet s, House h)
         {
             var b = h.B; int id0 = h.Seed; var m = new Mason { S = s, B = b }; var box = Box(b); uint cap = Matt(Cap(h.Col)), wall = Matt(h.Col), rail = id0 % 3 == 0 ? 0x4A3B3AD0u : 0x34403FD0u; bool swahili = h.Kind == Kind.Swahili;

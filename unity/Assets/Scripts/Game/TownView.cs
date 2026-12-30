@@ -11,7 +11,7 @@ namespace Darace
     {
         public const int MapLayer = 8;      // only the corner-map camera draws this layer
         class Sign { public bool Far, Over; public Vector3 At; public Transform T; public SpriteRenderer Back; public TextMesh Name; public MeshRenderer NameDraw; }
-        Transform sky, root, walls, street; Dictionary<long, List<int>> blocks; readonly Dictionary<long, Transform> raised = new Dictionary<long, Transform>(); World world; Light key; float nextHour, clouds; readonly List<Sign> signs = new List<Sign>(); readonly List<GameObject> names = new List<GameObject>(); int nextName; Dictionary<long, List<Action<SurfaceSet>>> plans; readonly Dictionary<long, Transform> built = new Dictionary<long, Transform>();
+        Transform sky, root, walls, street; Dictionary<long, List<int>> blocks; readonly Dictionary<long, Transform> raised = new Dictionary<long, Transform>(); World world; Light key; float nextHour, clouds; readonly List<Sign> signs = new List<Sign>(); readonly List<GameObject> names = new List<GameObject>(); int nextName; Dictionary<long, List<HouseKit.Placed>> kits; readonly Dictionary<long, Transform> light = new Dictionary<long, Transform>(), whole = new Dictionary<long, Transform>(); Dictionary<long, List<Action<SurfaceSet>>> plans; readonly Dictionary<long, Transform> built = new Dictionary<long, Transform>();
         Dictionary<long, List<Action<SurfaceSet>>> riches; readonly Dictionary<long, Transform> rich = new Dictionary<long, Transform>();
         class Lamp { public TrafficLight Of; public GameObject On; public MeshFilter Shape; public Vector3 At; } readonly List<Lamp> lamps = new List<Lamp>(); readonly Mesh[] burning = new Mesh[3];
         /// <summary>How far away balconies, wires, trees and people are built (metres). Slow phones get less.</summary>
@@ -26,7 +26,7 @@ namespace Darace
         public void Build(World w, Vector2 from)
         {
             if (!sky) { Light(); Effects.Set(Effects.Full); if (Application.isMobilePlatform) { Effects.Set(Effects.Light); Less(1); } }
-            else { StopAllCoroutines(); foreach (var f in root.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh) Destroy(f.sharedMesh); Destroy(root.gameObject); signs.Clear(); names.Clear(); lamps.Clear(); built.Clear(); rich.Clear(); raised.Clear(); nextName = 0; }
+            else { StopAllCoroutines(); foreach (var f in root.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh) Destroy(f.sharedMesh); Destroy(root.gameObject); signs.Clear(); names.Clear(); lamps.Clear(); built.Clear(); rich.Clear(); light.Clear(); whole.Clear(); raised.Clear(); nextName = 0; }
             world = w; Art.Painted = Painted.Town(w); SetHour(); root = new GameObject("Town of " + w.Routes[0].To).transform; root.SetParent(transform, false);
             Vector3 On(double x, double y, float high = 0) => Art.At(x, y, (float)w.Ground(x, y) + high); var solid = new SurfaceSet(w);
             Add("Ground", MapMesh.Ground(w), -2, "grass", Color.white, "Earth"); Add("Banks and road works", MapMesh.Rivers(w, true), -1, "soil", Color.white); Add("Rivers", MapMesh.Rivers(w, false), 0, "", Color.white, "Sea"); Add("Bridges", MapMesh.Decks(w, solid), 1, "concrete", Color.white, "Earth"); foreach (var q in solid) foreach (var m in MapMesh.Split(q.Value)) Art.Solid(root, "Under the bridges", Art.ToMesh(m), Art.Surface(q.Key)); Add("Sea", MapMesh.Water(w), 1, "", Color.white, "Sea"); Add("Yards", MapMesh.Yards(w), 2, "concrete", Color.white); Add("Paving", MapMesh.Roads(w, 1.9, MapMesh.Paving, 4, true), 3, "slabs", Color.white); Add("Verges", MapMesh.Roads(w, 0.85, MapMesh.Grass, ends: false), 4, "grass", Color.white); Add("Roads", MapMesh.Roads(w, 0, MapMesh.Tarmac), 5, "road", Color.white); Add("Mwendokasi lanes", MapMesh.Roads(w, 0, MapMesh.Concrete), 6, "concrete", Color.white);
@@ -34,7 +34,8 @@ namespace Darace
             var eye = Camera.main; if (!lens) { lens = eye.gameObject.AddComponent<Lens>(); mirror = Mirror.On(eye); grass = gameObject.AddComponent<Grass>(); } mirror.Town(w, pools); grass.Town(w); foreach (var m in MapMesh.Split(MapMesh.Humps(w))) Art.Solid(root, "Speed humps", Art.ToMesh(m), Art.Surface("concrete")).shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             cover.Town(w); walls = new GameObject("Buildings").transform; walls.SetParent(root, false); blocks = TownMesh.Plan(w); foreach (var k in blocks.Keys) if (Far(k, from) < Config.SeeTo) { var set = TownMesh.Raise(w, blocks[k]); var block = Block(raised, k, walls); foreach (var q in set) if (q.Value.Count > 0) Put(block, q.Key, q.Value); cover.Stand(blocks[k], true); }
-            street = new GameObject("Close by").transform; street.SetParent(root, false); plans = TownMesh.Details(w); riches = StreetKit.Plan(w); StartCoroutine(Furnish()); StartCoroutine(Raise());
+            street = new GameObject("Close by").transform; street.SetParent(root, false); plans = TownMesh.Details(w); riches = StreetKit.Plan(w); kits = HouseKit.Plan(w); foreach (var k in kits) { var set = new SurfaceSet(w); foreach (var h in k.Value) HouseKit.Build(w, set, h, false); var block = Block(light, k.Key, street); foreach (var q in set) if (q.Value.Count > 0) Put(block, q.Key, q.Value); }
+            StartCoroutine(Model()); StartCoroutine(Furnish()); StartCoroutine(Raise());
 
             foreach (var m in MapMesh.Split(MapMesh.Roads(w, 1.5, r => r.Class == "service" ? 0xFFFFFF60u : 0xFFFFFFFFu, flat: true))) Art.Show(root, "Corner map roads", Art.ToMesh(m), Art.Flat(""), 0, MapLayer);
             var blue = MapMesh.Water(w); for (int i = 0; i < blue.Col.Count; i += 4) { blue.Col[i] = 40; blue.Col[i + 1] = 150; blue.Col[i + 2] = 170; } Art.Show(root, "Corner map sea", Art.ToMesh(blue), Art.Flat(""), -1, MapLayer);
@@ -172,6 +173,20 @@ namespace Darace
                 bool usual = Next(plans, built, TownMesh.Near, detail); if (!usual && !Next(riches, rich, StreetKit.Cell, fine)) continue; // the ordinary things first
                 var set = new SurfaceSet(world); clock.Restart(); foreach (var make in (usual ? plans : riches)[best]) { make(set); if (clock.ElapsedMilliseconds > (near < 100 && usual ? 8 : 3)) { yield return null; clock.Restart(); } }
                 var block = Block(usual ? built : rich, best, street); foreach (var k in set) if (k.Value.Count > 0) { if (clock.ElapsedMilliseconds >= 2) { yield return null; clock.Restart(); } Put(block, k.Key, k.Value); }
+            }
+        }
+
+        /// <summary>The houses modelled in Blender (Sim/Houses.cs): all stand there in their light version, and the squares near the camera change to the full one.</summary>
+        IEnumerator Model()
+        {
+            var clock = new System.Diagnostics.Stopwatch();
+            while (true)
+            {
+                yield return null; var c = Camera.main; if (!c || kits.Count == 0) continue; var p = c.transform.position; double Away(long k) { Models.Middle(k, out var x, out var y, HouseKit.Cell); return Math.Sqrt((x - p.x) * (x - p.x) + (y + p.y) * (y + p.y)); }
+                double reach = level == 0 ? 100 : level == 1 ? 62 : level == 2 ? 48 : 0; long best = 0; double near = reach; foreach (var k in kits.Keys) if (!whole.ContainsKey(k)) { double d = Away(k); if (d < near) { near = d; best = k; } }
+                foreach (var k in whole.Keys) if (Away(k) > reach + 14) { Clear(whole, k); light[k].gameObject.SetActive(true); break; }
+                if (near >= reach) continue; var set = new SurfaceSet(world); clock.Restart(); foreach (var h in kits[best]) { HouseKit.Build(world, set, h, true); if (clock.ElapsedMilliseconds >= 3) { yield return null; clock.Restart(); } }
+                var block = Block(whole, best, street); foreach (var q in set) if (q.Value.Count > 0) Put(block, q.Key, q.Value); light[best].gameObject.SetActive(false);
             }
         }
 
