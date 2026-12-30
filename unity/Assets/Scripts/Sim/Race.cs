@@ -43,17 +43,19 @@ namespace Darace.Sim
     public class TrafficKind
     {
         public string Sprite; public double HalfL, HalfW, Mass; public int Weight;
+        /// <summary>Other models that some of this kind wear instead of Sprite. Only for the picture: they drive and crash the same.</summary>
+        public string[] Also = new string[0]; public string Look(int id) { int i = id * 7 % (Also.Length + 1); return i == 0 ? Sprite : Also[i - 1]; }
         public static readonly TrafficKind[] All =
         {
-            new TrafficKind { Sprite = "traffic_car_white", HalfL = 2.1, HalfW = 0.9, Mass = 1.4, Weight = 22 },
+            new TrafficKind { Sprite = "traffic_car_white", HalfL = 2.1, HalfW = 0.9, Mass = 1.4, Weight = 22, Also = new[] { "traffic_car_pearl", "traffic_car_green" } },
             new TrafficKind { Sprite = "traffic_car_silver", HalfL = 2.1, HalfW = 0.9, Mass = 1.4, Weight = 14 },
             new TrafficKind { Sprite = "traffic_car_red", HalfL = 2.1, HalfW = 0.9, Mass = 1.4, Weight = 9 },
             new TrafficKind { Sprite = "traffic_car_blue", HalfL = 2.1, HalfW = 0.9, Mass = 1.4, Weight = 9 },
             new TrafficKind { Sprite = "traffic_taxi", HalfL = 2.1, HalfW = 0.9, Mass = 1.4, Weight = 8 },
             new TrafficKind { Sprite = "traffic_daladala", HalfL = 3.1, HalfW = 1.15, Mass = 5, Weight = 12 },
-            new TrafficKind { Sprite = "traffic_bajaji", HalfL = 1.5, HalfW = 0.75, Mass = 0.6, Weight = 12 },
+            new TrafficKind { Sprite = "traffic_bajaji", HalfL = 1.5, HalfW = 0.75, Mass = 0.6, Weight = 12, Also = new[] { "traffic_bajaji_green" } },
             new TrafficKind { Sprite = "traffic_boda", HalfL = 1.3, HalfW = 0.5, Mass = 0.3, Weight = 8 },
-            new TrafficKind { Sprite = "traffic_truck", HalfL = 4.2, HalfW = 1.2, Mass = 9, Weight = 6 },
+            new TrafficKind { Sprite = "traffic_truck", HalfL = 4.2, HalfW = 1.2, Mass = 9, Weight = 6, Also = new[] { "traffic_truck_blue" } },
             new TrafficKind { Sprite = "traffic_brt", HalfL = 6, HalfW = 1.22, Mass = 12, Weight = 0 },
         };
         public const int Brt = 9;

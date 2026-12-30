@@ -133,22 +133,22 @@ namespace Darace.Sim
             for (int i = 0; i <= rings; i++) for (int k = 0; k <= seg; k++) { double p = Math.PI * i / rings, t = 2 * Math.PI * k / seg, s = P(Math.Sin(p)), b = 1 + 0.04 * Math.Sin((k % seg) * 2.1 + i + x * 9); V(x + P(Math.Cos(t)) * s * rx * b, y + P(Math.Sin(t)) * s * ry * b, z + P(Math.Cos(p)) * rz * (1 + 0.1 * Math.Sin((k % seg) * 1.3 + y * 5)), col); }
             for (int i = 0; i < rings; i++) for (int k = 0; k < seg; k++) { int a = o + i * (seg + 1) + k; Mesh.Quad(a, a + 1, a + seg + 2, a + seg + 1); }
         }
-        public void Person(double x, double y, double z, uint shirt, uint legs, uint skin, bool sitting = false, uint? hat = null, double[] hands = null, double lean = 0.05) => People.Dressed(this, x, y, z, shirt, legs, skin, sitting, hat, hands, lean);
-        /// <summary>Moves everything added since point number "from" sideways and forward.</summary>
-        public void Shift(int from, double x, double y)
-        {
-            double dx = local ? x : ux * y - uy * x, dy = local ? y : -(uy * y + ux * x); for (int i = from; i < Mesh.Count; i++) { Mesh.Pos[3 * i] += (float)dx; Mesh.Pos[3 * i + 1] += (float)dy; }
-        }
     }
 
     public static class Models
     {
         // the last two digits say how rough it is; 00 to 0F are bare metal, see Paint.shader
-        const uint Glass = 0x121A20FF & 0xFFFFFF14, Red = 0xA32A1CFF & 0xFFFFFF48, Sun = 0xD9981FFF & 0xFFFFFF50, White = 0xD2CFC5FF & 0xFFFFFF50, Dark = 0x1B1B1EFF & 0xFFFFFFB0, Lamp = 0xFFF3C4FF & 0xFFFFFF30, Tail = 0xB5170FFF & 0xFFFFFF38, Steel = 0xB9BEC307, Skin = 0x5A3826FF;
+        const uint Glass = 0x121A20FF & 0xFFFFFF14, Red = 0xA32A1CFF & 0xFFFFFF48, Sun = 0xD9981FFF & 0xFFFFFF50, White = 0xD2CFC5FF & 0xFFFFFF50, Dark = 0x1B1B1EFF & 0xFFFFFFB0, Lamp = 0xFFF3C4FF & 0xFFFFFF30, Tail = 0xB5170FFF & 0xFFFFFF38, Steel = 0xB9BEC307;
 
         /// <summary>Where the detailed models come from: give it a name, get the file Resources/Models/name.bytes. Made by tools/models/build.mjs.</summary>
         public static Func<string, byte[]> Load;
-        /// <summary>A detailed model by name, e.g. "daladala" or "traffic_taxi". Its picture is Resources/Models/name.jpg.</summary>
+        /// <summary>What belongs to a vehicle besides its shape. Fork: a point on the line the bars turn about (forward, height) and the way that line points (forward, up), all 0 for cars. Head and Tail: the lamps (beside the middle, forward, height).</summary>
+        public class Fitting { public double[] Fork, Head, Tail; public bool Single => Head[0] == 0; }
+        static readonly Dictionary<string, Fitting> fittings = new Dictionary<string, Fitting>();
+        public static Fitting Fit(string name) { if (!fittings.TryGetValue(name, out var f)) { Vehicle(name); fittings.TryGetValue(name, out f); } return f; }
+        /// <summary>Vehicles that differ only in their paint share one picture; far away every model has a small one of its own.</summary>
+        public static string Picture(string name) => name.EndsWith("_far") ? name : name.StartsWith("traffic_bajaji") ? "bajaji" : name == "traffic_boda" ? "boda" : name == "traffic_daladala" ? "daladala" : name;
+        /// <summary>A detailed model by name, e.g. "daladala" or "traffic_taxi". Its picture is Resources/Models/name.jpg, see Picture. Vehicles also say what rolls and steers, and how much the rider's body (0 moves fully, 125 not at all) and his left foot (130 fully, 252 not at all) sway, in the last part of the colour. tools/models/vehicles.py explains the file.</summary>
         public static MeshLists Vehicle(string name)
         {
             var b = Load(name); int n = BitConverter.ToInt32(b, 0), t = BitConverter.ToInt32(b, 4), o = 8; var m = new MeshLists();
@@ -156,22 +156,11 @@ namespace Darace.Sim
             {
                 for (int k = 0; k < 3; k++) { m.Pos.Add(BitConverter.ToSingle(b, o + 4 * k)); m.Nrm.Add((sbyte)b[o + 12 + k] / 127f); } m.Uv.Add(BitConverter.ToSingle(b, o + 16)); m.Uv.Add(BitConverter.ToSingle(b, o + 20)); for (int k = 0; k < 4; k++) m.Col.Add(255);
             }
-            for (int i = 0; i < t; i++, o += 2) m.Tri.Add(BitConverter.ToUInt16(b, o)); if (name == "boda") Loosen(m); return m;
-        }
-        /// <summary>Marks the parts of the bodaboda rider that move, in the last part of the colour: his body (0 moves fully, 125 not at all) and his left foot (130 fully, 252 not at all). See Sway.cginc.</summary>
-        static void Loosen(MeshLists m)
-        {
-            double Ease(double t) { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); }
-            for (int i = 0; i < m.Count; i++)
-            {
-                double x = m.Pos[3 * i], y = m.Pos[3 * i + 1], z = -m.Pos[3 * i + 2], body = Ease((z - 1.1) / 0.4) * (1 - Ease((y - 0.1) / 0.32)) * Ease((y + 0.5) / 0.08), foot = x < -0.17 && y > -0.26 && y < 0.24 ? Ease((0.8 - z) / 0.4) : 0;
-                if (body > 0.01) m.Col[4 * i + 3] = (byte)(125 * (1 - body)); else if (foot > 0.01) m.Col[4 * i + 3] = (byte)(252 - 122 * foot);
-            }
-        }
-        /// <summary>The bajaji's driver on his seat, hands on the bar; and the daladala's konda, who hangs out of the door on the left. Both stand at their own middle so that they can sway.</summary>
-        public static MeshLists Crew(string vehicle)
-        {
-            var m = new ModelMaker().Local(); if (vehicle == "bajaji") m.Person(0, 0, 0, 0x2F6F4AFF, 0x23283AFF, 0x5A3826FF, true, null, new[] { 0.24, 0.42, 0.42 }, 0.06); else m.Person(0, 0, 0, 0xC8452EFF, 0x23283AFF, 0x5A3826FF, false, null, new[] { 0.16, 0.3, 1.45 }, 0.02); return m.Mesh;
+            for (int i = 0; i < t; i++, o += 2) m.Tri.Add(BitConverter.ToUInt16(b, o)); if (o >= b.Length) return m;
+            float Next() { o += 4; return BitConverter.ToSingle(b, o - 4); }
+            double[] Few(int k) { var r = new double[k]; for (int i = 0; i < k; i++) r[i] = Next(); return r; }
+            int kinds = BitConverter.ToInt32(b, o); o += 4; var wheel = new float[3 * kinds]; for (int i = 0; i < wheel.Length; i++) wheel[i] = Next(); fittings[name] = new Fitting { Fork = Few(4), Head = Few(3), Tail = Few(3) };
+            for (int i = 0; i < n; i++, o += 6) { int k = 3 * b[o]; m.Turn.Add(wheel[k + 1]); m.Turn.Add(wheel[k]); m.Turn.Add(wheel[k + 2]); m.Turn.Add(b[o + 1] / 255f); for (int c = 0; c < 3; c++) m.Col[4 * i + c] = b[o + 3 + c]; m.Col[4 * i + 3] = b[o + 2]; } return m;
         }
         /// <summary>Adds a detailed model that stands still, facing (hx, hy). With a colour it is made of that alone, like a statue.</summary>
         public static void Stand(SurfaceSet s, string name, double x, double y, double hx, double hy, double z = 0, uint? colour = null)

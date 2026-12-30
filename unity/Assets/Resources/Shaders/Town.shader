@@ -7,6 +7,7 @@ Shader "Darace/Town"
         _Lit ("Lights at night: 1 windows, 2 shops, 3 billboards, 4 the rooms of stock.jpg", Float) = 0
         _Sway ("A vehicle's body on its springs: roll, pitch, height", Vector) = (0,0,0,0)
         _Rider ("The rider: sideways, forward, bounce, foot", Vector) = (0,0,0,0)
+        _Wheels ("Vehicles: metres driven, how far the front wheels are turned", Vector) = (0,0,0,0) _Fork ("The line the bars turn about", Vector) = (0,0,0,0)
         _Relief ("0: the last part of the second picture says what is not metal; more: it is the height, and this is how deep the surface is", Float) = 0
         _Corners ("1: the last part of a colour says how dark it is there, at the foot of a wall and under a roof", Float) = 0
     }
@@ -23,11 +24,12 @@ Shader "Darace/Town"
             #pragma fragment Frag
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #include "Darace.cginc"
-            float _Lit, _Corners, _Relief; float4 _Sway, _Rider;
+            float _Lit, _Corners, _Relief; float4 _Sway, _Rider, _Wheels, _Fork;
             #include "Sway.cginc"
             struct Wall { Pixel p; float dark : TEXCOORD5; };
+            struct Moving { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; float4 part : TEXCOORD1; };
             // the last part of a wall's colour says how dark its corner is. After that is read, it says how much bare metal is left: a coloured iron sheet is painted, so the stronger its colour, the less
-            Wall TownVert(Point v) { Wall o; o.dark = (1 - v.color.a) * _Corners; v.vertex.xyz = Sprung(Riding(v.vertex.xyz, v.color.a, _Rider), _Sway); float top = max(v.color.r, max(v.color.g, v.color.b)); v.color.a = saturate(1.3 - 2.6 * (top - min(v.color.r, min(v.color.g, v.color.b))) / max(top, 0.01)); o.p = Vert(v); return o; }
+            Wall TownVert(Moving t) { Point v; v.vertex = t.vertex; v.normal = t.normal; v.uv = t.uv; v.color = t.color; Wall o; o.dark = (1 - v.color.a) * _Corners; float3 p = Riding(v.vertex.xyz, v.color.a, _Rider); Turned(p, v.normal, t.part, _Wheels, _Fork); v.vertex.xyz = Sprung(p, _Sway, _Wheels.z * t.part.z); float top = max(v.color.r, max(v.color.g, v.color.b)); v.color.a = saturate(1.3 - 2.6 * (top - min(v.color.r, min(v.color.g, v.color.b))) / max(top, 0.01)); o.p = Vert(v); return o; }
             // some rooms have a lamp on; open shops light up their shelves, and the signs above them
             float3 Lamps(float2 uv, float3 c, float rough, float seed)
             {
@@ -56,10 +58,10 @@ Shader "Darace/Town"
             #pragma fragment ShadowFrag
             #pragma multi_compile_shadowcaster
             #include "UnityCG.cginc"
-            float4 _Sway, _Rider;
+            float4 _Sway, _Rider, _Wheels, _Fork;
             #include "Sway.cginc"
             struct Cast { V2F_SHADOW_CASTER; };
-            Cast ShadowVert(appdata_full v) { Cast o; v.vertex.xyz = Sprung(Riding(v.vertex.xyz, v.color.a, _Rider), _Sway); TRANSFER_SHADOW_CASTER_NORMALOFFSET(o) return o; }
+            Cast ShadowVert(appdata_full v) { Cast o; float3 p = Riding(v.vertex.xyz, v.color.a, _Rider); Turned(p, v.normal, v.texcoord1, _Wheels, _Fork); v.vertex.xyz = Sprung(p, _Sway, _Wheels.z * v.texcoord1.z); TRANSFER_SHADOW_CASTER_NORMALOFFSET(o) return o; }
             float4 ShadowFrag(Cast i) : SV_Target { SHADOW_CASTER_FRAGMENT(i) }
             ENDCG
         }

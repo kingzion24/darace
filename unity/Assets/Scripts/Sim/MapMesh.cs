@@ -19,6 +19,8 @@ namespace Darace.Sim
         public readonly List<float> Pos = new List<float>(), Uv = new List<float>(); public readonly List<byte> Col = new List<byte>(); public readonly List<int> Tri = new List<int>();
         /// <summary>Which way the surface faces, x y z per point. Empty means: work it out from the shape.</summary>
         public readonly List<float> Nrm = new List<float>();
+        /// <summary>Only vehicles have it, four numbers per point: its wheel's place (x, y in Unity's directions) and radius, which is 0 for what does not roll, and how much it steers, 0 to 1. See Turned in Sway.cginc.</summary>
+        public readonly List<float> Turn = new List<float>();
         public int Count => Pos.Count / 3;
         /// <summary>Null for things that are moved about, and for the flat corner map.</summary>
         public readonly Footing On; public MeshLists(Footing on = null) { On = on; }
@@ -240,13 +242,13 @@ namespace Darace.Sim
         }
 
         /// <summary>A vehicle's lights as glowing spots, in its own space: x right, y forward. Brake lights alone, or head and tail lights with a patch of light on the road.</summary>
-        public static MeshLists Lights(double halfL, double halfW, bool single, bool brake)
+        public static MeshLists Lights(Models.Fitting on, bool brake)
         {
             var m = new MeshLists(); void Spot(double x, double y, double z, double r, uint col) { int a = m.Vert(x - r, -y, z - r, 0, 0, col); m.Vert(x + r, -y, z - r, 1, 0, col); m.Vert(x + r, -y, z + r, 1, 1, col); m.Vert(x - r, -y, z + r, 0, 1, col); m.Quad(a, a + 1, a + 2, a + 3); }
-            double low = halfW > 1.1 ? 0.95 : 0.75; for (int e = single ? 0 : -1; e <= (single ? 0 : 1); e += 2)
+            double[] h = on.Head, t = on.Tail; for (int e = on.Single ? 0 : -1; e <= (on.Single ? 0 : 1); e += 2)
             {
-                double x = e * (halfW - 0.22); if (brake) { Spot(x, -halfL - 0.06, low, 0.42, 0xFF301800); Spot(x, -halfL - 0.07, low, 0.15, 0xFFB09000); continue; }
-                Spot(x, -halfL - 0.05, low, 0.3, 0xC01208FF); Spot(x, -halfL - 0.06, low, 0.1, 0xFF6040FF); Spot(x, halfL + 0.05, low, 0.6, 0xB0A080FF); Spot(x, halfL + 0.06, low, 0.17, 0xFFFFF0FF);
+                double x = e * t[0]; if (brake) { Spot(x, t[1] - 0.03, t[2], 0.42, 0xFF301800); Spot(x, t[1] - 0.04, t[2], 0.15, 0xFFB09000); continue; }
+                Spot(x, t[1] - 0.03, t[2], 0.3, 0xC01208FF); Spot(x, t[1] - 0.04, t[2], 0.1, 0xFF6040FF); x = e * h[0]; Spot(x, h[1] + 0.03, h[2], 0.6, 0xB0A080FF); Spot(x, h[1] + 0.04, h[2], 0.17, 0xFFFFF0FF);
             }
             return m;
         }
@@ -257,7 +259,7 @@ namespace Darace.Sim
             Spot(0.95, 0.1, halo[shows]); for (int i = 0; i < 2; i++) Spot(0.35, 0.06 + i * 0.01, disc[shows]); return m;
         }
         /// <summary>The light in the air in front of headlights, for Shaft.shader.</summary>
-        public static MeshLists Air(double halfL, double halfW, bool single) { var m = new MeshLists(); for (int e = single ? 0 : -1; e <= (single ? 0 : 1); e += 2) Cone(m, e * (halfW - 0.22), halfL + 0.1, halfW > 1.1 ? 0.95 : 0.75, 0, 1, -0.045, 13, 0.1, 1.9, 0x5A503EFF); return m; }
+        public static MeshLists Air(Models.Fitting on) { var m = new MeshLists(); for (int e = on.Single ? 0 : -1; e <= (on.Single ? 0 : 1); e += 2) Cone(m, e * on.Head[0], on.Head[1] + 0.08, on.Head[2], 0, 1, -0.045, 13, 0.1, 1.9, 0x5A503EFF); return m; }
         /// <summary>A cone of light: where it begins, which way it goes, how long it is, how wide at both ends. The second part of the picture place says how far along it a point is. With the mesh standing on the ground, all of it counts from the ground.</summary>
         public static void Cone(MeshLists m, double x, double y, double z, double dx, double dy, double dz, double length, double r0, double r1, uint col, bool south = false)
         {

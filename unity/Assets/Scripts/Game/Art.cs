@@ -50,7 +50,7 @@ namespace Darace
         {
             name = Calm(name); string k = "surface " + name; if (materials.TryGetValue(k, out var m) && m) return m; if (name == "contact") return materials[k] = new Material(Resources.Load<Shader>("Shaders/Contact")) { renderQueue = 1989 }; if (name == "grime") return materials[k] = new Material(Resources.Load<Shader>("Shaders/Grime")) { mainTexture = Resources.Load<Texture2D>("Surfaces/grime") }; if (name == "shaft") return materials[k] = new Material(Resources.Load<Shader>("Shaders/Shaft")); if (name == "glow" || name == "pool") { m = new Material(Resources.Load<Shader>("Shaders/Glow")); m.SetFloat("_From", name == "pool" ? 2 : 1); return materials[k] = m; } m = new Material(Resources.Load<Shader>("Shaders/" + (name == "paint" || name == "statue" ? "Paint" : name.StartsWith("leaves") ? "Leaves" : name == "people" || name == "peoplefar" || name == "folk" ? "People" : "Town")));
             if (name == "folk") { Dress(m, "people"); m.SetFloat("_Still", 1); return materials[k] = m; } // people who stay where they are
-            if (name.StartsWith("model ")) Dress(m, name.Substring(6), "Models/"); else if (name != "paint" && name != "statue") Dress(m, name); if (name.StartsWith("flats_") || name == "glass" || name == "panes2" || name == "houses" || name == "housesfar") m.SetFloat("_Lit", 1); else if (name == "shops") m.SetFloat("_Lit", 2); else if (name == "ads" || name == "signs") m.SetFloat("_Lit", 3); else if (name == "stock") m.SetFloat("_Lit", 4); if (!name.StartsWith("model ") && m.HasProperty("_Corners")) m.SetFloat("_Corners", 1); return materials[k] = m;
+            if (name.StartsWith("model ")) { string of = name.Substring(6); Dress(m, Models.Picture(of), "Models/"); Forked(m, of); } else if (name != "paint" && name != "statue") Dress(m, name); if (name.StartsWith("flats_") || name == "glass" || name == "panes2" || name == "houses" || name == "housesfar") m.SetFloat("_Lit", 1); else if (name == "shops") m.SetFloat("_Lit", 2); else if (name == "ads" || name == "signs") m.SetFloat("_Lit", 3); else if (name == "stock") m.SetFloat("_Lit", 4); if (!name.StartsWith("model ") && m.HasProperty("_Corners")) m.SetFloat("_Corners", 1); return materials[k] = m;
         }
         /// <summary>A flat layer on the ground. Later ones cover earlier ones.</summary>
         public static Material Layer(int place, string name, Color tint, string shader = "Layer")
@@ -64,10 +64,11 @@ namespace Darace
         static Art() { Models.Load = name => Resources.Load<TextAsset>("Models/" + name).bytes; }
         public static Mesh Model(string name) => models.TryGetValue(name, out var m) && m ? m : models[name] = ToMesh(Models.Vehicle(name));
         /// <summary>Turns something into one of the vehicles: its shape and its picture.</summary>
-        public static void Wear(MeshFilter f, string name) { var m = Model(name); if (f.sharedMesh == m) return; f.sharedMesh = m; f.GetComponent<MeshRenderer>().sharedMaterial = Surface("model " + name.Replace("_far", "")); // the light version of a car has the same picture
-        }
+        public static void Wear(MeshFilter f, string name) { var m = Model(name); if (f.sharedMesh == m) return; f.sharedMesh = m; f.GetComponent<MeshRenderer>().sharedMaterial = Surface("model " + name); }
+        /// <summary>Tells a vehicle's material about the line its bars turn about.</summary>
+        static void Forked(Material m, string name) { var f = Models.Fit(name)?.Fork; if (f != null) m.SetVector("_Fork", new Vector4((float)f[0], (float)f[1], (float)f[2], (float)f[3])); }
         /// <summary>The see-through version of a vehicle's picture.</summary>
-        public static Material Ghost(string name) { string k = "ghost " + name; if (materials.TryGetValue(k, out var m) && m) return m; return materials[k] = new Material(Resources.Load<Shader>("Shaders/Ghost")) { mainTexture = Resources.Load<Texture2D>("Models/" + name) }; }
+        public static Material Ghost(string name) { string k = "ghost " + name; if (materials.TryGetValue(k, out var m) && m) return m; m = new Material(Resources.Load<Shader>("Shaders/Ghost")) { mainTexture = Resources.Load<Texture2D>("Models/" + Models.Picture(name)) }; Forked(m, name); return materials[k] = m; }
         static bool fontWatched;
         /// <summary>Words standing in the town, e.g. a street name.</summary>
         public static TextMesh Words(Transform parent, string text, float size, Color colour, int order, TextAnchor anchor = TextAnchor.MiddleCenter)
@@ -81,7 +82,7 @@ namespace Darace
             int n = l.Count; var p = new Vector3[n]; var u = new Vector2[n]; var c = new Color32[n];
             for (int i = 0; i < n; i++) { p[i] = new Vector3(l.Pos[3 * i], l.Pos[3 * i + 1], l.Pos[3 * i + 2]); u[i] = new Vector2(l.Uv[2 * i], l.Uv[2 * i + 1]); c[i] = new Color32(l.Col[4 * i], l.Col[4 * i + 1], l.Col[4 * i + 2], l.Col[4 * i + 3]); }
             var m = new Mesh { indexFormat = n > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16, vertices = p, uv = u, colors32 = c };
-            m.SetTriangles(l.Tri, 0);
+            m.SetTriangles(l.Tri, 0); if (l.Turn.Count == 4 * n) { var w = new List<Vector4>(n); for (int i = 0; i < n; i++) w.Add(new Vector4(l.Turn[4 * i], l.Turn[4 * i + 1], l.Turn[4 * i + 2], l.Turn[4 * i + 3])); m.SetUVs(1, w); }
             if (l.Nrm.Count == 3 * n) { var q = new Vector3[n]; for (int i = 0; i < n; i++) q[i] = new Vector3(l.Nrm[3 * i], l.Nrm[3 * i + 1], l.Nrm[3 * i + 2]); m.normals = q; } else m.RecalculateNormals();
             m.RecalculateBounds(); m.UploadMeshData(true); return m;
         }

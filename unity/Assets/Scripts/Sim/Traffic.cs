@@ -16,8 +16,8 @@ namespace Darace.Sim
         public RoadNet.Exit To; public bool Planned, Built, Curving, Edge; public double Leave;
         /// <summary>The curve from this street into the next: four points, where it starts and ends, how long it is, how far along it the car is (0 to 1), and how fast it can be taken.</summary>
         public double X0, Y0, X1, Y1, X2, Y2, X3, Y3, Start, End, Long, U, TurnSpeed, Swing, TurnLane, LiftA, LiftB;
-        /// <summary>Letting the player through, and standing at a red light or behind someone who does. Lean and Dip are only for the picture: out of the corner, and down at the front when braking.</summary>
-        public bool Yields; public double Lean, Dip, CrowdAt; /// <summary>When the red light that holds it, or the queue it stands in, was last seen red. Handed back from car to car. Two cars that only wait for each other cannot keep it fresh, so after a while they stop being a queue.</summary>
+        /// <summary>Letting the player through, and standing at a red light or behind someone who does. Lean, Dip, Rolled and Bent are only for the picture: out of the corner, down at the front when braking, how far the wheels have rolled, and how sharply it turns (1 / radius, right is more).</summary>
+        public bool Yields; public double Lean, Dip, Rolled, Bent, CrowdAt; /// <summary>When the red light that holds it, or the queue it stands in, was last seen red. Handed back from car to car. Two cars that only wait for each other cannot keep it fresh, so after a while they stop being a queue.</summary>
         public int Red = -999; public const int Fresh = 3 * Race.Hz;
     }
 
@@ -148,7 +148,7 @@ namespace Darace.Sim
                 if (c.ActiveTick < Tick - 1 && Tick > 1 && far > 225 * 225 && Taken(c)) { c.Side = 0; continue; } // it comes into view behind the car that is already there, not inside it
                 double lift = c.Curving ? c.LiftA + (c.LiftB - c.LiftA) * c.U : road.LiftAt(c.S); if (lift != 0 || c.Level != 0) c.Level = c.ActiveTick < Tick - 1 || Math.Abs(lift - c.Level) < 0.1 ? lift : c.Level + (lift - c.Level) * 0.15;
                 var k = TrafficKind.All[c.Kind]; double wheels = Wheels(k);
-                if (c.ActiveTick < Tick - 1) { c.Hx = tx; c.Hy = ty; c.OffX = c.OffY = c.Lean = c.Dip = 0; c.Loose = false; c.BackX = x - tx * wheels; c.BackY = y - ty * wheels; }
+                if (c.ActiveTick < Tick - 1) { c.Hx = tx; c.Hy = ty; c.OffX = c.OffY = c.Lean = c.Dip = c.Bent = 0; c.Loose = false; c.BackX = x - tx * wheels; c.BackY = y - ty * wheels; }
                 if (c.Stun > 0)
                 {   // just hit: it slides and spins until the driver has it back
                     double a = c.Spin * Dt, gx = c.Hx * c.Push - c.Hy * c.SideV, gy = c.Hy * c.Push + c.Hx * c.SideV, hx = c.Hx - c.Hy * a, hy = c.Hy + c.Hx * a, n = Math.Sqrt(hx * hx + hy * hy); c.X += gx * Dt; c.Y += gy * Dt; if (!c.Curving) c.S += c.Dir * (gx * tx + gy * ty) * Dt;
@@ -158,10 +158,10 @@ namespace Darace.Sim
                 {
                     if (c.Loose) { c.OffX = c.X + c.Hx * wheels / 2 - x; c.OffY = c.Y + c.Hy * wheels / 2 - y; c.Loose = false; }
                     x += c.OffX; y += c.OffY; double keep = Math.Max(0, 1 - 0.2 * Math.Abs(c.Now + c.Push) * Dt); c.OffX *= keep; c.OffY *= keep;
-                    double dx = x - c.BackX, dy = y - c.BackY, n = Math.Sqrt(dx * dx + dy * dy); if (n > 0.01) { dx /= n; dy /= n; c.Lean += ((c.Hx * dy - c.Hy * dx) / Dt * c.Now - c.Lean) * 0.1; c.Hx = dx; c.Hy = dy; } // the front wheels lead, the back wheels follow
+                    double dx = x - c.BackX, dy = y - c.BackY, n = Math.Sqrt(dx * dx + dy * dy); if (n > 0.01) { dx /= n; dy /= n; double gone = (c.Now + c.Push) * Dt; if (gone > 0.004) c.Bent += (Math.Max(-0.3, Math.Min(0.3, (c.Hx * dy - c.Hy * dx) / gone)) - c.Bent) * Math.Min(1, gone * 1.5); c.Lean += ((c.Hx * dy - c.Hy * dx) / Dt * c.Now - c.Lean) * 0.1; c.Hx = dx; c.Hy = dy; } // the front wheels lead, the back wheels follow
                     c.BackX = x - c.Hx * wheels; c.BackY = y - c.Hy * wheels; c.X = x - c.Hx * wheels / 2; c.Y = y - c.Hy * wheels / 2;
                 }
-                c.Far = far; c.ActiveTick = Tick; Active.Add(c); if (!c.Planned) Decide(c, 45); if (c.Planned && !c.Built) Build(c);
+                c.Rolled += (c.Now + c.Push) * Dt; c.Far = far; c.ActiveTick = Tick; Active.Add(c); if (!c.Planned) Decide(c, 45); if (c.Planned && !c.Built) Build(c);
             }
             Draft = 0; foreach (var c in Active) Pace(c);
         }
