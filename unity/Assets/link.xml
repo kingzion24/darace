@@ -1,0 +1,4 @@
+<linker>
+  <!-- our own code is read by name when maps and answers of the score server come in, so nothing of it may be left out -->
+  <assembly fullname="Assembly-CSharp" preserve="all" />
+</linker>

@@ -25,7 +25,7 @@ namespace Darace.Sim
             Place("landmark_ikulu", "statehouse", 29, 12.8), Place("landmark_jnicc", "jnicc", 31, 18.2), Place("landmark_hyatt", "hyatt", 27.8, 15), Place("landmark_harbourtower", "porttower", 10.8, 8), Place("fuel_", "petrolstation", 11, 8.5), Place("", "clinic", 10.4, 8), Place("", "hotel", 11.6, 8.2), Place("", "officetower", 9.5, 9), Place("", "villa", 11.6, 9.6),
             Place("landmark_boma", "oldboma", 7, 4.4), Place("landmark_cityhall", "cityhall", 12.2, 6.2), Place("landmark_oldpost", "oldpostoffice", 14.7, 5), Place("landmark_atiman", "atimanhouse", 7.4, 5.4), Place("landmark_rita", "ritatower", 9.4, 9), Place("landmark_rotana", "joharirotana", 12.2, 9.2), Place("landmark_harbourview", "harbourview", 9.6, 7.2), Place("landmark_zanzibar", "zanzibarferry", 16, 6.2), Place("landmark_nbc", "nbchouse", 13, 7.8), Place("landmark_newafrica", "newafrica", 14.4, 10.4),
         };
-        const int Own = 11; // from here on they are in landmarks.bytes
+        const int Own = 11; // from here on they are landmarks, whose full versions come later, each in a file of its own
         public const int Entrance = 0, Bay = 1, Shelter = 2, Sign = 3, Seller = 4, Bench = 5;
         /// <summary>The model of an entrance: 4 m of platform and 4 m of ramp, half as wide as Half; one bay is 10 m long.</summary>
         const double Way = 8, Long = 10, Half = 1.4;
@@ -109,11 +109,16 @@ namespace Darace.Sim
         /// <summary>The colour of a petrol company, for the roof over its pumps.</summary>
         static uint Brand(string n) { switch (n) { case "fuel_total": return 0xD8262CFF; case "fuel_puma": return 0xC4161CFF; case "fuel_engen": return 0x1C3F94FF; case "fuel_gbp": return 0x1F7A3AFF; case "fuel_lake": return 0x1B62B0FF; case "fuel_camel": return 0xE8A81EFF; case "fuel_oilcom": return 0xE86A1EFF; case "fuel_meru": return 0x1F6A40FF; default: return 0x2F7D4CFF; } }
 
-        static HouseKit.Shape[] near, far, ownNear, ownFar;
+        static HouseKit.Shape[] near, far, ownFar; static readonly Dictionary<string, HouseKit.Shape> arrived = new Dictionary<string, HouseKit.Shape>();
+        /// <summary>The name of the landmark's file that must arrive before this can be built in full, or null. The game fetches them when you come near (Packs.cs).</summary>
+        public static string Missing(HouseKit.Placed h) => h.Station && h.Of >= Own && !arrived.ContainsKey(File(h)) ? File(h) : null;
+        public static string File(HouseKit.Placed h) => Kinds[h.Of].Picture;
+        public static void Arrive(string name, byte[] shape) { int o = 0; arrived[name] = HouseKit.One(shape, ref o); }
+        public static void Leave(string name) => arrived.Remove(name);
         /// <summary>Adds one of them to a mesh, full or light.</summary>
         public static void Build(World w, SurfaceSet set, HouseKit.Placed h, bool full)
         {
-            bool own = h.Of >= Own; var s = own ? (full ? ownNear ??= HouseKit.Read("landmarks") : ownFar ??= HouseKit.Read("landmarks_far"))[h.Of - Own] : (full ? near ??= HouseKit.Read("stations") : far ??= HouseKit.Read("stations_far"))[h.Of]; if (s.Points == 0) return; if (h.Known != null) set.Foot.Hold(w.FloorOf(h.Known)); else if (h.On != null) set.Foot.Hold(w.FloorOf(h.On)); HouseKit.Add(set.On(full ? Kinds[h.Of].Picture : own ? "landmarksfar" : "stationsfar"), s, h); set.Foot.Follow();
+            bool own = h.Of >= Own; var s = own ? full ? arrived[Kinds[h.Of].Picture] : (ownFar ??= HouseKit.Read("landmarks_far"))[h.Of - Own] : (full ? near ??= HouseKit.Read("stations") : far ??= HouseKit.Read("stations_far"))[h.Of]; if (s.Points == 0) return; if (h.Known != null) set.Foot.Hold(w.FloorOf(h.Known)); else if (h.On != null) set.Foot.Hold(w.FloorOf(h.On)); HouseKit.Add(set.On(full ? Kinds[h.Of].Picture : own ? "landmarksfar" : "stationsfar"), s, h); set.Foot.Follow();
         }
     }
 }

@@ -18,8 +18,8 @@ string dataDir = Environment.GetEnvironmentVariable("DATA_DIR") ?? "data", web =
 bool proxied = Environment.GetEnvironmentVariable("TRUST_PROXY") == "1";
 Directory.CreateDirectory(dataDir);
 // one town for each race, in the order of the menu, without the buildings that are only looked at
-var maps = Path.Combine(AppContext.BaseDirectory, "Maps"); T Read<T>(string name) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(maps, name + ".json")), new JsonSerializerOptions { IncludeFields = true });
-var worlds = Read<RaceList>("races").races.Select(r => new World(Read<MapData>(r.id), look: false)).ToArray();
+var maps = Path.Combine(AppContext.BaseDirectory, "Maps"); T Read<T>(string name) => JsonSerializer.Deserialize<T>(Unzip.Open(File.ReadAllBytes(Path.Combine(maps, name))), new JsonSerializerOptions { IncludeFields = true });
+var worlds = Read<RaceList>("races.json").races.Select(r => new World(Read<MapData>(r.id + ".pack"), look: false)).ToArray();
 
 string cs = new SqliteConnectionStringBuilder { DataSource = Path.Combine(dataDir, "darace.db") }.ToString();
 SqliteConnection Open() { var c = new SqliteConnection(cs); c.Open(); return c; }
@@ -138,12 +138,12 @@ app.MapGet("/api/health", () => "ok");
 if (Directory.Exists(web))
 {
     var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(web); var types = new FileExtensionContentTypeProvider(); types.Mappings[".data"] = types.Mappings[".unityweb"] = "application/octet-stream";
-    types.Mappings[".br"] = types.Mappings[".gz"] = "application/octet-stream"; app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
+    types.Mappings[".br"] = types.Mappings[".gz"] = types.Mappings[".pack"] = "application/octet-stream"; app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
     app.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = types, OnPrepareResponse = r =>
     {
         string f = r.File.Name, e = Path.GetExtension(f); var h = r.Context.Response.Headers;
         if (e is ".br" or ".gz") { h.ContentEncoding = e == ".br" ? "br" : "gzip"; string inner = Path.GetFileNameWithoutExtension(f); h.ContentType = inner.EndsWith(".wasm") ? "application/wasm" : inner.EndsWith(".js") ? "application/javascript" : "application/octet-stream"; }
-        h.CacheControl = f == "index.html" ? "no-cache" : r.Context.Request.Path.StartsWithSegments("/Build") && Path.GetFileNameWithoutExtension(f).Split('.')[0].Length >= 32 ? "public, max-age=31536000, immutable" : "public, max-age=600";
+        h.CacheControl = f == "index.html" || e == ".pack" ? "no-cache" /* the phone keeps them but asks if they changed: a map must fit the game */ : r.Context.Request.Path.StartsWithSegments("/Build") && Path.GetFileNameWithoutExtension(f).Split('.')[0].Length >= 32 ? "public, max-age=31536000, immutable" : "public, max-age=600";
     } });
 }
 app.Run();

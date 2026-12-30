@@ -1,4 +1,4 @@
-// Turns the real town (the files in data/) into the maps of the game, one for each race (unity/Assets/Resources/Maps).
+// Turns the real town (the files in data/) into the maps of the game, one for each race (unity/Assets/StreamingAssets/Maps, packed with gzip; the list for the menu is Resources/Maps/races.json).
 // Run: npm run map            all races, side by side
 //      npm run map mbagala    only this one
 // The races and their three ways are found by tools/data/ways.mjs.
@@ -7,7 +7,9 @@
 // Made up: potholes, police, stalls, boats.
 // SCALE squeezes distances evenly: every corner keeps its true angle and order, but a
 // 13 km drive becomes 6.5 km so that a race lasts minutes.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -24,7 +26,7 @@ if (!only) {
   const codes = await Promise.all(all.map(r => new Promise(done => { let said = ''; const p = spawn(process.execPath, [fileURLToPath(import.meta.url), r.id]); p.stdout.on('data', d => said += d); p.stderr.on('data', d => said += d); p.on('close', c => { console.log('==== ' + r.id + '\n' + said); done(c); }); })));
   process.exit(Math.max(...codes));
 }
-const races = all.filter(r => r.id === only), out = file(`unity/Assets/Resources/Maps/${only}.json`); if (!races.length) throw `no race called ${only}`;
+const races = all.filter(r => r.id === only), name = `unity/Assets/StreamingAssets/Maps/${only}.pack`, out = file(name); if (!races.length) throw `no race called ${only}`;
 
 let seed = 20261222;
 const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -869,6 +871,7 @@ const map = {
   named: named.map(z => ({ n: z.n, x: I(z.x), y: I(z.y), tx: Math.round(z.tx * 1000), ty: Math.round(z.ty * 1000), z: I(z.z), w: I(z.w), d: I(z.d || 0), ...(z.c ? { c: z.c } : {}) })), signs: signs.map(z => ({ n: z.n, x: I(z.q[0]), y: I(z.q[1]), tx: Math.round(z.t[0] * 100), ty: Math.round(z.t[1] * 100) })),
   places: places.map(([n, x, y]) => ({ n, x, y })),
 };
-writeFileSync(out, JSON.stringify(map));
+mkdirSync(new URL('.', out), { recursive: true }); writeFileSync(out, gzipSync(JSON.stringify(map), { level: 9 }));
+if (!existsSync(file(name + '.meta'))) writeFileSync(file(name + '.meta'), `fileFormatVersion: 2\nguid: ${createHash('md5').update(name).digest('hex')}\n`); // Unity wants one beside every file
 console.log({ strips: strips.length, buildings: buildings.length, trees: clear.length, routes: map.routes.map(r => r.id + ': ' + r.ways.map(w => `${w.name} ${w.km}km ${w.secs}s`).join(', ')) });
 if (process.env.MAP_DEBUG) writeFileSync(process.env.MAP_DEBUG, JSON.stringify({ strips, stations, water: water[0], b: buildings.map(b => [b.x, b.y, b.ux, b.uy, b.w, b.d, b.h, b.k]) }));

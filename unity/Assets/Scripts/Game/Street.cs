@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Darace.Sim;
 using UnityEngine;
@@ -20,20 +21,23 @@ namespace Darace
         World world; Race race; readonly List<Speaker> speakers = new List<Speaker>(), mosques = new List<Speaker>(); readonly List<Vector2> shops = new List<Vector2>(), stops = new List<Vector2>(); Speaker calling;
         readonly Dictionary<TrafficCar, float> hooted = new Dictionary<TrafficCar, float>(); float look, crowd, clock, hootAt, farHoot, blocked, calledAt; int hour; Vector2 me, going;
 
-        void Awake()
+        bool ready; void Awake() => StartCoroutine(Fill());
+        /// <summary>Unpacks and makes the sounds, a few in each picture, so that the menu does not wait for them.</summary>
+        IEnumerator Fill()
         {
+            yield return null;
             Voice New(string n) { var o = new GameObject("Sound: " + n); o.transform.SetParent(transform, false); var s = o.AddComponent<AudioSource>(); s.playOnAwake = false; s.spatialBlend = 1; s.dopplerLevel = 0; s.rolloffMode = AudioRolloffMode.Linear; s.minDistance = 5000; s.maxDistance = 10000; s.volume = 0; return new Voice { S = s }; }
             for (int i = 0; i < Engines; i++) engines[i] = New("engine"); for (int i = 0; i < Shops; i++) music[i] = New("shop"); for (int i = 0; i < once.Length; i++) once[i] = New("horn"); city = New("city"); market = New("people"); adhan = New("mosque");
-            foreach (var v in engines) v.S.loop = true; foreach (var v in music) { v.S.loop = true; v.Rate = 0.8f; } city.S.loop = market.S.loop = true; city.Rate = market.Rate = 0.25f; adhan.Rate = 0.4f; city.S.clip = Load("city"); market.S.clip = Load("market"); adhan.S.clip = Load("adhan");
-            songs[0] = Load("song_singeli"); songs[1] = Load("song_bongoflava"); songs[2] = Load("song_dansi");
+            foreach (var v in engines) v.S.loop = true; foreach (var v in music) { v.S.loop = true; v.Rate = 0.8f; } city.S.loop = market.S.loop = true; city.Rate = market.Rate = 0.25f; adhan.Rate = 0.4f; city.S.clip = Load("city"); yield return null; market.S.clip = Load("market"); yield return null; adhan.S.clip = Load("adhan"); yield return null;
+            songs[0] = Load("song_singeli"); yield return null; songs[1] = Load("song_bongoflava"); yield return null; songs[2] = Load("song_dansi");
             // engines and horns are made here: every one of them repeats exactly after its length, so a loop has no seam
             float Hum(float t, float f, int parts, float dull) { float o = 0; for (int k = 1; k <= parts; k++) o += Mathf.Sin(6.2832f * f * k * t + k * k) / Mathf.Pow(k, dull); return o; }
             uint dice = 7; float Hiss() { dice = dice * 1664525u + 1013904223u; return (dice >> 8) / 8388608f - 1; } float soft = 0; float Dull(float by) => soft = Mathf.Lerp(soft, Hiss(), by);
-            car = Make("street car", 1, t => Hum(t, 62, 6, 1.4f) * 0.22f + Dull(0.22f) * 0.5f);
-            diesel = Make("street diesel", 1, t => { float beat = t * 26 % 1; return Hum(t, 52, 9, 1.05f) * 0.17f * (0.7f + 0.3f * Mathf.Exp(-beat * 5)) + Dull(0.5f) * 0.55f * Mathf.Exp(-beat * 7); }); // it knocks
-            boda = Make("street boda", 1, t => { float beat = t * 38 % 1; return (Mathf.Sin(beat * 6.2832f * 3) + 0.6f * Mathf.Sin(beat * 6.2832f * 7) + 0.35f * Hiss()) * Mathf.Exp(-beat * 4.5f) * 0.62f; }); // one cylinder, with a hard bang each turn
+            yield return null; car = Make("street car", 1, t => Hum(t, 62, 6, 1.4f) * 0.22f + Dull(0.22f) * 0.5f);
+            yield return null; diesel = Make("street diesel", 1, t => { float beat = t * 26 % 1; return Hum(t, 52, 9, 1.05f) * 0.17f * (0.7f + 0.3f * Mathf.Exp(-beat * 5)) + Dull(0.5f) * 0.55f * Mathf.Exp(-beat * 7); }); // it knocks
+            yield return null; boda = Make("street boda", 1, t => { float beat = t * 38 % 1; return (Mathf.Sin(beat * 6.2832f * 3) + 0.6f * Mathf.Sin(beat * 6.2832f * 7) + 0.35f * Hiss()) * Mathf.Exp(-beat * 4.5f) * 0.62f; }); // one cylinder, with a hard bang each turn
             float Horn(float t, float long_, float a, float b, int parts) { float o = 0; for (int k = 1; k <= parts; k++) o += (Mathf.Sin(6.2832f * a * k * t) + Mathf.Sin(6.2832f * b * k * t + 1)) / (0.6f + 0.4f * k); return (float)Math.Tanh(o * 0.45f) * 0.6f * Mathf.Min(1, t * 90) * Mathf.Clamp01((long_ - t) * 40); }
-            hornCar = Make("street horn car", 0.42f, t => Horn(t, 0.42f, 415, 522, 9)); hornBus = Make("street horn bus", 0.75f, t => t < 0.2f ? Horn(t, 0.2f, 311, 370, 11) : t < 0.28f ? 0 : Horn(t - 0.28f, 0.47f, 311, 370, 11)); hornBoda = Make("street horn boda", 0.3f, t => t < 0.11f ? Horn(t, 0.11f, 466, 470, 13) : t < 0.17f ? 0 : Horn(t - 0.17f, 0.13f, 466, 470, 13));
+            yield return null; hornCar = Make("street horn car", 0.42f, t => Horn(t, 0.42f, 415, 522, 9)); hornBus = Make("street horn bus", 0.75f, t => t < 0.2f ? Horn(t, 0.2f, 311, 370, 11) : t < 0.28f ? 0 : Horn(t - 0.28f, 0.47f, 311, 370, 11)); hornBoda = Make("street horn boda", 0.3f, t => t < 0.11f ? Horn(t, 0.11f, 466, 470, 13) : t < 0.17f ? 0 : Horn(t - 0.17f, 0.13f, 466, 470, 13)); ready = true;
         }
         static AudioClip Make(string name, float seconds, Func<float, float> f) { var d = new float[(int)(Rate * seconds)]; for (int i = 0; i < d.Length; i++) d[i] = Mathf.Clamp(f(i / (float)Rate), -1, 1); return Clip(name, d, Rate); }
         static AudioClip Clip(string name, float[] d, int rate) { var c = AudioClip.Create(name, d.Length, 1, rate, false); c.SetData(d, 0); return c; }
@@ -70,7 +74,7 @@ namespace Darace
         /// <summary>Every picture. on: how much of the town you hear, 0 in the menu, 1 in a race.</summary>
         public void Listen(Race r, float on, bool muted, float dt)
         {
-            if (muted) on = 0; if (on > 0 && r.World != world) Town(r.World); if (r != race) { race = r; clock = 0; look = 0; hootAt = 0; farHoot = 5; blocked = 0; calledAt = -999; hooted.Clear(); foreach (var q in mosques) q.Next = -1; }
+            if (!ready) return; if (muted) on = 0; if (on > 0 && r.World != world) Town(r.World); if (r != race) { race = r; clock = 0; look = 0; hootAt = 0; farHoot = 5; blocked = 0; calledAt = -999; hooted.Clear(); foreach (var q in mosques) q.Next = -1; }
             if (world == null) return; clock += dt; me = new Vector2((float)r.X, (float)-r.Y); going = new Vector2((float)r.Vx, (float)-r.Vy); look -= dt; if (look <= 0) { look = 0.4f; hour = TownView.Now.AddHours(3).Hour; Around(); }
             float prayer = Mosque(on, dt); Traffic(on, dt); Horns(on, dt);
             float open = hour >= 8 && hour < 22 ? 1 : hour >= 6 ? 0.5f : 0, awake = hour >= 6 && hour < 21 ? 1 : hour >= 5 ? 0.45f : 0.15f; // shops shut at night

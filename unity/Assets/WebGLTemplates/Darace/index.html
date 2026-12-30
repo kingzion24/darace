@@ -13,6 +13,7 @@ html,body{margin:0;height:100%;background:#17868f;overflow:hidden;overscroll-beh
 canvas{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;touch-action:none;outline:0;-webkit-tap-highlight-color:transparent}
 div#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#17868f;text-align:center;padding:24px}
 div#load img{width:min(78vw,420px)}#load p{margin:0}
+#again{min-height:54px;padding:0 32px;border:0;border-radius:12px;font:700 20px system-ui;background:#e8452c;color:#fff}#again[hidden]{display:none}
 div#bar{width:min(70vw,340px);height:16px;border-radius:8px;background:#14182b;overflow:hidden}#bar i{display:block;height:100%;width:3%;background:#ffc52e;border-radius:8px;transition:width .2s}
 dialog{border:0;border-radius:20px;padding:24px;width:min(88vw,400px);box-sizing:border-box;background:#fff6dc;color:#14182b;text-align:center;max-height:94dvh}
 dialog::backdrop{background:rgba(20,24,43,.75)}dialog h2{margin:0 0 14px;font-size:24px;line-height:1.2}
@@ -25,7 +26,7 @@ button:focus-visible,input:focus-visible{outline:4px solid #17868f;outline-offse
 </head>
 <body>
 <canvas id="game" tabindex="-1"></canvas>
-<div id="load"><img src="TemplateData/logo.png" alt="{{{ PRODUCT_NAME }}}"><p>Powered by {{{ COMPANY_NAME }}}</p><div id="bar" role="progressbar" aria-label="Loading"><i></i></div><p id="note">Loading the streets of Dar</p><small>Roads © OpenStreetMap contributors</small></div>
+<div id="load"><img src="TemplateData/logo.png" alt="{{{ PRODUCT_NAME }}}"><p>Powered by {{{ COMPANY_NAME }}}</p><div id="bar" role="progressbar" aria-label="Loading"><i></i></div><p id="note" role="status">Loading the streets of Dar</p><button id="again" hidden>Try again</button><small>Roads © OpenStreetMap contributors</small></div>
 <dialog id="ask"><form method="dialog"><h2></h2><input autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="Your answer"><button value="ok">OK</button><button class="alt" value="no" formnovalidate>Cancel</button></form></dialog>
 <dialog id="share"><h2>Show them you know Dar</h2><img alt="Your score card"><button id="send">Share</button><button id="save" class="alt">Save picture</button><button id="close" class="alt">Close</button><small>Post it on TikTok, Instagram or WhatsApp.</small></dialog>
 <script>
@@ -46,20 +47,73 @@ button:focus-visible,input:focus-visible{outline:4px solid #17868f;outline-offse
   document.addEventListener('contextmenu', e => { if (e.target.id === 'game') e.preventDefault(); });
   // Unity 6.7 mishandles every touch in browsers with this new feature and pops up an error (Unity issue 28227). Without it Unity uses its older way, the same as in Safari
   try { delete WebAssembly.promising; delete WebAssembly.Suspending; } catch (e) { }
-  const s = document.createElement('script'); s.src = 'Build/{{{ LOADER_FILENAME }}}';
-  s.onload = () => createUnityInstance($('#game'), {
-    dataUrl: 'Build/{{{ DATA_FILENAME }}}', frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
-#if USE_WASM
-    codeUrl: 'Build/{{{ CODE_FILENAME }}}',
-#endif
+  // ---- loading: the bar, and asking again when the connection drops. Unity itself gives up after one try and says nothing ----
+  const say = t => { const n = $('#note'); if (n && !over) n.textContent = t; }, size = {}, got = {}; let over = false, most = 0;
+  const bar = p => { const i = $('#bar i'); most = p = Math.max(p, most); if (i) i.style.width = 3 + p * 97 + '%'; };
+  const fail = t => { if (over || !$('#load')) return; say(t); over = true; $('#again').hidden = false; $('#again').focus(); };
+  $('#again').onclick = () => location.reload();
+  const count = () => {
+    const names = Object.keys(size), all = names.reduce((a, n) => a + size[n], 0), done = names.reduce((a, n) => a + Math.min(size[n], got[n]), 0);
+    if (!size[full(DATA)]) return say('Loading the streets of Dar'); // on a second visit the largest file is already on the phone
+    bar(done / all * 0.9); say(done >= all ? 'Starting the game' : `Loading the streets of Dar: ${(done / 1e6).toFixed(0)} of ${(all / 1e6).toFixed(0)} MB`);
+  };
+  // the same as fetch, but a dropped or silent connection is opened again, and what was already passed on is skipped. unpacked: about how many times larger the file is once the browser has unpacked it, for the bar
+  const PATIENCE = 20000, TRIES = 8, wait = ms => new Promise(r => setTimeout(r, ms)), plain = window.fetch.bind(window);
+  const steady = async (url, unpacked) => {
+    let given = 0, tries = 0, reader, stop, clock;
+    const alive = () => { clearTimeout(clock); clock = setTimeout(() => stop.abort(), PATIENCE); };
+    const open = async () => {
+      for (;;) {
+        stop = new AbortController(); alive();
+        try {
+          const r = await plain(url, { signal: stop.signal });
+          if (r.ok) { reader = r.body.getReader(); return r; }
+          if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) { fail(r.status === 404 ? 'A part of the game is missing here. Try again in a minute.' : 'This link has expired. Ask for a new one.'); throw Object.assign(Error('HTTP ' + r.status), { final: true }); }
+          throw Error('HTTP ' + r.status);
+        } catch (e) { clearTimeout(clock); if (e.final) throw e; await again(e); }
+      }
+    };
+    const again = async e => { if (over) throw e; if (++tries >= TRIES) { fail('The connection keeps dropping. Check it, then try again.'); throw e; } say('Slow connection. Trying again...'); await wait(Math.min(8000, 500 * 2 ** tries)); };
+    const first = await open(), long = +first.headers.get('Content-Length'); if (long) { size[url] = long; got[url] = 0; count(); }
+    const body = new ReadableStream({
+      async start(out) { // reads on at full speed, whether or not Unity is ready for it
+        let skip = 0;
+        for (;;) {
+          try {
+            const { done, value } = await reader.read();
+            if (done) break; alive(); const from = Math.min(value.length, skip); skip -= from; if (from === value.length) continue;
+            out.enqueue(from ? value.subarray(from) : value); given += value.length - from; tries = 0; if (long) { got[url] = Math.min(long * 0.99, given / unpacked); count(); }
+          } catch (e) { clearTimeout(clock); try { await again(e); await open(); } catch (x) { out.error(x); return; } skip = given; }
+        }
+        clearTimeout(clock); if (long) { got[url] = long; count(); } out.close();
+      }
+    });
+    return new Response(body, { status: 200, headers: first.headers });
+  };
+  // what the big files are, and how much they grow when unpacked
+  const DATA = 'Build/{{{ DATA_FILENAME }}}', FRAME = 'Build/{{{ FRAMEWORK_FILENAME }}}', CODE = 'Build/{{{ CODE_FILENAME }}}', big = [[CODE, 3.5], [DATA, 1.4]], full = u => new URL(u, document.baseURI).href, early = {};
+  early[full(CODE)] = steady(full(CODE), 3.5); early[full(CODE)].catch(() => {}); // Unity asks for this one late; have it on its way from the start
+  window.fetch = (q, o) => {
+    const u = full(typeof q === 'string' ? q : q.url || q), m = big.find(b => full(b[0]) === u), way = o && o.method || q.method || 'GET', h = o && o.headers;
+    if (!m || way !== 'GET' || h && Object.keys(h).length) return plain(q, o); // questions such as "is my saved copy still good?" go straight on
+    const e = early[u]; delete early[u]; return e || steady(u, m[1]);
+  };
+  window.daraceStage = (text, failed) => { if (failed) fail(text); else { bar(0.95); say(text); } };
+  const add = (src, tries = 0) => new Promise((ok, no) => { // a script, asked for again when it does not come
+    const s = document.createElement('script'), late = setTimeout(() => s.onerror(), PATIENCE); s.src = src; s.onload = () => { clearTimeout(late); ok(); };
+    s.onerror = () => { clearTimeout(late); s.onload = s.onerror = null; s.remove(); if (over || tries >= TRIES) { fail('The connection keeps dropping. Check it, then try again.'); no(Error(src)); } else { say('Slow connection. Trying again...'); wait(Math.min(8000, 500 * 2 ** tries)).then(() => add(src, tries + 1)).then(ok, no); } };
+    document.body.append(s);
+  });
+  // Unity loads its framework with a script tag of its own and never tells when that fails, so it gets a copy that is already here
+  const frame = steady(full(FRAME), 4).then(r => r.blob()).then(b => URL.createObjectURL(new Blob([b], { type: 'text/javascript' })));
+  Promise.all([add('Build/{{{ LOADER_FILENAME }}}'), frame]).then(([, framework]) => createUnityInstance($('#game'), {
+    dataUrl: DATA, frameworkUrl: framework, codeUrl: CODE,
 #if SYMBOLS_FILENAME
     symbolsUrl: 'Build/{{{ SYMBOLS_FILENAME }}}',
 #endif
     streamingAssetsUrl: 'StreamingAssets', companyName: {{{ JSON.stringify(COMPANY_NAME) }}}, productName: {{{ JSON.stringify(PRODUCT_NAME) }}}, productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
     devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
-  }, p => { $('#bar i') && ($('#bar i').style.width = 3 + p * 97 + '%'); }).catch(e => { const n = $('#note'); if (n) n.textContent = 'This phone could not start the game. Try Chrome or Safari, updated.'; console.error(e); });
-  s.onerror = () => { $('#note').textContent = 'The download stopped. Check your connection and reload.'; };
-  document.body.append(s);
+  })).catch(e => { console.error(e); fail(/memory/i.test(e) ? 'This phone has too little free memory. Close other apps and tabs, then try again.' : 'This phone could not start the game. Try Chrome or Safari, updated.'); });
 }
 </script>
 </body>

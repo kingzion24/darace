@@ -2,7 +2,7 @@
   <PropertyGroup><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>enable</ImplicitUsings><AssemblyName>darace</AssemblyName><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup>
   <ItemGroup>
     <Compile Include="../unity/Assets/Scripts/Sim/*.cs" LinkBase="Sim" />
-    <Content Include="../unity/Assets/Resources/Maps/*.json" LinkBase="Maps" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../unity/Assets/StreamingAssets/Maps/*.pack;../unity/Assets/Resources/Maps/races.json" LinkBase="Maps" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
   </ItemGroup>
 </Project>

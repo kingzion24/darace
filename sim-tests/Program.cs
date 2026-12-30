@@ -14,12 +14,23 @@ class Program
         Check((w.Lights.Length > 0 || w.Routes[0].Id == "millennium-kawe" || w.Routes[0].Id == "ubungo-tabata") && clash + off + never + order == 0, $"{w.Lights.Length} traffic lights at {w.Lights.Select(q => q.Junction).Distinct().Count()} places ({clash} clashes, {off} off the road, {never} stuck, {order} out of order)");
     }
     static void Check(bool ok, string what) { Say((ok ? "ok    " : "FAIL  ") + what); if (!ok) Interlocked.Increment(ref bad); }
+    /// <summary>Files the game fetches: Unzip gives the same as .NET's own, and notices when one was cut short or damaged.</summary>
+    static void Packed(string dir)
+    {
+        int wrong = 0, missed = 0, files = 0; foreach (var f in Directory.GetFiles(dir, "*.pack").Concat(Directory.GetFiles(Path.Combine(dir, "../Landmarks"), "*.pack")))
+        {
+            files++; var b = File.ReadAllBytes(f); var o = new MemoryStream(); using (var z = new System.IO.Compression.GZipStream(new MemoryStream(b), System.IO.Compression.CompressionMode.Decompress)) z.CopyTo(o); if (!o.ToArray().AsSpan().SequenceEqual(Unzip.Open(b))) wrong++; if (Unzip.Open(o.ToArray()).Length != o.Length) wrong++;
+            for (int i = 1; i < 4; i++) try { Unzip.Open(b[..(b.Length * i / 4)]); missed++; } catch (FormatException) { }
+        }
+        foreach (var level in new[] { System.IO.Compression.CompressionLevel.NoCompression, System.IO.Compression.CompressionLevel.Fastest }) foreach (int n in new[] { 1, 40, 70000, 200000 }) { var d = new byte[n]; new Random(n).NextBytes(d); if (n == 40) Array.Clear(d); var o = new MemoryStream(); using (var z = new System.IO.Compression.GZipStream(o, level)) z.Write(d); if (!Unzip.Open(o.ToArray()).AsSpan().SequenceEqual(d)) wrong++; }
+        Check(files > 40 && wrong + missed == 0, $"{files} packed files open ({wrong} wrong, {missed} cut short and not noticed)");
+    }
     static int Main(string[] a)
     {
         string dir = AppContext.BaseDirectory; while (!Directory.Exists(Path.Combine(dir, "unity/Assets/Resources/Maps"))) dir = Path.GetDirectoryName(dir);
-        T Read<T>(string name) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(dir, "unity/Assets/Resources/Maps", name + ".json")), new JsonSerializerOptions { IncludeFields = true });
-        Handling(); Slopes(); Sky(); // give the name of a race to test only that one
-        Parallel.ForEach(Read<RaceList>("races").races.Where(r => a.Length == 0 || a.Contains(r.id)), r => { said = new List<string>(); try { Town(new World(Read<MapData>(r.id)), new World(Read<MapData>(r.id), look: false), r); } catch (Exception e) { Check(false, r.id + ": " + e); } var all = said; said = null; lock (typeof(Program)) foreach (var line in all) Console.WriteLine(line); });
+        T Read<T>(string name) => JsonSerializer.Deserialize<T>(Unzip.Open(File.ReadAllBytes(Path.Combine(dir, "unity/Assets", name))), new JsonSerializerOptions { IncludeFields = true });
+        Packed(Path.Combine(dir, "unity/Assets/StreamingAssets/Maps")); Handling(); Slopes(); Sky(); // give the name of a race to test only that one
+        Parallel.ForEach(Read<RaceList>("Resources/Maps/races.json").races.Where(r => a.Length == 0 || a.Contains(r.id)), r => { said = new List<string>(); try { Town(new World(Read<MapData>($"StreamingAssets/Maps/{r.id}.pack")), new World(Read<MapData>($"StreamingAssets/Maps/{r.id}.pack"), look: false), r); } catch (Exception e) { Check(false, r.id + ": " + e); } var all = said; said = null; lock (typeof(Program)) foreach (var line in all) Console.WriteLine(line); });
         return bad == 0 ? 0 : 1;
     }
 

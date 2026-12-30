@@ -8,5 +8,6 @@ mergeInto(LibraryManager.library, {
   },
   DaraceBuzz: function (ms) { if (navigator.vibrate) navigator.vibrate(ms); },
   DaraceSharpness: function (most) { Module.devicePixelRatio = Math.min(window.devicePixelRatio || 1, most); },
+  DaraceStage: function (text, failed) { if (window.daraceStage) window.daraceStage(UTF8ToString(text), !!failed); },
   DaraceReady: function () { if (window.daraceReady) window.daraceReady(); }
 });

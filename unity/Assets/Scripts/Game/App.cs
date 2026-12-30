@@ -10,7 +10,7 @@ namespace Darace
     public class App : MonoBehaviour
     {
         enum Mode { Menu, Waiting, Racing, Done }
-        /// <summary>All races, for the menu. Each has its own map in Resources/Maps, and only the one being driven is loaded.</summary>
+        /// <summary>All races, for the menu. Each has its own map in StreamingAssets/Maps, and only the one being driven is fetched.</summary>
         public RaceInfo[] Races { get; private set; } public World World { get; private set; } /// <summary>The race that is loaded.</summary>
         public Route Route => World.Routes[0]; int loaded = -1; TownView town; Street street;
          public Sound Sound { get; private set; } public int RouteIndex { get; private set; } public int VehicleIndex { get; private set; }
@@ -30,7 +30,15 @@ namespace Darace
             Races = JsonUtility.FromJson<RaceList>(Resources.Load<TextAsset>("Maps/races").text).races; RouteIndex = Mathf.Clamp(PlayerPrefs.GetInt("route", 0), 0, Races.Length - 1); VehicleIndex = Mathf.Clamp(PlayerPrefs.GetInt("vehicle", 0), 0, 2);
             cam = Camera.main; if (!cam) { cam = new GameObject("Main Camera").AddComponent<Camera>(); cam.tag = "MainCamera"; } if (!cam.GetComponent<AudioListener>()) cam.gameObject.AddComponent<AudioListener>();
             cam.orthographic = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.grey; cam.nearClipPlane = 0.5f; cam.farClipPlane = 460; cam.allowHDR = false; cam.cullingMask = ~(1 << TownView.MapLayer | 1 << 9);
-            town = new GameObject("Town").AddComponent<TownView>(); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam, town.Cover); Load(); Sound = gameObject.AddComponent<Sound>(); street = gameObject.AddComponent<Street>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); foreach (var k in TrafficKind.All) { Art.Model(k.Sprite); Art.Surface("model " + k.Sprite); Art.Model(k.Sprite + "_far"); } OpenMenu(); Web.Ready(); // load the traffic now, not in the middle of a race
+            StartCoroutine(Open());
+        }
+        /// <summary>Fetches the town of the first trip, builds it and shows the menu. The rest follows while the player looks at the menu.</summary>
+        IEnumerator Open()
+        {
+            Web.Stage("Fetching your trip"); yield return Fetch(RouteIndex); if (map == null) { Web.Stage("Could not fetch the trip. Check your connection.", true); yield break; }
+            Web.Stage("Building the town"); yield return null; yield return null; // so that the words are on screen first
+            town = new GameObject("Town").AddComponent<TownView>(); view = new GameObject("Race").AddComponent<RaceView>(); view.Init(cam, town.Cover); Load(); Sound = gameObject.AddComponent<Sound>(); street = gameObject.AddComponent<Street>(); hud = gameObject.AddComponent<Hud>(); hud.Init(this); OpenMenu(); Web.Ready();
+            foreach (var k in TrafficKind.All) { yield return null; Art.Model(k.Sprite); Art.Surface("model " + k.Sprite); Art.Model(k.Sprite + "_far"); } // load the traffic now, one kind in each picture, and not in the middle of a race
         }
 
         // ---- menu ----
@@ -41,12 +49,24 @@ namespace Darace
         /// <summary>The drive behind the menu and the lobby, by a computer driver in the town that is loaded.</summary>
         void Demo() { mode = Mode.Menu; race = new Race(World, 0, VehicleIndex); bot = new Bot(race) { Care = 0.8 }; view.Begin(race); clock = 0; }
         void LoadBoard(Action<BoardReply> then) { int v = visit; StartCoroutine(Api.Get<BoardReply>($"api/board?route={RouteIndex}&player={Api.Player}", b => { if (v != visit) return; board = b; then(b); })); }
-        public void Choose(int route, int vehicle) { if (route != RouteIndex) board = null; RouteIndex = route; VehicleIndex = vehicle; PlayerPrefs.SetInt("route", route); PlayerPrefs.SetInt("vehicle", vehicle); if (loaded == route) OpenMenu(); else StartCoroutine(Travel()); }
-        IEnumerator Travel() { visit++; hud.Loading(Races[RouteIndex]); yield return null; yield return null; Load(); OpenMenu(); } // two frames, so that the words are on screen first
-        /// <summary>Puts the town of the chosen race in place of the one before.</summary>
+        public void Choose(int route, int vehicle) { if (route != RouteIndex) board = null; RouteIndex = route; VehicleIndex = vehicle; PlayerPrefs.SetInt("vehicle", vehicle); if (loaded == route) OpenMenu(); else StartCoroutine(Travel()); }
+        IEnumerator Travel()
+        {
+            int v = ++visit; hud.Loading(Races[RouteIndex]); yield return null; yield return Fetch(RouteIndex); if (v != visit) yield break;
+            if (map == null) { Back(); hud.Notice("Could not fetch that trip. Check your connection.", OpenMenu); yield break; } yield return null; Load(); OpenMenu();
+        }
+        /// <summary>The town that was chosen did not come: stay with the one that is there.</summary>
+        void Back() { RouteIndex = loaded; board = null; }
+        MapData map; int mapOf = -1;
+        /// <summary>Gets the map of a race ready for Load. Null in map: it could not be fetched.</summary>
+        IEnumerator Fetch(int route)
+        {
+            if (route == loaded || mapOf == route && map != null) yield break; map = null; mapOf = route; byte[] b = null; yield return Packs.Get("Maps/" + Races[route].id + ".pack", q => b = q); if (b != null && mapOf == route) map = JsonUtility.FromJson<MapData>(System.Text.Encoding.UTF8.GetString(b));
+        }
+        /// <summary>Puts the town of the chosen race in place of the one before. Fetch must have brought its map.</summary>
         void Load()
         {
-            if (loaded == RouteIndex) return; loaded = RouteIndex; World = new World(JsonUtility.FromJson<MapData>(Resources.Load<TextAsset>("Maps/" + Races[RouteIndex].id).text)); WayIndex = Array.IndexOf(Route.Ways, Route.Suggested); var l = Route.Ways[0].Line; view.Forget(); town.Build(World, new Vector2((float)l.X[0], (float)-l.Y[0])); Resources.UnloadUnusedAssets();
+            if (loaded == RouteIndex) return; loaded = RouteIndex; World = new World(map); map = null; mapOf = -1; PlayerPrefs.SetInt("route", RouteIndex); WayIndex = Array.IndexOf(Route.Ways, Route.Suggested); var l = Route.Ways[0].Line; view.Forget(); town.Build(World, new Vector2((float)l.X[0], (float)-l.Y[0])); Resources.UnloadUnusedAssets();
         }
         public void OpenBoard() { visit++; hud.Board(board, true); LoadBoard(b => hud.Board(b, true)); }
         public void Briefing()
@@ -79,6 +99,7 @@ namespace Darace
 
         void Update()
         {
+            if (race == null) return; // the first town is still on its way
             float real = Time.unscaledDeltaTime, dt = Mathf.Min(real, 0.1f), shown = 1; var input = Sim.Input.None;
             if (mode == Mode.Waiting)
             {
@@ -180,8 +201,14 @@ namespace Darace
             StartCoroutine(Api.Post<RoomReply>(code == null ? "api/room/new" : "api/room", s, r =>
             {
                 if (v != visit) return; if (r == null || !string.IsNullOrEmpty(r.error)) { hud.Notice(r == null ? "Cannot reach the game server." : r.error, OpenMenu); return; }
-                room = r.code; round = r.round; inRoom = lobbyOpen = true; RouteIndex = Mathf.Clamp(r.route, 0, Races.Length - 1); Load(); Demo(); lobbyKey = ""; Heard(r); StartCoroutine(Talk(room));
+                StartCoroutine(Enter(r, v));
             }));
+        }
+        /// <summary>Into the lobby, once the town of that race is here.</summary>
+        IEnumerator Enter(RoomReply r, int v)
+        {
+            RouteIndex = Mathf.Clamp(r.route, 0, Races.Length - 1); if (RouteIndex != loaded) { hud.Loading(Races[RouteIndex]); yield return null; yield return Fetch(RouteIndex); if (v != visit) yield break; if (map == null) { Back(); hud.Notice("Could not fetch the town of that race. Check your connection.", OpenMenu); yield break; } yield return null; }
+            room = r.code; round = r.round; inRoom = lobbyOpen = true; Load(); Demo(); lobbyKey = ""; Heard(r); StartCoroutine(Talk(room));
         }
         RoomSend Me() => new RoomSend { player = Api.Player, name = Tidy(Api.Name), vehicle = VehicleIndex, code = room, x = (float)race.X, y = (float)race.Y, hx = (float)race.Hx, hy = (float)race.Hy, @out = isOut, driving = mode == Mode.Waiting || mode == Mode.Racing };
         IEnumerator Talk(string code)

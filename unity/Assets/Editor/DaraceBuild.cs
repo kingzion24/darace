@@ -25,6 +25,10 @@ public static class DaraceBuild
         PlayerSettings.companyName = Darace.Config.Studio; PlayerSettings.productName = Darace.Config.GameName;
         PlayerSettings.WebGL.template = "PROJECT:Darace"; PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip; PlayerSettings.WebGL.decompressionFallback = false; PlayerSettings.WebGL.dataCaching = true;
         PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly; PlayerSettings.WebGL.nameFilesAsHashes = true; PlayerSettings.runInBackground = true; PlayerSettings.colorSpace = ColorSpace.Linear; PlayerSettings.SplashScreen.show = false;
+        PlayerSettings.stripEngineCode = true; PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.WebGL, ManagedStrippingLevel.Medium); // leaves out the parts of Unity and .NET that nobody calls; link.xml keeps all of ours
+#if UNITY_WEBGL
+        UnityEditor.WebGL.UserBuildSettings.codeOptimization = UnityEditor.WebGL.WasmCodeOptimization.DiskSize; // Unity's own choice is the quickest build, not the smallest game
+#endif
         EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC; // the kind of picture phones can use directly
     }
 
@@ -37,10 +41,10 @@ public class SpriteDefaults : AssetPostprocessor
 {
     public override uint GetVersion() => 4; // add 1 when the sizes below change, or Unity keeps the pictures it made before
 
-    /// <summary>Keeps the web download small. This decides the size of every photo surface and model picture on the web: ordinary traffic, stations, stops, landmarks and the konda are never seen up close, so they get less (compared from the driving camera at 1080 x 1920: no difference to see; lorries get more, their load fills the screen when you pass one). peoplefar must stay sharp: phones draw everybody near with it. The bodaboda's and the bajaji's are twice as wide, because the driver has a picture of his own beside them.</summary>
+    /// <summary>Keeps the web download small. This decides the size of every photo surface and model picture on the web: ordinary traffic, stations, stops and the konda are never seen up close, so they get less (compared from the driving camera at 1080 x 1920: no difference to see; lorries get more, their load fills the screen when you pass one). peoplefar must stay sharp: phones draw everybody near with it. The bodaboda's and the bajaji's are twice as wide, because the driver has a picture of his own beside them.</summary>
     void ForPhones()
     {
-        string file = Path.GetFileNameWithoutExtension(assetPath); string of = file.EndsWith("_m") ? file.Substring(0, file.Length - 2) : file; bool detail = file != of, traffic = file.StartsWith("traffic_") && !file.StartsWith("traffic_truck"), small = file.StartsWith("traffic_") || System.Array.IndexOf(new[] { "stops", "stationsfar", "oldstation", "sgr", "tazara", "magufuli", "mwenge", "konda", "askarimonument", "clocktower", "uhurumonument", "stjoseph", "azaniafront", "stpeter", "kariakoomarket", "stadium", "mkapatower", "pspftower", "tpatower", "jubileetowers", "airport", "millenniumtowers", "eaclc", "mlimanicity", "oceanroad", "agakhan", "seacliff", "slipway", "beachbar", "ferryboat", "ferryterminal", "fishmarket", "statehouse", "jnicc", "hyatt", "porttower", "petrolstation", "clinic", "hotel", "officetower", "villa", "oldboma", "cityhall", "oldpostoffice", "atimanhouse", "ritatower", "joharirotana", "harbourview", "zanzibarferry", "nbchouse", "newafrica" }, of) >= 0, wide = file == "boda" || file == "bajaji" || file == "boda_m" || file == "bajaji_m", fine = detail || file == "leaves" || file == "skydome" || file == "houses" || file == "stops"; var t = (TextureImporter)assetImporter; var s = t.GetPlatformTextureSettings("WebGL");
+        string file = Path.GetFileNameWithoutExtension(assetPath); string of = file.EndsWith("_m") ? file.Substring(0, file.Length - 2) : file; bool detail = file != of, traffic = file.StartsWith("traffic_") && !file.StartsWith("traffic_truck"), small = file.StartsWith("traffic_") || System.Array.IndexOf(new[] { "stops", "stationsfar", "oldstation", "sgr", "tazara", "magufuli", "mwenge", "konda" }, of) >= 0, wide = file == "boda" || file == "bajaji" || file == "boda_m" || file == "bajaji_m", fine = detail || file == "leaves" || file == "skydome" || file == "houses" || file == "stops"; var t = (TextureImporter)assetImporter; var s = t.GetPlatformTextureSettings("WebGL");
         s.overridden = true; s.format = fine ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; s.maxTextureSize = file == "skydome" ? 2048 : (detail ? 512 : 1024) / (traffic ? 4 : small ? 2 : 1) * (wide ? 2 : 1); t.SetPlatformTextureSettings(s);
     }
     void OnPreprocessTexture()

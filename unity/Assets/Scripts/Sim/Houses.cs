@@ -59,13 +59,13 @@ namespace Darace.Sim
         static Shape[] near, far;
         internal static Shape[] Read(string file)
         {
-            var b = Models.Load(file); int o = 4; var all = new Shape[BitConverter.ToInt32(b, 0)]; for (int k = 0; k < all.Length; k++)
-            {
-                int n = BitConverter.ToInt32(b, o), t = BitConverter.ToInt32(b, o + 4); o += 16; var s = all[k] = new Shape { Points = n, At = new double[3 * n], Turn = new double[3 * n], Uv = new double[2 * n], Col = new byte[4 * n], Tri = new int[t] };
-                for (int i = 0; i < n; i++, o += 21) { for (int j = 0; j < 3; j++) { s.At[3 * i + j] = BitConverter.ToInt16(b, o + 2 * j) / 500.0; s.Turn[3 * i + j] = (sbyte)b[o + 6 + j] / 127.0; } for (int j = 0; j < 4; j++) s.Col[4 * i + j] = b[o + 9 + j]; s.Uv[2 * i] = BitConverter.ToSingle(b, o + 13); s.Uv[2 * i + 1] = BitConverter.ToSingle(b, o + 17); }
-                for (int i = 0; i < t; i++, o += 2) s.Tri[i] = BitConverter.ToUInt16(b, o);
-            }
-            return all;
+            var b = Models.Load(file); int o = 4; var all = new Shape[BitConverter.ToInt32(b, 0)]; for (int k = 0; k < all.Length; k++) all[k] = One(b, ref o); return all;
+        }
+        internal static Shape One(byte[] b, ref int o)
+        {
+            int n = BitConverter.ToInt32(b, o), t = BitConverter.ToInt32(b, o + 4); o += 16; var s = new Shape { Points = n, At = new double[3 * n], Turn = new double[3 * n], Uv = new double[2 * n], Col = new byte[4 * n], Tri = new int[t] };
+            for (int i = 0; i < n; i++, o += 21) { for (int j = 0; j < 3; j++) { s.At[3 * i + j] = BitConverter.ToInt16(b, o + 2 * j) / 500.0; s.Turn[3 * i + j] = (sbyte)b[o + 6 + j] / 127.0; } for (int j = 0; j < 4; j++) s.Col[4 * i + j] = b[o + 9 + j]; s.Uv[2 * i] = BitConverter.ToSingle(b, o + 13); s.Uv[2 * i + 1] = BitConverter.ToSingle(b, o + 17); }
+            for (int i = 0; i < t; i++, o += 2) s.Tri[i] = BitConverter.ToUInt16(b, o); return s;
         }
         /// <summary>Adds one house to a mesh. Its front looks along Fx, Fy; seen from the street, its right side lies along Fy, -Fx.</summary>
         public static void Build(World w, SurfaceSet set, Placed h, bool full)
