@@ -83,11 +83,11 @@ class Program
                 var f = w.Folks[i]; w.Settle(f); var st = w.Strips[f.Strip]; if (f.None || f.Kind != Folk.Stands || f.S < 25 || st.Line.Length < f.S + 25) continue; tries++; st.Line.Sample(f.S - 14, out var x, out var y, out var tx, out var ty);
                 foreach (double go in new[] { 12.0, 2.0 })
                 {
-                    var r = new Race(w, 0, v) { X = x - ty * f.Side, Y = y + tx * f.Side, Hx = tx, Hy = ty, Vx = tx * go, Vy = ty * go }; if (w.Blocked(r.X, r.Y, r.V.Radius + 0.3)) break; int held = 0; bool hit = false; for (int t = 0; t < 8 * Race.Hz; t++)
+                    var r = new Race(w, 0, v) { X = x - ty * f.Side, Y = y + tx * f.Side, Hx = tx, Hy = ty, Vx = tx * go, Vy = ty * go }; if (w.Blocked(r.X, r.Y, r.V.Radius + 0.3)) break; int held = 0; bool hit = false, shoved = false /* by a car: that says nothing about walking pace */; for (int t = 0; t < 8 * Race.Hz; t++)
                     {
-                        r.Step(r.Speed < go ? Input.Gas : Input.None); if (r.Events.Exists(e => e.Kind == EventKind.Busted || e.Kind == EventKind.Crash)) { hit = false; break; } if (r.Events.Exists(e => e.Kind == EventKind.Person)) { if (hit) break; hit = true; } if (hit) { if (r.Held > 0 && Math.Abs(r.Speed) < 1) held++; else if (held > 0) break; }
+                        r.Step(r.Speed < go ? Input.Gas : Input.None); if (r.Events.Exists(e => e.Kind == EventKind.Busted || e.Kind == EventKind.Crash)) { hit = false; shoved = true; break; } if (r.Events.Exists(e => e.Kind == EventKind.Person)) { if (hit) break; hit = true; } if (hit) { if (r.Held > 0 && Math.Abs(r.Speed) < 1) held++; else if (held > 0) break; }
                     }
-                    if (go < Race.Knock) { if (r.Hits > 0) wrong++; else pushed++; } else if (hit && held > 0 && r.Held <= 0) { hits++; least = Math.Min(least, held / 60.0); most = Math.Max(most, held / 60.0); }
+                    if (go < Race.Knock) { if (shoved) { } else if (r.Hits > 0) wrong++; else pushed++; } else if (hit && held > 0 && r.Held <= 0) { hits++; least = Math.Min(least, held / 60.0); most = Math.Max(most, held / 60.0); }
                 }
             }
             Check(hits > 0 && wrong == 0 && pushed > 0 && least > 3.8 && most < 4.2, $"{VehicleSpec.All[v].Id} hit {hits} people and stood still for {least:0.0} to {most:0.0}s each time; at walking pace {pushed} let it through");
