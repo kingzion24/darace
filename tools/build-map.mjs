@@ -30,19 +30,26 @@ let seed = 20261222;
 const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const R = (a, b) => a + rnd() * (b - a);
 
-// Half the width of a road in game metres. Distances are halved but vehicles are not, so lanes stay full width.
-const HALF = { residential: 3.6, unclassified: 3.8, trunk_link: 3.4, primary_link: 3.4, secondary_link: 3.4, tertiary_link: 3.4, busway: 1.75 };
-const LANE = 3.8, EDGE = 0.4;
+// How wide the roads are, in real metres. Distances are halved but vehicles are not, so widths stay full size. README.md ("What is real") says where each number comes from.
+// LANE and BUSLANE: TANROADS' design for the mwendokasi, December 2023. EDGE: the strip between the outer lane and the kerb. MEDIAN: how much of the real strip between
+// the two directions the game keeps; the least is for places where the open map draws both directions as good as together, the most because distances are halved.
+const LANE = 3.5, BUSLANE = 3.5, EDGE = 0.4, MEDIAN = [1.4, 5], BESIDE_BUS = 0.5;
+// Streets without marked lanes: as measured by mappers (tools/data/widths.py), or where nobody has measured, the middle one of those that were. Never narrower than PASS,
+// or two daladalas (2.3 m) could not pass each other: at 5.5 m they got stuck for minutes in Kariakoo, where people walk in the street too. Never wider than two full lanes: the 10, 15 or 20 m that some streets have on the open map go from fence to fence.
+const PASS = 6.4, USUAL = { residential: 5, unclassified: 6 }, WIDEST = 2 * (LANE + EDGE);
+const HALF = { busway: BUSLANE / 2 };
 const RANK = ['unclassified', 'residential', 'tertiary_link', 'secondary_link', 'primary_link', 'trunk_link', 'tertiary', 'secondary', 'primary', 'trunk', 'busway'];
 // What the user, who drives these roads, says about them (23 December 2026): Morogoro Road has three lanes each way from the Ubungo flyover on; the open map says two
 // between Baruti and Kimara. Kilwa Road at Kurasini has two and a third one for turning, on both sides; the open map has it on one side. West, east, south, north, lanes.
 const TOLD = [['Morogoro Road', 39.100, 39.2076, -7, -6, 3], ['Kilwa Road', 39.27, 39.30, -6.8517, -6.8406, 3]];
 const road = f => {
   const l = f.geometry.coordinates, at = l[l.length >> 1], told = TOLD.find(q => q[0] === f.properties.name && at[0] > q[1] && at[0] < q[2] && at[1] > q[3] && at[1] < q[4] && f.properties.one); if (told) f.properties.lanes = told[5];
-  const c = f.properties.highway, one = f.properties.one, small = HALF[c] && c !== 'busway', known = !small && f.properties.lanes;
+  const c = f.properties.highway, one = f.properties.one, small = USUAL[c], known = !small && f.properties.lanes, wide = f.properties.width;
   // where nobody has counted: two lanes each way on divided roads, one each way on the others
-  const ln = c === 'busway' ? (one ? 1 : 2) : c.endsWith('_link') ? 1 : known ? (one ? known : Math.max(2, known - known % 2)) : 2;
-  return { n: f.properties.name, up: f.properties.up, c, one, ln, hw: c === 'busway' ? HALF.busway * (one ? 1 : 2) : HALF[c] || (ln * LANE) / 2 + EDGE, p: f.geometry.coordinates.map(P) };
+  const ln = c === 'busway' ? (one ? 1 : 2) : c.endsWith('_link') ? known || 1 : known ? (one ? known : Math.max(2, known - known % 2)) : 2;
+  // a two-way street with one lane each way can be narrower than two full lanes; roads with more lanes have marked ones
+  const street = small || !one && ln === 2 && wide < WIDEST, full = c.endsWith('_link') && ln === 1 ? PASS : ln * LANE + 2 * EDGE;
+  return { n: f.properties.name, up: f.properties.up, c, one, ln, hw: c === 'busway' ? HALF.busway * (one ? 1 : 2) : (street ? Math.max(PASS, Math.min(WIDEST, wide || small)) : full) / 2, p: f.geometry.coordinates.map(P) };
 };
 const town = read('data/dar-town.json'), T = v => P([v[0] / 1e6, v[1] / 1e6]), turned = (ux, uy) => { const l = hyp(ux, uy); return [ux / l, -uy / l]; };
 let ways = read('data/dar-roads.geojson').features.map(road);
@@ -225,7 +232,7 @@ const stations = town.stations.map(s => { const [ux, uy] = turned(s[3], s[4]), [
         let k = l[0]; for (const j of l) if (dist(o.f[j], p) < dist(o.f[k], p)) k = j; const u = o.dir[k], dot = u[0] * t[0] + u[1] * t[1]; if (Math.abs(dot) < 0.85 || k === 0 || k === o.f.length - 1) continue;
         // which side the other road is on comes from the real map, so roads never change places. Positive: on our right.
         const bus = s.c === 'busway' && o.c === 'busway', apart = (a, b) => -(b[0] - a[0]) * t[1] + (b[1] - a[1]) * t[0], was = apart(s.o[i], o.o[k]), side = was >= 0 ? 1 : -1, d = apart(p, o.f[k]) * side; if (Math.abs(was) < 0.15) continue;
-        let need = s.hw + o.hw + (bus ? 0.2 : s.c === 'busway' || o.c === 'busway' ? 0.4 : s.one && o.one && dot < 0 ? 1.4 : 0.8);
+        let need = s.hw + o.hw + (s.c === 'busway' || o.c === 'busway' ? BESIDE_BUS : s.one && o.one && dot < 0 ? Math.max(MEDIAN[0], Math.min(MEDIAN[1], Math.abs(was) / SCALE - s.hw - o.hw)) : 0.8);
         if (bus && dot < 0 && stations.some(z => Math.abs((p[0] - z.x) * z.ux + (p[1] - z.y) * z.uy) < z.w + 10 && dist(p, [z.x, z.y]) < z.w + 24)) need = Math.max(need, 2 * HALF.busway + 3.4);
         for (const e of [...s.ends, ...o.ends]) need *= Math.min(1, dist(s.o[i], e) / 26 + 0.05); if (d < need) mv -= side * (need - d) * 0.3;
       }
@@ -396,6 +403,9 @@ const TOLD_LIGHTS = [].map(P), lights = [];
   let n = 0; for (const g of groups) {
     const mid = g.reduce((t, p) => [t[0] + p[0] / g.length, t[1] + p[1] / g.length], [0, 0]), all = meet.filter(m => g.some(q => dist(q, m.at) < 22) && dist(m.at, mid) < 50), all1 = all.some(m => m.big) ? all.filter(m => m.big || g.some(q => dist(q, m.at) < 8)) : all; if (!all1.length) continue;
     const arms = new Map(); for (const m of all1) for (const [i, o, at] of [[m.a, m.b, m.sa], [m.b, m.a, m.sb]]) (arms.get(i) || arms.set(i, []).get(i)).push([at, lines[o].s.hw]);
+    // Where roads cross at a slant, one crossing can lie too far from the others to be found above. A stop line on it, or just past it, would keep the waiting cars in the way of the road across.
+    for (const [i, l] of arms) for (let go = true; go;) { go = false; const from = Math.min(...l.map(([at, hw]) => at - Math.max(12, hw + 3.5))), to = Math.max(...l.map(([at, hw]) => at + Math.max(12, hw + 3.5)));
+      for (const m of meet) if (m.big) for (const [k, o, at] of [[m.a, m.b, m.sa], [m.b, m.a, m.sb]]) if (k === i && !l.some(q => Math.abs(q[0] - at) < 0.5) && at > from - lines[o].s.hw - 6 && at < to + lines[o].s.hw + 6) { l.push([at, lines[o].s.hw]); go = true; } }
     const way = (i, at) => { const { p, S } = lines[i]; let k = 1; while (k < S.length - 1 && S[k] < at) k++; const L = S[k] - S[k - 1] || 1; return [(p[k][0] - p[k - 1][0]) / L, (p[k][1] - p[k - 1][1]) / L]; };
     const main = [...arms].filter(([i]) => lines[i].s.c !== 'busway').sort((a, b) => RANK.indexOf(lines[b[0]].s.c) - RANK.indexOf(lines[a[0]].s.c) || lines[b[0]].s.ln - lines[a[0]].s.ln)[0], axis = way(main[0], main[1][0][0]), before = lights.length;
     for (const [i, l] of arms) { const { s, len } = lines[i], t = way(i, l[0][0]), group = Math.abs(t[0] * axis[0] + t[1] * axis[1]) > 0.7 ? 0 : 1, a = Math.min(...l.map(([at, hw]) => Math.min(at - hw - 3.5, at - 12))), b = Math.max(...l.map(([at, hw]) => Math.max(at + hw + 3.5, at + 12)));

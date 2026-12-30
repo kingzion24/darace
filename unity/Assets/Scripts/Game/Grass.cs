@@ -30,7 +30,7 @@ namespace Darace
         /// <summary>Does grass grow here? The same places where MapMesh lays no road, paving, yard or water over the ground, and the strip between kerb and paving, but not where streets meet.</summary>
         bool Grows(double x, double y)
         {
-            double gap = world.RoadGap(x, y, out int on); var road = on < 0 ? null : world.Strips[on]; if (gap < 0.12) return false; if (road != null && gap < 2.25) { if (road.Class == "service") { if (gap < 0.6) return false; } else if (!(gap < 0.6 && MapMesh.HasVerge(road)) || Ends(road, x, y) || world.RoadGapExcept(x, y, on) < 3) return false; }
+            double gap = world.RoadGap(x, y, out int on); var road = on < 0 ? null : world.Strips[on]; if (gap < 0.12) return false; if (road != null && gap < (MapMesh.HasVerge(road) ? 2.25 + MapMesh.Behind : 2.25)) { if (road.Class == "service") { if (gap < 0.6) return false; } else if (!(gap < 0.6 && MapMesh.HasVerge(road)) || Ends(road, x, y) || world.RoadGapExcept(x, y, on) < 3) return false; }
             if (world.InWater(x, y) || world.OverRiver(x, y)) return false; if (!houses.TryGetValue(Key(Cell(x), Cell(y)), out var near)) return true;
             foreach (var b in near) { double dx = x - b.X, dy = y - b.Y, more = b.Style <= 3 ? 5.15 : 0.2; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + more && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + more) return false; } return true;
         }

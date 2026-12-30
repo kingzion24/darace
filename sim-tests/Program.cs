@@ -100,7 +100,7 @@ class Program
     static void Patience(World w, World server)
     {
         Replay Drive(int wait, out Race r) { r = new Race(w, 0, 1); var bot = new Bot(r) { Care = 0.9 }; var rec = new Replay(); while (!r.Finished && r.Tick < Race.MaxTicks) { var i = r.Tick < wait ? Input.None : bot.Next(); rec.Add(i); r.Step(i); } return rec; }
-        Drive(0, out var quick); var slow = Drive(Race.MaxTicks - quick.Tick - 240 * Race.Hz, out var late); Check(late.Finished && late.Tick > Slowest && Replay.Verify(server, 0, 1, slow.ToBytes()) == late.Tick, $"a race of {late.Tick / 3600.0:0.0} minutes gets its time from the score server");
+        Drive(0, out var quick); var slow = Drive(Race.MaxTicks - quick.Tick - 180 * Race.Hz, out var late); Check(late.Finished && late.Tick > Slowest && Replay.Verify(server, 0, 1, slow.ToBytes()) == late.Tick, $"a race of {late.Tick / 3600.0:0.0} minutes gets its time from the score server");
     }
     /// <summary>The score server leaves out the buildings nobody can hit. A driver who often leaves the road, among trees and houses, must get the same time from it.</summary>
     static void Swerving(World w, World server)

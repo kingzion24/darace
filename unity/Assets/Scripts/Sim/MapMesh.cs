@@ -49,7 +49,7 @@ namespace Darace.Sim
             var m = new MeshLists(flat ? null : new Footing(w)); int self = -1; // on a bridge there is no paving, only the road
             foreach (var s in w.Strips)
             {
-                self++; uint c = colour(s); if (c == 0) continue; double h = s.Half + pad; var l = s.Line; double Up(int i) => s.Up == null || flat ? 0 : s.Up[i]; bool Bridge(int i) => pad > 0 && Up(i) > 0.05;
+                self++; uint c = colour(s); if (c == 0) continue; double h = s.Half + pad + (along && HasVerge(s) ? Behind : 0); var l = s.Line; double Up(int i) => s.Up == null || flat ? 0 : s.Up[i]; bool Bridge(int i) => pad > 0 && Up(i) > 0.05;
                 for (int i = 0; i < l.X.Length; i++)
                 {   // rounds off the bends and, if asked, the ends
                     bool end = i == 0 || i == l.X.Length - 1; if (end && !ends || Bridge(i)) continue; double z = Up(i);
@@ -313,7 +313,9 @@ namespace Darace.Sim
         /// <summary>Paving beside the road (tracks have none), and the grass between the kerb and the paving of big roads.</summary>
         public static uint Paving(Strip s) => s.Class == "service" ? 0u : 0xFFFFFFFFu;
         public static uint Grass(Strip s) => HasVerge(s) ? 0xFFFFFFFFu : 0u;
-        public static bool HasVerge(Strip s) => s.Half > 4 && s.Class != "busway" && s.Class != "service";
+        /// <summary>How much further out the paving of a big road goes, because it begins behind the grass: so two metres of it are left to walk on, as on Ali Hassan Mwinyi and Sam Nujoma Road.</summary>
+        public const double Behind = 0.95;
+        public static bool HasVerge(Strip s) => s.Big;
         // colours shared by the game and the map picture
         /// <summary>The mwendokasi lanes are light grey concrete, not tarmac. The tint takes the sand colour out of the picture.</summary>
         public static uint Concrete(Strip s) => Slabs(s) ? 0xC0CCDEFFu : 0u;

@@ -124,6 +124,7 @@ for r in roads:
 features.sort(key=lambda f: (f['properties']['highway'], f['properties']['name'], f['geometry']['coordinates'][0]))
 with open(os.path.join(data, 'dar-roads.geojson'), 'w') as f: f.write('{"type":"FeatureCollection","features":[\n' + ',\n'.join(json.dumps(x, ensure_ascii=False, separators=(',', ':')) for x in features) + '\n]}\n')
 print(len(features), 'roads,', sum('lanes' in f['properties'] for f in features), 'with a lane count')
+subprocess.run([sys.executable, os.path.join(data, '../tools/data/widths.py')], check=True)
 
 # ---- how high the ground lies: one height every 50 metres --------------------------------------------------
 # The satellite sees roofs and trees too, so take a low value from the neighbourhood and smooth it.
