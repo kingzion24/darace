@@ -37,8 +37,9 @@ def build(order, art, far_picture, wide, high, size=lambda name: 1024):
         shapes, colour, _, orm = read(f'{ROOT}/art/{art}/{name}.glb'); s = next(iter(shapes.values())); near.append(pack(*s)); print(f'{name:20}{len(s[4]) // 3:5} triangles', end='')
         if picture not in done: done.add(picture); z = size(name); colour.resize((z, z), Image.LANCZOS).save(f'{OUT}Surfaces/{picture}.jpg', quality=88); rough(np.asarray(orm.resize((z // 2, z // 2)))[..., 1], picture)
         if not light: far.append(struct.pack('<iiff', 0, 0, 0, 0)); print(); continue
-        shapes, colour, _, _ = read(f'{ROOT}/art/{art}/{name}_far.glb'); s = next(iter(shapes.values())); x, y = at % wide, at // wide; u = np.clip(s[3], 0.004, 0.996); s[3] = np.stack([(u[:, 0] + x) / wide, (u[:, 1] + y) / high], 1)
-        sheet[y * 256:y * 256 + 256, x * 256:x * 256 + 256] = np.asarray(colour.resize((256, 256))); far.append(pack(*s)); print(f'{len(s[4]) // 3:6} far')
+        shapes, colour, _, _ = read(f'{ROOT}/art/{art}/{name}_far.glb'); s = next(iter(shapes.values())); side = 256 if isinstance(at, int) else 128; x, y = int(at * 256 % (wide * 256)) // 256 * 256, int(at) // wide * 256   # 5.25 is the second quarter of square 5
+        if side == 128: q = int(at * 4) % 4; x += q % 2 * 128; y += q // 2 * 128
+        u = np.clip(s[3], 0.004, 0.996); s[3] = np.stack([(u[:, 0] * side + x) / wide / 256, (u[:, 1] * side + y) / high / 256], 1); sheet[y:y + side, x:x + side] = np.asarray(colour.resize((side, side))); far.append(pack(*s)); print(f'{len(s[4]) // 3:6} far')
     for name, all in ((art, near), (art + '_far', far)): open(f'{OUT}Models/{name}.bytes', 'wb').write(struct.pack('<i', len(all)) + b''.join(all))
     c = sheet.astype(int); glass = (c[..., 2] > c[..., 0] + 12) & (c.max(2) < 120); Image.fromarray(sheet).save(f'{OUT}Surfaces/{far_picture}.jpg', quality=88); rough(np.where(glass, 40, 215).astype(np.uint8), far_picture)
 

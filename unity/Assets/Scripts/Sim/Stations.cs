@@ -22,7 +22,7 @@ namespace Darace.Sim
             Place("landmark_askari", "askarimonument", 2.2, 2.2), Place("landmark_clocktower", "clocktower", 2.2, 2.2), Place("landmark_uhuru", "uhurumonument", 2.6, 2.6), Place("landmark_stjoseph", "stjoseph", 9, 16), Place("landmark_azania", "azaniafront", 9, 16), Place("landmark_stpeter", "stpeter", 16.4, 8.4, true), Place("landmark_kariakoo", "kariakoomarket", 11, 16), Place("landmark_stadium", "stadium", 27, 33),
             Place("landmark_mkapatowers", "mkapatower", 7.4, 7.4), Place("landmark_pssf", "pspftower", 7.6, 6.8), Place("landmark_tpa", "tpatower", 5, 4), Place("landmark_jubilee", "jubileetowers", 10, 8), Place("landmark_airport", "airport", 46, 16), Place("landmark_millennium", "millenniumtowers", 14, 12), Place("landmark_eaclc", "eaclc", 49, 25), Place("landmark_mlimani", "mlimanicity", 40, 13.5),
             Place("landmark_oceanroad", "oceanroad", 18.3, 8.6), Place("landmark_agakhan", "agakhan", 14.2, 9.6), Place("landmark_seacliff", "seacliff", 27, 12), Place("landmark_slipway", "slipway", 20, 10), Place("landmark_coco", "beachbar", 12, 9.7), Place("landmark_ferry", "ferryboat", 27.8, 6.6), Place("landmark_ferryterminal", "ferryterminal", 18, 9), Place("landmark_fishmarket", "fishmarket", 19, 11),
-            Place("landmark_ikulu", "statehouse", 29, 12.8), Place("landmark_jnicc", "jnicc", 31, 18.2), Place("landmark_hyatt", "hyatt", 27.8, 15), Place("landmark_porttower", "porttower", 10.8, 8), Place("fuel_", "petrolstation", 11, 8.5), Place("", "clinic", 10.4, 8), Place("", "hotel", 11.6, 8.2), Place("", "officetower", 9.5, 9),
+            Place("landmark_ikulu", "statehouse", 29, 12.8), Place("landmark_jnicc", "jnicc", 31, 18.2), Place("landmark_hyatt", "hyatt", 27.8, 15), Place("landmark_porttower", "porttower", 10.8, 8), Place("fuel_", "petrolstation", 11, 8.5), Place("", "clinic", 10.4, 8), Place("", "hotel", 11.6, 8.2), Place("", "officetower", 9.5, 9), Place("", "villa", 11.6, 9.6),
         };
         const int Own = 11; // from here on they are in landmarks.bytes
         public const int Entrance = 0, Bay = 1, Shelter = 2, Sign = 3, Seller = 4, Bench = 5;
@@ -52,6 +52,12 @@ namespace Darace.Sim
                     if (mid < 0.45 || sx / sd > 1.7 || sd / sx > 1.7 || sz / mid > 2.1 || sz / mid < 0.6) break; // it would look stretched: the building stays as it was
                     o[b] = new HouseKit.Placed { Of = first + kind, Station = true, X = b.X, Y = b.Y, Fx = fx, Fy = fy, Sx = sx, Sd = sd, Sz = sz, On = b, More = 25 }; break;
                 }
+            }
+            // large houses with a garden by the sea and in Mikocheni: a villa behind its wall, as they stand there. Which of them it is follows from the map alone
+            foreach (var b in w.Buildings)
+            {
+                if (b.Behind || b.Style != 9 || b.H > 9 || b.Y > -3000 || b.X < -1500 || o.ContainsKey(b)) continue; var k = Kinds[first + 3]; double best = 1e9, fx = 0, fy = 0; bool along = false; for (int i = 0; i < 4; i++) { double s = i < 2 ? 1 : -1, x = i % 2 == 0 ? b.Ux * s : -b.Uy * s, y = i % 2 == 0 ? b.Uy * s : b.Ux * s, reach = i % 2 == 0 ? b.W : b.D, gap = w.RoadGap(b.X + x * (reach + 1), b.Y + y * (reach + 1), out _); if (gap < best) { best = gap; fx = x; fy = y; along = i % 2 == 0; } }
+                double wide = along ? b.D : b.W, deep = along ? b.W : b.D, sx = wide / k.W, sd = deep / k.D; if (sx < 0.55 || sd < 0.5 || sx / sd > 1.5 || sd / sx > 1.5) continue; o[b] = new HouseKit.Placed { Of = first + 3, Station = true, X = b.X, Y = b.Y, Fx = fx, Fy = fy, Sx = sx, Sd = sd, Sz = Math.Min(1.1, Math.Sqrt(sx * sd) * 1.1), On = b };
             }
             return shared.GetValue(w, _ => o);
         }
