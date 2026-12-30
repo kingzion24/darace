@@ -25,15 +25,15 @@ namespace Darace.Sim
             for (int i = 0; i < w.Buildings.Length; i++)
             {
                 var b = w.Buildings[i]; double dx = b.X - x, dy = b.Y - y; if (dx > Reach || dx < -Reach || dy > Reach || dy < -Reach || !standing[i] || b.Style == 13) continue; // the walls of a church can turn see-through, see Window in Darace.cginc
-                double rise = w.FloorOf(b) + b.H - z - 0.5; if (rise < 0.2) continue; // you look over it, or will when the camera rises a little
-                double a = dx * b.Ux + dy * b.Uy, c = -dx * b.Uy + dy * b.Ux, fa = Math.Abs(a) + b.W, fc = Math.Abs(c) + b.D, far = Math.Sqrt(fa * fa + fc * fc); int band = 0; while (band < Bands.Length && Bands[band] < far) band++; if (band == Bands.Length) continue;
-                if (Math.Abs(a) < b.W + 3 && Math.Abs(c) < b.D + 3) continue; // so close that one step to the side shows what is behind it
-                double middle = Round(dy, dx), low = 0, high = 0; for (int k = 0; k < 4; k++) { double p = k < 2 ? b.W : -b.W, q = k % 2 == 0 ? b.D : -b.D, t = Apart(Round(dy + b.Uy * p + b.Ux * q, dx + b.Ux * p - b.Uy * q) - middle); if (t < low) low = t; if (t > high) high = t; }
+                Painted.Solid(w, b, i + 1, out double W, out double D, out double H); double rise = w.FloorOf(b) + H - z - 0.5; if (rise < 0.2) continue; // you look over it, or will when the camera rises a little
+                double a = dx * b.Ux + dy * b.Uy, c = -dx * b.Uy + dy * b.Ux, fa = Math.Abs(a) + W, fc = Math.Abs(c) + D, far = Math.Sqrt(fa * fa + fc * fc); int band = 0; while (band < Bands.Length && Bands[band] < far) band++; if (band == Bands.Length) continue;
+                if (Math.Abs(a) < W + 3 && Math.Abs(c) < D + 3) continue; // so close that one step to the side shows what is behind it
+                double middle = Round(dy, dx), low = 0, high = 0; for (int k = 0; k < 4; k++) { double p = k < 2 ? W : -W, q = k % 2 == 0 ? D : -D, t = Apart(Round(dy + b.Uy * p + b.Ux * q, dx + b.Ux * p - b.Uy * q) - middle); if (t < low) low = t; if (t > high) high = t; }
                 var line = over[band]; for (int n = (int)Math.Ceiling((middle + low) / Turn - 0.5), end = (int)Math.Floor((middle + high) / Turn - 0.5); n <= end; n++)
                 {   // where the line goes into the box
                     int l = n & Lines - 1; double u = Cos[l] * b.Ux + Sin[l] * b.Uy, v = -Cos[l] * b.Uy + Sin[l] * b.Ux, into = 0, outof = 1e9;
-                    if (Math.Abs(u) > 1e-9) { double s = (a - b.W) / u, t = (a + b.W) / u; into = Math.Max(into, Math.Min(s, t)); outof = Math.Min(outof, Math.Max(s, t)); } else if (Math.Abs(a) > b.W) continue;
-                    if (Math.Abs(v) > 1e-9) { double s = (c - b.D) / v, t = (c + b.D) / v; into = Math.Max(into, Math.Min(s, t)); outof = Math.Min(outof, Math.Max(s, t)); } else if (Math.Abs(c) > b.D) continue;
+                    if (Math.Abs(u) > 1e-9) { double s = (a - W) / u, t = (a + W) / u; into = Math.Max(into, Math.Min(s, t)); outof = Math.Min(outof, Math.Max(s, t)); } else if (Math.Abs(a) > W) continue;
+                    if (Math.Abs(v) > 1e-9) { double s = (c - D) / v, t = (c + D) / v; into = Math.Max(into, Math.Min(s, t)); outof = Math.Min(outof, Math.Max(s, t)); } else if (Math.Abs(c) > D) continue;
                     if (outof <= into || into < 0.1) continue; float steep = (float)(rise / into); if (steep > line[l]) line[l] = steep;
                 }
             }

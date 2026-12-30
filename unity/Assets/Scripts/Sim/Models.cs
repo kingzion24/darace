@@ -191,7 +191,7 @@ namespace Darace.Sim
             for (int j = 0; j + 3 < t.Length; j += 4)
             {
                 double r = t[j + 2] / 10.0, a = j * 37 % 628 / 100.0; int kind = t[j + 3], i = j / 4;
-                double px = t[j] / 10.0, py = t[j + 1] / 10.0; if (kind < 2) { put(px, py, s => { if (kind == 0) Mango(s, px, py, r, i); else Palm(s, px, py, r, i); }); continue; }
+                double px = t[j] / 10.0, py = t[j + 1] / 10.0; if (kind < 2) { put(px, py, s => { if (kind == 0 && Painted.Town(w)) Painted.Tree(s, px, py, r, i, (m, c, mid, a, b, col) => Card(m, c, mid, a, b, 0.02, 0.47, 0.53, 0.96, col)); else if (kind == 0) Mango(s, px, py, r, i); else Palm(s, px, py, r, i); }); continue; }
                 At(px, py, Math.Cos(a), Math.Sin(a), m => { if (kind == 4) Boat(m, r); else Stall(m, r, kind == 2 ? Red : 0x1B86C9FFu, i); });
             }
             foreach (var z in w.Police)

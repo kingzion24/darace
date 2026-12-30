@@ -29,6 +29,9 @@ namespace Darace.Sim
             return null;
         }
 
+        /// <summary>All of the painted trial street (Painted.cs) is a market street.</summary>
+        static Stretch Of(World w, Building b, int seed) => At(b.X, b.Y, seed) ?? (Painted.Has(w, b) ? Streets[1] : null);
+
         /// <summary>One wall of a building beside a road. Measured from its corner: "at" along the wall, "off" out of it.</summary>
         class Side
         {
@@ -66,6 +69,9 @@ namespace Darace.Sim
             double u, v, w, h; if (signs) { u = i % 2 / 2.0; v = 1 - (i / 2 + 1) / 8.0; w = 0.5; h = 0.125; } else { u = i % 4 / 4.0; v = 1 - (i / 4 + 1) / 4.0; w = h = 0.25; }
             Flat(m, y0, y1, off, z0, z1, u + Edge, u + w - Edge, v + Edge, v + h - Edge, col, lean);
         }
+        /// <summary>Cloths hung over a rail, for the balconies in Painted.cs: half is half the length of the rail, off how far it is from the wall.</summary>
+        public static void Washing(SurfaceSet s, double x, double y, double dx, double dy, double half, double off, double rail, int id)
+        { var m = new ModelMaker(s.On("kit")).Place(x, y, dx, dy); for (double at = -half; at < half - 0.3;) { double wide = 0.4 + 0.35 * Rnd(id + (int)(at * 20)); if (Rnd(id + (int)(at * 33)) < 0.7) Cloth(m, (int)(Rnd(id + (int)(at * 61)) * 8), at, at + wide, off, rail - 0.4 - 0.4 * Rnd(id + (int)(at * 47)), rail + 0.03); at += wide + 0.1; } }
         /// <summary>Where things are in kit.jpg.</summary>
         static void Cloth(ModelMaker m, int i, double y0, double y1, double off, double z0, double z1, double lean = 0) => Flat(m, y0, y1, off, z0, z1, i % 8 / 8.0 + Edge, (i % 8 + 1) / 8.0 - Edge, 0.75 + Edge, 1 - Edge, White, lean);
         static void Poster(ModelMaker m, int i, double y0, double y1, double off, double z0, double z1, double lean = 0) => Flat(m, y0, y1, off, z0, z1, i % 8 / 8.0 + Edge, (i % 8 + 1) / 8.0 - Edge, 0.5 + Edge, 0.75 - Edge, 0xF4F0E8FF, lean);
@@ -89,7 +95,7 @@ namespace Darace.Sim
         /// <summary>New signs and full shops over the painted shop row, for a building beside a start street. Does nothing anywhere else.</summary>
         public static void Fronts(World w, SurfaceSet s, Building b, int seed)
         {
-            if (b.Style > 4) return; var h = At(b.X, b.Y, seed); if (h == null) return; s.Foot.Hold(w.FloorOf(b));
+            if (b.Style > 4) return; var h = Of(w, b, seed); if (h == null) return; s.Foot.Hold(w.FloorOf(b));
             foreach (var q in Sides(w, s, b, seed, 22)) for (int i = 0; i < q.Bays; i++)
             {
                 double at = (i + 0.5) * q.Bay, half = q.Bay / 2 - 0.12, k = q.Bay / TownMesh.Floor; int shop = Shop(h, q, i); if (b.H > 3.5) { var m = q.On("signs", at); Sheet16(m, shop, true, -half, half, 0.19, 2.68, 3.46, 0.07); var p = q.On("paint", at); p.Box(-half - 0.03, half + 0.03, 0.02, 3.44, 3.49, Black, x: -0.25); p.Box(-half - 0.03, half + 0.03, 0.02, 2.65, 2.69, Black, x: -0.18); }
@@ -106,15 +112,15 @@ namespace Darace.Sim
             var o = new Dictionary<long, List<Action<SurfaceSet>>>(); void Put(double x, double y, Action<SurfaceSet> make) { long k = Models.Block(x, y, Cell); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<Action<SurfaceSet>>(); l.Add(make); }
             for (int i = 0; i < w.Buildings.Length; i++)
             {
-                var b = w.Buildings[i]; int seed = i + 1; if (b.Behind || b.Style == 5 || b.Style == 6 || b.Style == 8 || b.Style > 9) continue; var h = At(b.X, b.Y, seed); if (h == null) continue;
-                Put(b.X, b.Y, s => { s.Foot.Hold(w.FloorOf(b)); foreach (var q in Sides(w, s, b, seed)) { if (b.Style <= 4) Outside(w, h, q, b); Above(w, h, q, b); } if (!Light && b.Style < 4 && b.H < 24) Roof(s, h, b, seed); s.Foot.Follow(); });
+                var b = w.Buildings[i]; int seed = i + 1; if (b.Behind || b.Style == 5 || b.Style == 6 || b.Style == 8 || b.Style > 9) continue; var h = Of(w, b, seed); if (h == null) continue;
+                Put(b.X, b.Y, s => { s.Foot.Hold(w.FloorOf(b)); bool own = Painted.Has(w, b) && Painted.Tall(b); foreach (var q in Sides(w, s, b, seed)) { if (b.Style <= 4) Outside(w, h, q, b, own); if (!own) Above(w, h, q, b); } if (!own && !Light && b.Style < 4 && b.H < 24) Roof(s, h, b, seed); s.Foot.Follow(); });
             }
             foreach (var q in TownMesh.Poles(w)) { var h = At(q.X, q.Y, (int)q.On); if (h == null || q.Kind == 2 || !h.Market && q.Kind == 1) continue; var pole = q; Put(q.X, q.Y, s => Tangle(w, s, pole)); }
             foreach (var h in Streets) Open(w, h, Put); return o;
         }
 
         /// <summary>In front of the shops: goods, traders, people, posters. Everything stays within 0.9 m of the wall, where vehicles cannot come.</summary>
-        static void Outside(World w, Stretch h, Side q, Building b)
+        static void Outside(World w, Stretch h, Side q, Building b, bool painted)
         {
             for (int i = 0; i < q.Bays; i++)
             {
@@ -125,7 +131,7 @@ namespace Darace.Sim
                 if (Rnd(id + 11) < (h.Market ? 0.2 : 0.1) * (Light ? 0.4 : 1)) People.Standing(q.Out(at + q.Bay * (Rnd(id + 13) - 0.5) * 0.7, 0.82), id * 3 + 1);
                 Stain(q, 2, at - q.Bay / 2, at + q.Bay / 2, 0.1, 1.1, 0.85, i % 2 == 0);
                 // the cloth or tin shade over the door, built in TownMesh.Dress, gets a striped edge
-                double shade = TownMesh.Rnd(q.Seed * 5 + q.K * 13 + i); if (shade >= 0.7 || shade >= 0.42 && h.Market && Rnd(id + 17) < 0.4) Fringe(q.On("kit", at), q.Bay * 0.46, 1.1 + shade * 0.6, 2.2, (q.Seed + i) % 4);
+                double shade = TownMesh.Rnd(q.Seed * 5 + q.K * 13 + i); if (!painted) if (shade >= 0.7 || shade >= 0.42 && h.Market && Rnd(id + 17) < 0.4) Fringe(q.On("kit", at), q.Bay * 0.46, 1.1 + shade * 0.6, 2.2, (q.Seed + i) % 4);
                 if (Rnd(id + 19) < (h.Market ? 0.3 : 0.22) && b.H > 6) Hanging(q, at + q.Bay / 2, shop, id);
             }
         }

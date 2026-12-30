@@ -199,7 +199,7 @@ def tiles():
     save('tiles', c, shape(blur(curve * .035 + f * .03, 1.5), 4), np.full((N, N), .72, np.float32))
 def bark():
     c = strokes([hexa(v) for v in ('#6d4f3a', '#7f5f45', '#937255', '#a68565', '#5c4231')], 5000, 80, 9, 61, np.pi / 2, .12); save('bark', c, shape(noise(5, 62, stretch=.2) * .03, 1.5), np.full((N, N), .9, np.float32), 512, 256)
-def leaves():
+def leaves(name='leaves', greens=('#2f5a1c', '#437522', '#5f932b', '#83b038', '#a9c94a', '#cbdc62'), big=1):
     """One see-through sheet. Top left: a round spray of leaves. Bottom left: a tuft of grass, and under it a bunch of
     bougainvillea and a bunch of yellow flowers. Right: a palm frond."""
     S = 2; sheet = Image.new('RGBA', (N * S, N * S), (70, 100, 30, 0)); d = ImageDraw.Draw(sheet); r = np.random.default_rng(3)
@@ -207,9 +207,9 @@ def leaves():
         """A pointed leaf from (x, y): one half lit, the other in shade."""
         a = np.radians(ang); ux, uy = np.cos(a), np.sin(a); t = np.linspace(0, 1, 9); wide = w / 2 * np.sin(np.pi * t ** .75); P = lambda k, e: ((x + ux * l * t[k] - uy * wide[k] * e) * S, (y + uy * l * t[k] + ux * wide[k] * e) * S)
         for e, g in ((1, vein), (-1, .86)): d.polygon([P(k, 0) for k in range(9)] + [P(k, e) for k in range(8, -1, -1)], fill=tuple(int(min(255, v * 255 * g)) for v in col) + (255,))
-    ramp = [np.array(hexa(v)) for v in ('#2f5a1c', '#437522', '#5f932b', '#83b038', '#a9c94a', '#cbdc62')]; pick = lambda k: ramp[int(np.clip(k, 0, 4))] * (1 - k % 1) + ramp[int(np.clip(k + 1, 0, 5))] * (k % 1)
+    ramp = [np.array(hexa(v)) for v in greens]; pick = lambda k: ramp[int(np.clip(k, 0, 4))] * (1 - k % 1) + ramp[int(np.clip(k + 1, 0, 5))] * (k % 1)
     for i in range(330): # outside and dark first, middle and light last
-        k = i / 330; q = (1 - k) ** .55 * 172; a = r.uniform(0, 360); leaf(256 + np.cos(np.radians(a)) * q, 256 + np.sin(np.radians(a)) * q, a + r.uniform(-55, 55), r.uniform(48, 74), r.uniform(21, 29), pick(np.clip(.2 + k * 3.8 + r.uniform(-.8, .8), 0, 4.9)))
+        k = i / 330; q = (1 - k) ** .55 * 172; a = r.uniform(0, 360); leaf(256 + np.cos(np.radians(a)) * q, 256 + np.sin(np.radians(a)) * q, a + r.uniform(-55, 55), r.uniform(48, 74) * big, r.uniform(21, 29) * big, pick(np.clip(.2 + k * 3.8 + r.uniform(-.8, .8), 0, 4.9)))
     for i in range(170): k = i / 170; x = r.uniform(70, 440); leaf(x, 764, -90 + (x - 256) * .16 + r.uniform(-16, 16), r.uniform(90, 225) * (1 - .5 * abs(x - 256) / 200), r.uniform(9, 15), pick(np.clip(1 + k * 3 + r.uniform(-.6, .6), 0, 4.9)))
     for x0, cols in ((128, ('#a91f6b', '#cf3485', '#e85aa2', '#f48cc0')), (384, ('#d98a12', '#efaa1e', '#f8c93a', '#fde27a'))):
         for i in range(70): a = r.uniform(0, 360); q = r.uniform(.2, 1) * 62; leaf(x0 + np.cos(np.radians(a)) * q, 896 + np.sin(np.radians(a)) * q, a + r.uniform(-40, 40), r.uniform(38, 54), r.uniform(17, 23), pick(r.uniform(.3, 3)))
@@ -219,7 +219,7 @@ def leaves():
     for i in range(60):
         y = 990 - i * 15.2; l = min(236, 218 * np.sin(np.pi * min(1, (i + 5) / 62)) ** .55 + 20); d.line([(768 * S, (y + 20) * S), (768 * S, y * S)], fill=(150, 150, 70, 255), width=9 * S)
         for sd in (-1, 1): leaf(768, y, -90 + sd * (62 - i * .5), l, 21, pick(np.clip(r.uniform(1.2, 3.2) + (sd > 0) * .7, 0, 4.9)))
-    arr = np.asarray(sheet.resize((N, N), Image.LANCZOS)).astype(np.float32); al = arr[..., 3:4] / 255; col = arr[..., :3] / 255; soft = blur(col * al, 6) / np.maximum(blur(np.repeat(al, 3, 2), 6), .02); col = np.where(al > .05, col, np.clip(soft, 0, 1)); Image.fromarray((np.clip(np.dstack([col, al]), 0, 1) * 255).astype(np.uint8)).save(f'{OUT}/leaves.png')
+    arr = np.asarray(sheet.resize((N, N), Image.LANCZOS)).astype(np.float32); al = arr[..., 3:4] / 255; col = arr[..., :3] / 255; soft = blur(col * al, 6) / np.maximum(blur(np.repeat(al, 3, 2), 6), .02); col = np.where(al > .05, col, np.clip(soft, 0, 1)); Image.fromarray((np.clip(np.dstack([col, al]), 0, 1) * 255).astype(np.uint8)).save(f'{OUT}/{name}.png')
 def hdr(path):
     f = open(path, 'rb'); 
     while f.readline().strip(): pass
