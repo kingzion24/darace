@@ -36,9 +36,11 @@ const races = [
   { id: 'tazara-bridge', area: 'South', from: 'TAZARA', to: 'Nyerere Bridge', a: TAZARA, b: NYERERE_BRIDGE },
   { id: 'coco-kivukoni', area: 'Coast', from: 'Coco Beach', to: 'Kivukoni Ferry', a: [39.28165, -6.7628], b: [39.29815, -6.81995], quiet: true, suggest: 2, // to the ferry for Kigamboni: over Selander, or past the Aga Khan Hospital and then through Posta or along Ocean Road
     via: [[], [[39.287953, -6.8026]], [[39.292369, -6.806014], [39.295625, -6.810165]]] },
+  { id: 'kariakoo-kivukoni', area: 'Town', from: 'Kariakoo', to: 'Kivukoni Ferry', a: [39.27475, -6.81919], b: [39.29815, -6.81995], quiet: true, suggest: 3, // two roads along Sokoine Drive, past City Hall, the Old Boma and the old post office: one turns off to the sea, the other goes on past the New Africa Hotel
+    via: [[[39.286389, -6.821391], [39.290472, -6.817621]], [[39.286389, -6.821391], [39.291981, -6.816382], [39.295556, -6.813278]]] },
 ];
 // names on the menu, where the longest street is not what people would call the road
-const CALL = { 'millennium-mbezi': ['Bagamoyo', 'Sayansi and Sam Nujoma', 'Old Bagamoyo'], 'posta-bridge': ['Nelson Mandela', 'Kilwa', "Chang'ombe and Nyerere"], 'millennium-kawe': ['Garden and Mwai Kibaki', 'Senga and Serengeti', 'Chwaku and Mwai Kibaki'], 'kimara-magufuli': ['Morogoro', 'Kwa Yusufu', 'Morogoro Road ya Zamani'], 'mlimani-kimara': ['Sam Nujoma', 'Manet and Shekilango', 'Mori and Shekilango'] };
+const CALL = { 'kariakoo-kivukoni': ['Bibi Titi and Azikiwe', 'Sokoine and Kivukoni Front', 'Sokoine and Luthuli'], 'millennium-mbezi': ['Bagamoyo', 'Sayansi and Sam Nujoma', 'Old Bagamoyo'], 'posta-bridge': ['Nelson Mandela', 'Kilwa', "Chang'ombe and Nyerere"], 'millennium-kawe': ['Garden and Mwai Kibaki', 'Senga and Serengeti', 'Chwaku and Mwai Kibaki'], 'kimara-magufuli': ['Morogoro', 'Kwa Yusufu', 'Morogoro Road ya Zamani'], 'mlimani-kimara': ['Sam Nujoma', 'Manet and Shekilango', 'Mori and Shekilango'] };
 const PACE = { trunk: 32, primary: 31, secondary: 27, tertiary: 26, residential: 17, unclassified: 18 }; // game metres a second a good driver averages
 const SCALE = 0.5, LON0 = 39.28, LAT0 = -6.86, KX = Math.cos(LAT0 * Math.PI / 180) * 111320 * SCALE, KY = 110574 * SCALE;
 const P = ([lon, lat]) => [(lon - LON0) * KX, -(lat - LAT0) * KY], back = p => [+(p[0] / KX + LON0).toFixed(6), +(LAT0 - p[1] / KY).toFixed(6)];
