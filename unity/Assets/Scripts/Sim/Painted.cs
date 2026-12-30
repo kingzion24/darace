@@ -165,7 +165,7 @@ namespace Darace.Sim
         {
             var b = h.B; int id = h.Seed; var m = new Mason { S = set, B = b }; uint col = h.Col, cap = Cap(col), low = Mix(col, 0xCDBBA4FF, 0.3); var box = Box(b); bool back = b.Behind;
             if (h.Kind == Kind.Yard) { Walled(w, m, h, foot); return; }
-            m.Walls(box, 0, Ground, low, foot ? 0.6 : 0, 0); if (foot && !back) m.Ledge(box, 0.05, 0, 0.4, Mix(col, Maroon, 0.6));
+            m.Walls(box, 0, Ground, low, foot ? 0.6 : 0, 0); if (foot && !back && !StreetKit.Light) m.Ledge(box, 0.05, 0, 0.4, Mix(col, Maroon, 0.6));
             for (int i = 0; i < box.N; i++) { var f = m.On(box, i); if (!back && f.Gap(w, 2) < 22) Shutters(f, b); else if (back && !Faced(f)) for (int j = 0; j < f.Bays; j++) f.Pane((j + id) % 3 == 0 ? 6 : Pick(id + j + i, 3), (j + 0.5) * f.L / f.Bays, 0.6, (j + id) % 3 == 0 ? 0.05 : 1, 2.3, Glint(id + j)); }
             if (h.Kind == Kind.Shop)
             {   // one floor: a low wall round an iron roof that lies behind it
@@ -174,7 +174,7 @@ namespace Darace.Sim
             var up = h.Kind == Kind.Corner ? Clipped(b, Street(w, b), Cut(b)) : box; double top = h.Top; int floors = h.Floors - 1, full = h.Kind == Kind.Terrace ? floors - 1 : floors; double z1 = Ground + full * High;
             m.Walls(up, Ground, z1, col, 0, h.Kind == Kind.Swahili ? 0.5 : 0); if (!back || h.Kind == Kind.Corner) m.Ledge(box, back ? 0.12 : 0.3, Ground - 0.14, Ground + 0.1, cap, h.Kind == Kind.Corner ? Cut(b) : 0.05); Windows(m, up, 0, full, id, h.Kind);
             if (h.Kind == Kind.Swahili) { Sloped(set, b, top, id, 0.75); return; }
-            if (!back) for (int g = 1; g < full; g++) if (h.Kind == Kind.Corner || id % 2 == 0) m.Ledge(up, 0.08, Ground + g * High - 0.1, Ground + g * High + 0.12, cap);
+            if (!back) for (int g = 1; g < full; g++) if (h.Kind == Kind.Corner || id % 2 == 0 && !StreetKit.Light) m.Ledge(up, 0.08, Ground + g * High - 0.1, Ground + g * High + 0.12, cap);
             m.Lid(up, z1, White); m.Walls(up, z1, z1 + 0.7, col); m.Ledge(up, 0.12, z1 + 0.65, z1 + 0.84, cap, 0.18);
             if (h.Kind == Kind.Terrace)
             {   // the top floor covers only a part, the rest is a terrace
@@ -183,7 +183,7 @@ namespace Darace.Sim
             if (Math.Min(b.W, b.D) > 2.2)
             {   // the little house on the roof where the stairs come up
                 double hw = Math.Min(1.6, b.W * 0.42), hd = Math.Min(1.3, b.D * 0.42), a = (Rnd(id + 81) < 0.5 ? -1 : 1) * (b.W - hw - 0.35), c = (Rnd(id + 82) < 0.5 ? -1 : 1) * (b.D - hd - 0.35); if (h.Kind == Kind.Corner) { int k = Street(w, b); a = (k == 0 || k == 3 ? 1 : -1) * Math.Abs(a); c = (k < 2 ? 1 : -1) * Math.Abs(c); }
-                var o = new Mason { S = set, B = Sub(b, a, c, hw, hd) }; var hut = Plan.Box(hw, hd, Corners(0)); o.Walls(hut, top, top + 2.3, Mix(col, 0xFFF0D8FF, 0.12), 0.4, 0); o.Ledge(hut, 0.2, top + 2.22, top + 2.42, cap); o.Lid(hut, top + 2.42, White); o.On(hut, c > 0 ? 0 : 2).Pane(6, hw, 0.45, top + 0.05, top + 1.9);
+                var o = new Mason { S = set, B = Sub(b, a, c, hw, hd) }; var hut = Plan.Box(hw, hd, Corners(0)); o.Walls(hut, top, top + 2.3, Mix(col, 0xFFF0D8FF, 0.12), 0.4, 0); if (!StreetKit.Light) o.Ledge(hut, 0.2, top + 2.22, top + 2.42, cap); o.Lid(hut, top + 2.42, White); o.On(hut, c > 0 ? 0 : 2).Pane(6, hw, 0.45, top + 0.05, top + 1.9);
             }
         }
         static Building Sub(Building b, double a, double c, double hw, double hd) => new Building { X = b.X + b.Ux * a - b.Uy * c, Y = b.Y + b.Uy * a + b.Ux * c, Ux = b.Ux, Uy = b.Uy, W = hw, D = hd, H = b.H, Style = b.Style, Behind = b.Behind };
@@ -212,7 +212,7 @@ namespace Darace.Sim
             foreach (int e in new[] { -1, 1 })
             {
                 Slope(set, (a, t) => W(a, e * S * (1 - t), z0 + rise * t), a => Math.Min(1, (L - Math.Abs(a)) / (L - ridge)), L, slope, seed + e + 2); Slope(set, (a, t) => W(e * (L - (L - ridge) * t), a, z0 + rise * t), a => 1 - Math.Abs(a) / S, S, slope, seed + e + 40);
-                var p = new ModelMaker(set.On("paint")).Place(b.X, b.Y, ux, uy); uint cap = Matt(ModelMaker.Shade(Sheets[Pick(seed, 3)], 0.72)), board = Matt(0x6E4A38FF); if (b.Behind) continue; foreach (int f in new[] { -1, 1 }) p.Bar(e * L, f * S, z0 + 0.05, e * ridge, 0, z0 + rise + 0.05, 0.1, cap); p.Box(-L, L, 0.04, z0 - 0.16, z0 + 0.03, board, x: e * S); p.Slab(e * L, 0, 0.04, S, z0 - 0.16, z0 + 0.03, board);
+                var p = new ModelMaker(set.On("paint")).Place(b.X, b.Y, ux, uy); uint cap = Matt(ModelMaker.Shade(Sheets[Pick(seed, 3)], 0.72)), board = Matt(0x6E4A38FF); if (b.Behind || StreetKit.Light) continue; foreach (int f in new[] { -1, 1 }) p.Bar(e * L, f * S, z0 + 0.05, e * ridge, 0, z0 + rise + 0.05, 0.1, cap); p.Box(-L, L, 0.04, z0 - 0.16, z0 + 0.03, board, x: e * S); p.Slab(e * L, 0, 0.04, S, z0 - 0.16, z0 + 0.03, board);
                 if (e > 0 && ridge > 0) p.Bar(-ridge, 0, z0 + rise + 0.05, ridge, 0, z0 + rise + 0.05, 0.12, cap);
             }
         }
@@ -223,13 +223,13 @@ namespace Darace.Sim
         static void Shutters(Face f, Building b) { double bay = f.L / f.Bays, k = bay / TownMesh.Floor; for (int j = 0; j < f.Bays; j++) f.Pane(15, (j + 0.5) * bay, 1.28 * k, 0.15, Math.Min(2.5, b.H - 0.3)); }
         /// <summary>Whether this window is a door to a balcony.</summary>
         static bool Door(Kind kind, int i, int bays, int seed) => kind != Kind.Swahili && bays > 1 && (i + seed) % 2 == 0;
-        /// <summary>Does another house stand right before this wall? Then its windows are not worth drawing in the back rows.</summary>
+        /// <summary>Does another house stand right before this wall? Then its windows are not worth drawing. That is also so between two houses of one row.</summary>
         static bool Faced(Face f) => TownMesh.Built(town, f.X + f.Dx * f.L / 2 + f.Dy * 1.2, f.Y + f.Dy * f.L / 2 - f.Dx * 1.2);
         static void Windows(Mason m, Plan p, int from, int to, int seed, Kind kind)
         {
             for (int i = 0; i < p.N; i++)
             {
-                var f = m.On(p, i); int bays = f.Bays; double bay = f.L / bays; if (f.L < 1.3 || m.B.Behind && Faced(f)) continue; for (int g = from; g < to; g++) for (int j = 0; j < bays; j++)
+                var f = m.On(p, i); int bays = f.Bays; double bay = f.L / bays; if (f.L < 1.3 || Faced(f)) continue; for (int g = from; g < to; g++) for (int j = 0; j < bays; j++)
                 {
                     int id = seed * 7 + g * 31 + j * 5 + i * 3; double at = (j + 0.5) * bay, z = Ground + g * High, half = Math.Min(0.8, bay * 0.3); if (kind == Kind.Swahili) f.Pane(7, at, half * 0.85, z + 0.75, z + 2.25, Glint(id)); else if (Door(kind, j, bays, seed)) f.Pane(Rnd(id) < 0.6 ? 4 : 5, at, half, z + 0.12, z + 2.25, Glint(id)); else f.Pane(kind == Kind.Corner && f.L < 4 ? 3 : Pick(id + 1, 3), at, kind == Kind.Corner && f.L < 4 ? f.L * 0.34 : half, z + 0.9, z + 2.25, Glint(id));
                 }
@@ -250,18 +250,18 @@ namespace Darace.Sim
             {
                 for (int i = 0; i < box.N; i++)
                 {
-                    var f = m.On(box, i); if (f.Gap(w, 2) > 11) continue; bool room = f.Gap(w, 0.9) > 0.4; double bay = f.L / f.Bays; if (Rnd(id0 * 11 + i) < 0.75) s.On("pool").Rect(f.X + f.Dx * f.L / 2 + f.Dy * 1.6, f.Y + f.Dy * f.L / 2 - f.Dx * 1.6, f.Dx, f.Dy, f.L * 0.55, 3.4, 0.05, 0xC08850FF);
+                    var f = m.On(box, i); if (f.Gap(w, 2) > 11 || Faced(f)) continue; bool room = f.Gap(w, 0.9) > 0.4; double bay = f.L / f.Bays; if (Rnd(id0 * 11 + i) < 0.75) s.On("pool").Rect(f.X + f.Dx * f.L / 2 + f.Dy * 1.6, f.Y + f.Dy * f.L / 2 - f.Dx * 1.6, f.Dx, f.Dy, f.L * 0.55, 3.4, 0.05, 0xC08850FF);
                     if (room) f.On("wall2", f.L / 2, 0.12).Box(-f.L / 2 - 0.2, f.L / 2 + 0.2, 0.32, 0, 0.17, 0xD9CDBBFF, x: -0.32);
                     if (h.Kind == Kind.Shop || Rnd(id0 + i * 3) < 0.35) Tin(f, id0 + i); else for (int j = 0; j < f.Bays; j++) { double q = Rnd(id0 * 5 + i * 13 + j); if (q > 0.3) Awning(f, (j + 0.5) * bay, bay * 0.46, 1.1 + q * 0.5, (id0 + i) % 2 == 0 ? 14 : 13, false); }
                 }
                 var up = h.Kind == Kind.Corner ? Clipped(b, Street(w, b), Cut(b)) : box; int full = h.Kind == Kind.Terrace ? h.Floors - 2 : h.Floors - 1, most = StreetKit.Light ? 4 : 7; for (int i = 0; i < up.N; i++)
                 {
-                    var f = m.On(up, i); if (f.L < 1.3 || f.Gap(w, 2) > 14) continue; int bays = f.Bays; double bay = f.L / bays; for (int g = 0; g < full && g < most; g++) for (int j = 0; j < bays; j++)
+                    var f = m.On(up, i); if (f.L < 1.3 || f.Gap(w, 2) > (StreetKit.Light ? 9 : 14) || Faced(f)) continue; int bays = f.Bays; double bay = f.L / bays; for (int g = 0; g < full && g < most; g++) for (int j = 0; j < bays; j++)
                     {
                         int id = id0 * 7 + g * 31 + j * 5 + i * 3; bool big = h.Kind == Kind.Corner && f.L < 4; double at = (j + 0.5) * bay, z = Ground + g * High, half = big ? f.L * 0.34 : Math.Min(0.8, bay * 0.3), r = Rnd(id + 9); var p = f.On("paint", at);
                         if (swahili) { p.Box(-half - 0.1, half + 0.1, 0.12, z + 0.62, z + 0.75, 0x6E4A38D8); continue; }
                         if (Door(h.Kind, j, bays, id0)) { Balcony(f, at, bay * 0.45, z, cap, wall, rail, id, id0 % 5 == 0); if (g == full - 1) p.Box(-bay * 0.47, bay * 0.47, 0.55, z + 2.5, z + 2.62, cap, x: -0.5); continue; }
-                        Frame(p, half, z + 0.9, z + 2.25, cap, r < 0.7); if (r > 0.86) Pots(f, at, z + 0.93, id, 0.3); if (r > 0.25 && r < 0.55 && !big) Cooler(f, at + half + 0.55, z + 0.4);
+                        Frame(p, half, z + 0.9, z + 2.25, cap, r < (StreetKit.Light ? 0.45 : 0.7)); if (r > (StreetKit.Light ? 0.94 : 0.86)) Pots(f, at, z + 0.93, id, 0.3); if (r > 0.25 && r < 0.55 && !big) Cooler(f, at + half + 0.55, z + 0.4);
                     }
                     if (swahili && f.L > 4 && f.Gap(w, 2) < 8) Veranda(f, id0 + i);
                 }
@@ -287,13 +287,13 @@ namespace Darace.Sim
             var b = h.B; int id = h.Seed; double z = h.Kind == Kind.Terrace ? h.Top - High : h.Top, W = b.W - 0.9, D = b.D - 0.9; if (W < 0.6 || D < 0.6) return; var p = new ModelMaker(s.On("paint")).Place(b.X, b.Y, b.Ux, b.Uy); const uint steel = 0x8A8684D0;
             if (h.Kind != Kind.Terrace && Rnd(id + 17) < 0.75)
             {
-                double y = (Rnd(id + 83) - 0.5) * W, x = (Rnd(id + 84) - 0.5) * D; uint tank = Rnd(id + 85) < 0.3 ? 0x3F78A6D0u : 0x2E3036D0u; foreach (int e in new[] { -1, 1 }) p.Slab(y, x + e * 0.5, 0.65, 0.08, z, z + 0.5, 0xB8AE9ED8); p.Rod(x, y, z + 0.5, x, y, z + 1.85, 0.72, 0.72, tank, 12); p.Rod(x, y, z + 1.85, x, y, z + 2.1, 0.72, 0.25, tank, 12, true); for (int k = 0; k < 3; k++) p.Rod(x, y, z + 0.7 + k * 0.4, x, y, z + 0.78 + k * 0.4, 0.76, 0.76, ModelMaker.Shade(tank, 1.3), 12);
+                double y = (Rnd(id + 83) - 0.5) * W, x = (Rnd(id + 84) - 0.5) * D; uint tank = Rnd(id + 85) < 0.3 ? 0x3F78A6D0u : 0x2E3036D0u; foreach (int e in new[] { -1, 1 }) p.Slab(y, x + e * 0.5, 0.65, 0.08, z, z + 0.5, 0xB8AE9ED8); p.Rod(x, y, z + 0.5, x, y, z + 1.85, 0.72, 0.72, tank, 12); p.Rod(x, y, z + 1.85, x, y, z + 2.1, 0.72, 0.25, tank, 12, true); for (int k = 0; k < 3 && !StreetKit.Light; k++) p.Rod(x, y, z + 0.7 + k * 0.4, x, y, z + 0.78 + k * 0.4, 0.76, 0.76, ModelMaker.Shade(tank, 1.3), 12);
             }
             for (int k = 0; k < 2; k++) if (Rnd(id + 90 + k) < 0.6)
             {   // a dish that looks up to the north
                 double y = (Rnd(id + 91 + k * 5) - 0.5) * 2 * W, x = (Rnd(id + 92 + k * 5) - 0.5) * 2 * D; p.Bar(y, x, z, y, x, z + 0.8, 0.04, steel); p.Rod(x, y, z + 0.8, x + 0.12, y + 0.12, z + 0.95, 0.1, 0.55, 0xE9E6DFD0, 10); p.Bar(y, x, z + 0.85, y + 0.3, x + 0.3, z + 1.2, 0.02, steel);
             }
-            var top = new Mason { S = s, B = b }; var box = Box(b, 0.5); for (int i = 0; i < 4; i++) { var f = top.On(box, i); if (Rnd(id + i * 9) > 0.45) continue; for (double at = 0.8; at < f.L - 0.8 && at < 5; at += 1.1) Pots(f, at, z + 0.05, id + (int)(at * 7), -0.1); }
+            var top = new Mason { S = s, B = b }; var box = Box(b, 0.5); for (int i = 0; i < 4; i++) { var f = top.On(box, i); if (Rnd(id + i * 9) > (StreetKit.Light ? 0.15 : 0.45)) continue; for (double at = 0.8; at < f.L - 0.8 && at < 5; at += 1.1) Pots(f, at, z + 0.05, id + (int)(at * 7), -0.1); }
             if (Rnd(id + 95) < 0.4 && W > 1.6) { double x = (Rnd(id + 96) - 0.5) * D; foreach (int e in new[] { -1, 1 }) p.Bar(e * W * 0.8, x, z, e * W * 0.8, x, z + 1.7, 0.03, steel); p.Bar(-W * 0.8, x, z + 1.65, W * 0.8, x, z + 1.65, 0.012, 0xE8E4DCD0); StreetKit.Washing(s, b.X - b.Uy * x, b.Y + b.Ux * x, b.Ux, b.Uy, W * 0.75, 0, z + 1.65, id); }
         }
         /// <summary>A light surround that stands out, so that the glass seems to lie behind it; a sill, and often a shelf above against the sun.</summary>
@@ -345,7 +345,7 @@ namespace Darace.Sim
                 {
                     double t = (j + 0.5) / n, nz = 1 - 1.7 * t, side = Math.Sqrt(Math.Max(0, 1 - nz * nz)), b = j * 2.39996 + i + k, nx = Math.Cos(b) * side, ny = Math.Sin(b) * side, S = q * (0.62 + 0.14 * Rnd(j * 7 + i + k)), turn = Rnd(j * 3 + i + k) * 6.28, ct = Math.Cos(turn), st = Math.Sin(turn), ex = -Math.Sin(b), ey = Math.Cos(b), fx = -Math.Cos(b) * nz, fy = -Math.Sin(b) * nz, fz = side, tip = 0.5 * (Rnd(j + k * 5 + i) - 0.5);
                     var c = new[] { cx + nx * q * 0.62, cy + ny * q * 0.62, cz + nz * q * 0.5 }; double[] A = { (ex * ct + fx * st + nx * tip) * S, (ey * ct + fy * st + ny * tip) * S, (fz * st + nz * tip) * S }, B = { (fx * ct - ex * st - nx * tip) * S, (fy * ct - ey * st - ny * tip) * S, (fz * ct - nz * tip) * S };
-                    double light = 0.5 + 0.5 * Math.Pow((nz + 0.7) / 1.7, 0.9) * (0.75 + 0.25 * up); card(leaf, c, mid, A, B, Mix(ModelMaker.Shade(0x9CC4BCFF, 0.86), tone, light));
+                    double light = 0.6 + 0.4 * Math.Pow((nz + 0.7) / 1.7, 0.9) * (0.75 + 0.25 * up); card(leaf, c, mid, A, B, Mix(ModelMaker.Shade(0x9CBCA8FF, 0.8), tone, light));
                 }
             }
         }

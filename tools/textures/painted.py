@@ -19,7 +19,10 @@ def step(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 *
 
 def wall():
     c = brushed(('#e6e2de', '#e9e6e2', '#edeae6', '#e7e3de'), 1200, 230, 90, 5, 16, 0, .5); thin = noise(26, 6) + noise(7, 7) * .35; patch = step(thin, 2.3, 2.45)[..., None]; rim = (step(thin, 2.18, 2.3) * (1 - step(thin, 2.45, 2.55)))[..., None]
-    c = c * (1 - patch * .08 * np.array([.6, .9, 1.1])) * (1 + rim * .04); c *= 1 + noise(110, 8)[..., None] * .014; keep('wall2', c, .88, size=512)
+    c = c * (1 - patch * .17 * np.array([.5, .85, 1.1])) * (1 + rim * .04); c *= 1 + noise(110, 8)[..., None] * .03; r = np.random.default_rng(9); run = np.zeros((N, N), np.float32)
+    for i in range(46):   # rain has drawn soft streaks down the wall
+        x, y, l, w = int(r.uniform(0, N)), int(r.uniform(0, N)), int(r.uniform(90, 330)), int(r.uniform(5, 26)); t = np.linspace(1, 0, l)[:, None] * r.uniform(.35, 1); run[np.ix_((y + np.arange(l)) % N, (x + np.arange(w)) % N)] += t
+    c *= 1 - np.clip(blur(run, 5), 0, 1)[..., None] * .2 * np.array([.75, 1, 1.15]); spots = step(noise(30, 10) + noise(5, 14) * .3, 2.0, 2.25)[..., None]; c = c * (1 - spots * .3) + np.array(hexa('#c4ac94')) * spots * .3; keep('wall2', c, .88, size=512)
 def road():
     c = brushed(('#484b52', '#4c4f56', '#50535a', '#45484f'), 900, 300, 110, 11, 22); v = noise(34, 12); c *= 1 + (step(v, .6, .8) * .045 - step(-v, .9, 1.05) * .05)[..., None]   # large patches, a little lighter or darker, with an edge you can just see
     lines = Image.new('L', (N, N), 0); d = ImageDraw.Draw(lines); r = np.random.default_rng(4)
@@ -32,7 +35,7 @@ def slabs():
     """Large sandy slabs, a metre each, with a lighter upper edge. The picture is 4 m wide."""
     e = N // 4; c = brushed(('#b8a386', '#c0ab8e', '#c7b395', '#b39d7f'), 1200, 150, 50, 31, 9); r = np.random.default_rng(32); Y, X = np.mgrid[0:N, 0:N]; row = Y // e; x = (X + row % 2 * e // 2) % N; tone = r.uniform(.95, 1.04, (4, 4))[row, x // e]
     f = np.minimum(x % e, e - 1 - x % e); g = np.minimum(Y % e, e - 1 - Y % e); edge = np.minimum(f, g) + noise(4, 33) * .8; joint = 1 - step(edge, 1.5, 4.5); lit = step(edge, 4, 6) * (1 - step(np.minimum(x % e, Y % e), 9, 15)); c = c * tone[..., None] * (1 + lit * .07 - joint * .26)[..., None]
-    keep('slabs2', c, .9)
+    dust = np.clip(step(noise(60, 34) + noise(11, 35) * .35, .5, 1.6), 0, 1)[..., None] * .55; c = c * (1 - dust) + np.array(hexa('#b87e56')) * dust; c *= 1 - step(noise(22, 36), 1.1, 1.7)[..., None] * .13; keep('slabs2', c, .9)   # red dust blown over it, and darker worn places
 def roof():
     c = brushed(('#9d958c', '#a69e94', '#aea69b', '#988f88'), 1100, 180, 60, 41, 10); v = noise(30, 42); c *= 1 - (step(v, .8, 1.2) * .08)[..., None]; keep('roof2', c, .92, size=512)
 def tiles():
@@ -49,6 +52,18 @@ def earth():
 def grass():
     """Dusty green tufts. In a full town most of the ground is bare: roughness here says where the earth shows, as in grass_m."""
     c = brushed(('#6f8a3a', '#7e9843', '#8fa64e', '#637d35'), 9000, 34, 9, 91, 1.2, 90, .8); keep('grass2', c, np.clip(.6 + noise(48, 34) * .16 + noise(14, 35) * .06, 0, 1), size=512)
+def spray():
+    """The round spray of a tree crown, in the top left of leaves2: broad rounded leaves in rosettes, dark ones below, light ones on top, with a soft lumpy outline instead of spikes."""
+    S = 3; e = N // 2; im = Image.new('RGBA', (e * S, e * S), (58, 88, 48, 0)); d = ImageDraw.Draw(im); r = np.random.default_rng(97); ramp = [np.array(hexa(v)) for v in ('#2b4b34', '#3b6137', '#54783a', '#769440', '#9bb04c', '#c0c863')]
+    def leaf(x, y, a, l, w, k):
+        k = float(np.clip(k, 0, 4.99)); c = ramp[int(k)] * (1 - k % 1) + ramp[int(k) + 1] * (k % 1); t = np.linspace(0, 1, 12); wide = w / 2 * np.sqrt(np.clip(np.sin(np.pi * t ** .85), 0, 1)); ux, uy = np.cos(a), np.sin(a)
+        for side, g in ((1, 1.07), (-1, .93)): d.polygon([((x + ux * l * q) * S, (y + uy * l * q) * S) for q in t] + [((x + ux * l * q - uy * v * side) * S, (y + uy * l * q + ux * v * side) * S) for q, v in zip(t[::-1], wide[::-1])], fill=tuple(int(min(255, v * 255 * g)) for v in c) + (255,))
+    n = 88
+    for i in range(n):   # rosettes from the outside in
+        k = i / n; q = (1 - k) ** .6 * 172; b = i * 2.39996; x, y = e / 2 + np.cos(b) * q, e / 2 + np.sin(b) * q; turn = r.uniform(0, 6.3); tone = .3 + 3.4 * k + r.uniform(-.7, .7)
+        for j in range(7): leaf(x, y, turn + j * .9 + r.uniform(-.15, .15), r.uniform(38, 50), r.uniform(21, 27), tone + r.uniform(-.35, .35))
+        for j in range(4): leaf(x, y, turn + .4 + j * 1.57, 27, 17, tone + .75)
+    a = np.asarray(im.resize((e, e), Image.LANCZOS)).astype(np.float32); p = f'{OUT}/leaves2.png'; all = np.asarray(Image.open(p).convert('RGBA')).copy(); soft = blur(a[..., :3] * (a[..., 3:] / 255), 6) / np.maximum(blur(np.repeat(a[..., 3:] / 255, 3, 2), 6), .02); a[..., :3] = np.where(a[..., 3:] > 12, a[..., :3], np.clip(soft, 0, 255)); all[:e, :e] = a.astype(np.uint8); Image.fromarray(all).save(p)
 def panes():
     """Four by four squares, the first one at the bottom left. Glass is the only smooth part: at night the shader lights rooms behind smooth spots."""
     S = 3; E = 256; im = Image.new('RGB', (N * S, N * S), '#8a8580'); ro = Image.new('L', (N * S, N * S), 215)
@@ -94,4 +109,4 @@ def panes():
 
 if __name__ == '__main__':
     wall(); road(); slabs(); roof(); tiles(); earth(); grass(); panes()
-    build.leaves('leaves2', ('#1f4a38', '#2c5f38', '#467a36', '#6d9a3b', '#9cbc4a', '#c6d662'), big=1.18)
+    build.leaves('leaves2', ('#2a4a33', '#375c34', '#4f7236', '#728f3c', '#9aad49', '#bfc55c'), big=1.18); spray()
