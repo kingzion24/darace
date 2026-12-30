@@ -480,7 +480,7 @@ const MALL = [['KFC', 0xC8102E], ['Marrybrown', 0xD2232A], ['Subway', 0x00793A],
   for (const at of [[39.2885, -6.8328], [39.2893, -6.8346], [39.2902, -6.8364], [39.2912, -6.8384]]) { const c = P(at); if (fromSpine(c) > 420) continue; const p = resample(water[0], 6).reduce((a, q) => dist(q, c) < dist(a, c) ? q : a); if (dist(p, c) > 160 || roadGap(p) < 14) continue; const f = resample(water[0], 6), i = f.indexOf(f.reduce((a, q) => dist(q, p) < dist(a, p) ? q : a)), u = along(f, i); const side = wet([p[0] - u[1] * 12, p[1] + u[0] * 12]) ? 1 : -1; landmarks.push({ n: 'landmark_crane', x: p[0] + u[1] * 7 * side, y: p[1] - u[0] * 7 * side, tx: -u[1] * side, ty: u[0] * side, w: 8, d: 6 }); }
 }
 const yards = [], inYard = q => yards.some(y => { const dx = q[0] - y.x, dy = q[1] - y.y, a = dx * y.ux + dy * y.uy; return a > (y.back ?? 0) && a < y.w + (y.deep ?? 75) && Math.abs(dx * -y.uy + dy * y.ux) < y.d + (y.side ?? 6); }); // the car parks in front of Mlimani City and the EAC building stay open, so that you see them from the road
-const OPEN = { landmark_oceanroad: 8, landmark_agakhan: 4, landmark_seacliff: 8, landmark_slipway: 6, landmark_coco: 45 }; // these stand free up to their road, and this far on both sides: no made-up houses, and the small real ones in between are left out
+const OPEN = { landmark_oceanroad: 8, landmark_agakhan: 4, landmark_seacliff: 8, landmark_slipway: 6, landmark_coco: 45, landmark_magufuli: 12, landmark_mwenge: 4 }; // these stand free up to their road, and this far on both sides: no made-up houses, and the small real ones in between are left out
 for (let [n, at, w, d, long, face] of LAND) {
   const c = P(at); if (fromSpine(c) > 300) continue; const old = raw.filter(b => hyp(b.x - c[0], b.y - c[1]) < Math.min(w, d) * 0.9 + (long === 'wide' ? 2 : Math.abs(w - d) * 0.9)), like = old.filter(b => long).sort((a, b) => b.w * b.d - a.w * a.d)[0];
   let b = { x: like && dist([like.x, like.y], c) < 12 ? like.x : c[0], y: like && dist([like.x, like.y], c) < 12 ? like.y : c[1], ux: like?.ux ?? 1, uy: like?.uy ?? 0, w, d, h: 12, k: NONE, own: -4 };
@@ -499,13 +499,13 @@ for (let [n, at, w, d, long, face] of LAND) {
   for (const o of old) o.gone = true; for (const o of raw) if (!o.gone && hit(b, o, 0)) o.gone = true; console.log(n, Math.round(b.x), Math.round(b.y), 'gap', Math.min(...pts(b).map(roadGap)).toFixed(1));
   stand(b); landmarks.push({ n, x: b.x, y: b.y, tx, ty, w, d }); if (/mlimani|eaclc/.test(n)) { yards.push({ x: b.x, y: b.y, ux: tx, uy: ty, w, d }); console.log(n, 'real houses in front', raw.filter(q => !q.gone && inYard([q.x, q.y])).map(q => `${Math.round(q.w * 2)}x${Math.round(q.d * 2)} f${q.f}`).join(', ')); }
   if (OPEN[n]) {
-    let deep = 1; while (deep < 60 && roadGap([b.x + tx * (w + deep), b.y + ty * (w + deep)]) > 0) deep++; const yard = { x: b.x, y: b.y, ux: tx, uy: ty, w, d, deep, side: OPEN[n], back: n === 'landmark_coco' ? -40 : 0 }; yards.push(yard); let out = 0;
+    let deep = 1; while (deep < 90 && roadGap([b.x + tx * (w + deep), b.y + ty * (w + deep)]) > 0) deep++; const yard = { x: b.x, y: b.y, ux: tx, uy: ty, w, d, deep, side: OPEN[n], back: n === 'landmark_coco' ? -40 : 0 }; yards.push(yard); let out = 0;
     for (const q of raw) if (!q.gone && (q.f <= 2 || q.w * q.d < 12)) { const dx = q.x - b.x, dy = q.y - b.y, a = dx * tx + dy * ty; if (a > yard.back && a < w + deep + 4 && Math.abs(dx * -ty + dy * tx) < d + 3) { q.gone = true; out++; } } console.log(n, 'open for', deep, 'm in front, small houses left out', out);
   }
-  // the names people read on the front: words, height above the ground, how far in front, letter size in hundredths
-  const say = { landmark_sgr: ['STESHENI YA SGR', 4.6, 1.2, 55], landmark_tazara: ['TAZARA DAR ES SALAAM', 13.6, 0.3, 60], landmark_airport: ['JULIUS NYERERE INTERNATIONAL AIRPORT', 9.4, 2.6, 60], landmark_magufuli: ['MAGUFULI BUS TERMINAL', 6.4, 0.5, 60], landmark_askaricentre: ['ASKARI CENTRE', 3.75, 0.35, 15], landmark_eaclc: ['EACLC', 16.2, 1.1, 190], landmark_mlimani: ['MLIMANI CITY', 11.2, 1.1, 150], landmark_mwenge: ['KITUO CHA MABASI MWENGE', 7.3, 0.4, 60], landmark_oldstation: ['CENTRAL RAILWAY STATION', 5.15, 0.5, 42],
+  // the names people read on the front: words, height above the ground, how far in front, letter size in hundredths; then the colour of the board (-1: letters without one), its width, and how far right of the middle
+  const say = { landmark_sgr: ['STESHENI YA SGR', 5.6, -0.05, 32, 0, 0, 4], landmark_tazara: ['TAZARA DAR ES SALAAM', 14.2, -2.75, 21, -1], landmark_airport: ['JULIUS NYERERE INTERNATIONAL AIRPORT', 9.4, 2.6, 60], landmark_magufuli: ['KITUO KIKUU CHA MABASI', 12.9, -0.8, 14, -1, 0, -20], landmark_askaricentre: ['ASKARI CENTRE', 3.75, 0.35, 15], landmark_eaclc: ['EACLC', 16.2, 1.1, 190], landmark_mlimani: ['MLIMANI CITY', 11.2, 1.1, 150], landmark_mwenge: ['KITUO CHA MABASI MWENGE', 12.4, -13.98, 15, -1], landmark_oldstation: ['CENTRAL RAILWAY STATION', 3.68, -0.05, 20, 0, 0, 6.6],
     landmark_oceanroad: ['OCEAN ROAD CANCER INSTITUTE', 4.35, 0.12, 42], landmark_agakhan: ['THE AGA KHAN HOSPITAL', 24.6, 0.15, 95], landmark_seacliff: ['HOTEL SEA CLIFF', 4.65, 0.12, 60], landmark_slipway: ['THE SLIPWAY', 8.1, 0.12, 80, 0x2C7C92, 0.45], landmark_coco: ['COCO BEACH', 3.95, 0.12, 70, 0x1E7FA0] }[n];
-  if (say) named.push({ n: say[0], x: b.x + tx * (w + say[2]), y: b.y + ty * (w + say[2]), tx: -tx, ty: -ty, z: say[1], w: d * (say[5] || 0.8), d: say[3] / 10, ...(say[4] ? { c: say[4] } : {}) });
+  if (say) for (const [text, z] of n === 'landmark_magufuli' ? [[say[0], say[1]], ['CHA MAGUFULI', say[1] - 0.9]] : [[say[0], say[1]]]) named.push({ n: text, x: b.x + tx * (w + say[2]) + ty * (say[6] || 0), y: b.y + ty * (w + say[2]) - tx * (say[6] || 0), tx: -tx, ty: -ty, z, w: d * (say[5] || 0.8), d: say[3] / 10, ...(say[4] ? { c: say[4] } : {}) });
   if (n === 'landmark_mlimani') MALL.forEach(([shop, c], i) => { const o = (i - (MALL.length - 1) / 2 + (i < MALL.length / 2 - 0.5 ? -0.7 : 0.7)) * d * 0.19; named.push({ n: shop, x: b.x + tx * (w + 0.12) - ty * o, y: b.y + ty * (w + 0.12) + tx * o, tx: -tx, ty: -ty, z: 5.6, w: d * 0.09, d: 6, c }); });
 }
 
@@ -677,9 +677,34 @@ for (const s of strips) if (s.c !== 'busway' && s.c !== 'service') for (const si
   if (!okTree(t, 2.4) || fromSpine(t) > 90 || [...around(treeCells, t[0], t[1])].some(e => e[3] < 2 ? Math.abs(e[0] - t[0]) < 4.5 && Math.abs(e[1] - t[1]) < 4.5 : dist(e, t) < 3)) continue; const e = [...t, r, h < 0.13 || coast(t) < 80 ? 1 : 0]; trees.push(e); put(treeCells, t[0], t[1], e); } }
 for (let i = 0; i < 600; i++) { const q = [posta[0] + R(-250, 1000), posta[1] + R(-100, 1300)]; if (wet(q) && coast(q) > 6 && i % 6 === 0) trees.push([...q, 3.2, 4]); }
 for (const p of resample(water[0], 11)) { const q = [p[0] + R(-3, 3), p[1] + R(-3, 3)]; if (fromSpine(p) < 140 && okTree(q, 1.8)) trees.push([...q, R(2.4, 3.6), 1]); }
+// ---- daladala stops: where the open map has a bus stop, on the kerb of the nearest street. Where there is room a shelter with a bench, else only the sign. ----
+// Their names and places are real; which of them have a shelter is not known, so room decides.
+const waits = [];   // tx, ty: towards the street; w, d: half its depth and half its length
+{
+  const NAMELESS = /^(uda|bus|taxi|stop|stand|kituo|bus stand|bus stop|daladala|dullah stationery|buses going.*)$/i, seen = []; let signsOnly = 0;
+  for (const q of town.stops) {
+    const c = T([q[1], q[2]]); if (fromSpine(c) > 60) continue; if (/\bbrt\b|mwendokasi|\budart\b|express|coach|buses|kimbinyiko|office/i.test(q[0])) continue;   // the last ones are offices of long-distance coaches
+    let best; for (const g of around(segs, c[0], c[1], 2)) if (!/busway|link|service/.test(g[3].c)) { const d = Math.abs(segDist(c, g[0], g[1]) - g[2]) + (minor(g[3].c) ? 5 : 0); if (!best || d < best.d) best = { d, g }; } if (!best || best.d > 24) continue;
+    const s = best.g[3], f = resample(s.p, 2), i0 = f.reduce((b, p, i) => dist(p, c) < dist(f[b], c) ? i : b, 0), u0 = along(f, i0), was = Math.sign(-(c[0] - f[i0][0]) * u0[1] + (c[1] - f[i0][1]) * u0[0]) || -1, side = s.one ? -1 : was;   // people drive on the left, so the kerb of a divided road is the left one
+    if (seen.some(o => dist(o.c, c) < 45 && o.s === s && o.side === side)) continue;
+    let name = (SAY[q[0]] || q[0]).replace(/\(Nyerere\)/, 'Nyerere').replace(/ *\(.*$/, '').replace(/ ?(bus|daladala)? ?(stops?|stands?|station)( and.*)?$/i, '').trim().replace(/(^| )[a-z]/g, v => v.toUpperCase()).slice(0, 22); name = { African: 'Africana', Science: 'Sayansi', Drai: 'Drive In' }[name] || name;   // one stop, written in two ways
+    // every sort of place along 30 m of kerb: first with room for a shelter, then for the sign alone
+    const look = (half, deep, backs) => { for (const back of backs) for (let k = 0; k <= 15; k++) for (const e of k ? [1, -1] : [1]) {
+      const i = i0 + k * e; if (i < 4 || i > f.length - 5) continue; const u = along(f, i), o = side * (s.hw + back), p = [f[i][0] - u[1] * o, f[i][1] + u[0] * o], b = { x: p[0], y: p[1], ux: u[0], uy: u[1], w: half, d: deep };
+      if (Math.abs(along(f, i - 3)[0] * u[0] + along(f, i - 3)[1] * u[1]) < 0.995 || Math.abs(along(f, i + 3)[0] * u[0] + along(f, i + 3)[1] * u[1]) < 0.995) continue;   // a straight piece
+      if (pts(b).some(z => roadGap(z) < back - deep - 0.25 || soaked(z)) || !free(b, 0.25, -7) || onBridge(p) || s.lift?.(f[i]) > 0.05 || routes.some(r => dist(r.p[0], p) < 26 || dist(r.p.at(-1), p) < 14)) continue;
+      if (boards.some(z => dist([z.x, z.y], p) < half + 1.8) || lights.some(z => dist(z.p, p) < half + 4) || landmarks.some(l => dist([l.x, l.y], p) < Math.min(l.w, l.d) + 3) || waits.some(z => dist([z.x, z.y], p) < 30)) continue;
+      return { x: p[0], y: p[1], tx: u[1] * side, ty: -u[0] * side, w: deep, d: half };
+    } };
+    const spot = look(minor(s.c) ? 3 : 4.4, 1.2, [2.9, 2.4, 2]) || look(0.4, 0.2, [0.75]); if (!spot) continue; if (spot.d < 1) signsOnly++;
+    seen.push({ c, s, side }); waits.push({ n: NAMELESS.test(name) ? '' : name, ...spot });
+  }
+  console.log('daladala stops', waits.length, 'of them only a sign', signsOnly, '|', waits.map(z => z.n || '?').join(', '));
+}
 const clear = trees.filter(t => { if (dist(t, routes[0].p[0]) < 26) return false; // room for the camera to circle the start
   if (landmarks.some(l => dist([l.x, l.y], t) < Math.max(l.w, l.d) + 7)) return false; // keep the landmarks in view
   for (const b of boards) { const dx = t[0] - b.x, dy = t[1] - b.y, far = Math.abs(dx * b.tx + dy * b.ty), off = Math.abs(-dx * b.ty + dy * b.tx); if (far < (b.n === 'pylon' ? 14 : 30) && off < b.w + 1.5 && t[3] < 2 || far < 2.5 && off < 2.5) return false; } // signs can be read from the road
+  if (waits.some(z => dist([z.x, z.y], t) < z.d + (t[3] < 2 ? 1.6 : 2.2))) return false;
   for (const b of around(blds, t[0], t[1])) if (hit(b, { x: t[0], y: t[1], ux: 1, uy: 0, w: 1, d: 1 }, 0)) return false; return true; });
 
 // ---- road conditions: pothole stretches, placed by distance along a route -----
@@ -765,6 +790,7 @@ const map = {
   blocks: blocks.flatMap(b => b.map(I)), holes: holes.flatMap(h => h.map(I)), police: police.flatMap(h => h.map(I)),
   landmarks: landmarks.map(l => ({ n: l.n, x: I(l.x), y: I(l.y), tx: Math.round(l.tx * 1000), ty: Math.round(l.ty * 1000), w: I(l.w), d: I(l.d) })), left,
   boards: boards.map(b => ({ n: b.n, x: I(b.x), y: I(b.y), tx: Math.round(b.tx * 1000), ty: Math.round(b.ty * 1000), w: I(b.w), d: I(b.d), z: I(b.z), c: b.c })),
+  waits: waits.filter(z => ![...Array(police.length).keys()].some(i => dist(police[i], [z.x, z.y]) < 13) && !signs.some(q => dist(q.q, [z.x, z.y]) < z.d + 1)).map(z => ({ n: z.n, x: I(z.x), y: I(z.y), tx: Math.round(z.tx * 1000), ty: Math.round(z.ty * 1000), w: I(z.w), d: I(z.d) })),
   stops: stations.filter(z => z.gap).map(z => ({ n: z.n, x: I(z.x), y: I(z.y), tx: Math.round(z.ux * 1000), ty: Math.round(z.uy * 1000), w: I(z.w), d: I(z.d) })),
   named: named.map(z => ({ n: z.n, x: I(z.x), y: I(z.y), tx: Math.round(z.tx * 1000), ty: Math.round(z.ty * 1000), z: I(z.z), w: I(z.w), d: I(z.d || 0), ...(z.c ? { c: z.c } : {}) })), signs: signs.map(z => ({ n: z.n, x: I(z.q[0]), y: I(z.q[1]), tx: Math.round(z.t[0] * 100), ty: Math.round(z.t[1] * 100) })),
   places: places.map(([n, x, y]) => ({ n, x, y })),

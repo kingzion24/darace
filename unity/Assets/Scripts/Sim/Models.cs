@@ -201,8 +201,9 @@ namespace Darace.Sim
             }
             var b = w.Data.blocks ?? new int[0]; for (int i = 0; i + 3 < b.Length; i += 4) { uint c = i / 4 % 2 == 0 ? 0xC9C5BCFFu : 0xBDB8AEFFu; At(b[i] / 10.0, b[i + 1] / 10.0, b[i + 2] / 1000.0, b[i + 3] / 1000.0, m => { m.Box(-0.98, 0.98, 0.3, 0, 0.28, c); m.Box(-0.98, 0.98, 0.28, 0.28, 0.9, c, -0.98, 0.98, 0.1); }); }
             foreach (var s in w.Data.signs) At(s.x / 10.0, s.y / 10.0, 0, 1, m => m.Rod(0, 0, 0, 0, 0, 3.2, 0.06, 0.05, Steel));
-            foreach (var q in w.Data.named) { Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out _, out var wide, out var high); uint c = q.c != 0 ? (uint)q.c << 8 | 0xFF : q.n.Length % 3 == 0 ? 0x16305AFFu : q.n.Length % 3 == 1 ? 0x23262BFFu : 0x7A1F1CFFu; put(x, y, s => { s.Foot.Hold(w.FloorAt(x + tx, y + ty)); new ModelMaker(s.On("paint")).Place(x, y, tx, ty).Box(0.03, 0.12, wide, z - high, z + high, c); s.Foot.Follow(); }); }
+            foreach (var q in w.Data.named) { if (q.c < 0) continue; Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out _, out var wide, out var high); uint c = q.c != 0 ? (uint)q.c << 8 | 0xFF : q.n.Length % 3 == 0 ? 0x16305AFFu : q.n.Length % 3 == 1 ? 0x23262BFFu : 0x7A1F1CFFu; put(x, y, s => { s.Foot.Hold(w.FloorAt(x + tx, y + ty)); new ModelMaker(s.On("paint")).Place(x, y, tx, ty).Box(0.03, 0.12, wide, z - high, z + high, c); s.Foot.Follow(); }); }
             foreach (var q in w.Data.stops) put(q.x / 10.0, q.y / 10.0, s => Landmarks.Station(s, q));
+            if (Stations.On) foreach (var q in w.Data.waits ?? new SpotData[0]) put(q.x / 10.0, q.y / 10.0, s => Stations.Waiting(s, q, false));
             foreach (var q in w.Boards) put(q.x / 10.0, q.y / 10.0, s => TownMesh.Board(s, q));
             foreach (var q in w.Lights) if (q.HasPole) put(q.Px, q.Py, s => Signal(s, w, q));
         }
