@@ -19,7 +19,7 @@ const races = [
   { id: 'posta-bridge', area: 'Town', from: 'Posta', to: 'Nyerere Bridge', a: ASKARI, join: [39.2940, -6.8586], b: NYERERE_BRIDGE },
   { id: 'ocean-kariakoo', area: 'Town', from: 'Ocean Road', to: 'Kariakoo', a: OCEAN_ROAD, b: KARIAKOO },
   { id: 'ocean-coco', area: 'Coast', from: 'Ocean Road', to: 'Coco Beach', a: OCEAN_ROAD, b: [39.28155, -6.7670] },
-  { id: 'slipway-posta', area: 'Coast', from: 'Slipway', to: 'Posta', a: [39.27365, -6.75255], b: ASKARI, suggest: 1 },
+  { id: 'slipway-posta', area: 'Coast', from: 'Slipway', to: 'Posta', a: [39.27365, -6.75255], b: ASKARI, suggest: 3 },
   { id: 'seacliff-millennium', area: 'Coast', from: 'Sea Cliff', to: 'Millennium Towers', a: [39.2840, -6.7406], b: MILLENNIUM },
   { id: 'kariakoo-coco', area: 'Coast', from: 'Kariakoo', to: 'Coco Beach', a: [39.27475, -6.81919], b: [39.28155, -6.7670] },
   { id: 'stpeter-mwenge', area: 'Bagamoyo', from: "St Peter's", to: 'Mwenge', a: [39.2749, -6.7816], b: [39.2308, -6.76573] },

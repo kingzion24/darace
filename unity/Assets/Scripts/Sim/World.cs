@@ -72,6 +72,8 @@ namespace Darace.Sim
         }
         /// <summary>Lanes in one direction, and how wide each is.</summary>
         public int Each => OneWay ? Lanes : Math.Max(1, Lanes / 2);
+        /// <summary>A road with marked lanes, not a side street: grass beside the kerb, lamps, painted kerbs.</summary>
+        public bool Big => Half > 2.5 && (Class == "trunk" || Class == "primary" || Class == "secondary" || Class == "tertiary");
         public double LaneWidth => (2 * Half - 0.8) / (OneWay ? Each : 2 * Each);
         /// <summary>How far to the right of the road's middle a lane runs, seen by its own drivers. Lane 0 is at the kerb; Tanzania drives on the left.</summary>
         public double LaneAt(int lane) => OneWay ? (lane - (Each - 1) / 2.0) * LaneWidth : (lane - Each + 0.5) * LaneWidth;

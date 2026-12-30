@@ -69,7 +69,7 @@ namespace Darace.Sim
     public partial class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 27;
+        public const int Version = 28;
         /// <summary>Ticks in a second, and the longest a race can last: the game stops it there, and the score server takes nothing longer.</summary>
         public const int Hz = 60, MaxTicks = Hz * 60 * 20;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>
@@ -323,6 +323,8 @@ namespace Darace.Sim
             if (!off) return; double nx, ny, ramp = World.RampGap(X, Y, Level, out nx, out ny) - V.Radius; if (ramp < 0) { double px = X, py = Y; Bounce(ref px, ref py, nx, ny, -ramp, 1); }
             const double Free = 5; double far = World.RoadGap(X, Y, out nx, out ny); if (far > Free) Ease(nx, ny, Math.Min(1, (far - Free) / (World.Verge - Free)));
             bool wet = World.InWater(X + nx * 1.5, Y + ny * 1.5); if (!wet && World.InWater(X + nx * 4, Y + ny * 4)) Ease(nx, ny, 0.7);
+            if (wet && Speed > 0) // at the tip of a strip of shore, as beside Selander Bridge, there is water ahead too: you stop at its edge
+            { double on = 0.1 + 0.4 / Speed, ax = X + Vx * on, ay = Y + Vy * on; if (World.InWater(ax, ay) && World.RoadGap(ax, ay, out _) > 0) { X -= Vx * Dt; Y -= Vy * Dt; Vx = Vy = 0; return; } }
             double over = wet ? 0.1 : far - World.Verge; if (over <= 0) return; X -= nx * over; Y -= ny * over; double vn = Vx * nx + Vy * ny; if (vn <= 0) return; Vx -= nx * vn; Vy -= ny * vn; Along(nx, ny, 2.4);
         }
         /// <summary>The solid edge of a flyover: you slide along it instead of stopping dead.</summary>

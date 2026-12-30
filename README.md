@@ -199,6 +199,18 @@ Checks: `dotnet run -c Release --project sim-tests` drives every race with every
 
 Real, from the open map of Dar: the roads and street names, where the mwendokasi lanes and stations are, the outlines and names of the buildings, the coastline, and the trees. The number of lanes is real where someone has mapped it (898 stretches of road, among them Morogoro Road with three each way from Ubungo to Baruti and on to Mbezi). Elsewhere it follows the kind of road: two each way on divided roads, one each way on streets.
 
+How wide the roads are: real sizes, not halved, like the vehicles. All numbers are at the top of `tools/build-map.mjs`.
+
+| Part | Width | Where it comes from |
+|---|---|---|
+| Lane on a main road | 3.5 m | [TANROADS' design of December 2023](https://www.eib.org/attachments/registers/250703257.pdf), section 2.11, for Ali Hassan Mwinyi, Bagamoyo and Sam Nujoma Road, as built and as planned; [a survey of 2025](https://openjicareport.jica.go.jp/pdf/12393757_01.pdf) calls it Tanzania's standard, so the other main roads have it too |
+| Mwendokasi lane, and the gap beside it | 3.5 m, 0.5 m | the same design |
+| Middle of a divided road | the real distance on the open map, but 1.4 m at least and 5 m at most, more where bus lanes run in it | the most is ours: Sam Nujoma Road really has 19 m, for which there is no room when distances are halved |
+| Paving to walk on | about 2 m | the same design: 2.0 m on Ali Hassan Mwinyi past Selander and on Sam Nujoma Road, 1.5 to 3.0 m elsewhere |
+| Side streets | 6.4 to 7.8 m, as measured | mappers wrote the width of a third of the streets on OpenStreetMap (`tools/data/widths.py`). Many are really 3 to 6 m wide; those are drawn 6.4 m (`PASS`), or two daladalas could not pass each other; more than 7.8 m is read as fence to fence |
+| Side streets nobody measured | 6.4 m | estimate: half of those that were measured are 5 to 6 m or less, so the same least width |
+| Slip roads with one lane, station platforms, the strip at the kerb | 6.4 m, up to 3.4 m, 0.4 m | estimates |
+
 Building heights: the real floor count where the map has one, otherwise measured from satellites by Google's Open Buildings, so roughly right.
 
 Ground heights: real, measured by satellite (Copernicus), every 32 metres in the game and smoothed. Heights are full size but distances are half, so hills are about twice as steep as in life, up to about 9%. How high flyovers stand is our own number; which roads cross over which is from the map.

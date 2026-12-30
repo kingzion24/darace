@@ -254,7 +254,7 @@ namespace Darace.Sim
 
         static void Roadside(World w, int index, Action<double, double, Action<SurfaceSet>> at)
         {
-            var r = w.Strips[index]; if (r.Class == "busway") return; double x, y, tx, ty; bool big = r.Half > 4;
+            var r = w.Strips[index]; if (r.Class == "busway") return; double x, y, tx, ty; bool big = r.Big;
             // kerb stones, painted in black and white near junctions
             if (r.Class != "service") for (int side = -1; side <= 1; side += 2) for (double d = 1; d + 2 < r.Line.Length; d += 2)
             {
@@ -311,7 +311,7 @@ namespace Darace.Sim
         /// <summary>Where the poles of one road stand. From is the pole before it, when a wire hangs between them.</summary>
         static IEnumerable<Pole> Poles(World w, int index)
         {
-            var r = w.Strips[index]; if (r.Class == "busway" || r.Class == "service" || r.Line.Length < 40) yield break; bool big = r.Half > 4, split = big && r.OneWay && !r.Class.EndsWith("_link"); int sd = split ? -1 : Side(index); double[] last = null; int n = 0;
+            var r = w.Strips[index]; if (r.Class == "busway" || r.Class == "service" || r.Line.Length < 40) yield break; bool big = r.Big, split = big && r.OneWay && !r.Class.EndsWith("_link"); int sd = split ? -1 : Side(index); double[] last = null; int n = 0;
             for (double d = 12; d < r.Line.Length - 8; d += 34, n++)
             {
                 r.Line.Sample(d, out double x, out double y, out double tx, out double ty); bool ground = r.LiftAt(d) <= 0.05, middle = false; int ad = n % 3 == 1 ? -1 : (index * 5 + (int)(d / 420)) % 6; // the same advert on a whole stretch of poles, as it is done in town
