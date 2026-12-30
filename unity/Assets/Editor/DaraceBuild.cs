@@ -35,13 +35,13 @@ public static class DaraceBuild
 /// <summary>Gives new pictures dropped into Resources/Sprites, Resources/Surfaces or Resources/Models the right settings.</summary>
 public class SpriteDefaults : AssetPostprocessor
 {
-    public override uint GetVersion() => 1;
+    public override uint GetVersion() => 2; // add 1 when the sizes below change, or Unity keeps the pictures it made before
 
-    /// <summary>Keeps the web download small. This decides the size of every photo surface and model picture on the web: ordinary traffic is never seen up close, so it gets less. The bodaboda's and the bajaji's are twice as wide, because the driver has a picture of his own beside them.</summary>
+    /// <summary>Keeps the web download small. This decides the size of every photo surface and model picture on the web: ordinary traffic, stations, stops and the konda are never seen up close, so they get less (compared from the driving camera at 1080 x 1920: no difference to see; lorries get more, their load fills the screen when you pass one). peoplefar must stay sharp: phones draw everybody near with it. The bodaboda's and the bajaji's are twice as wide, because the driver has a picture of his own beside them.</summary>
     void ForPhones()
     {
-        string file = Path.GetFileNameWithoutExtension(assetPath); bool detail = file.EndsWith("_m"), traffic = file.StartsWith("traffic_"), wide = file == "boda" || file == "bajaji" || file == "boda_m" || file == "bajaji_m", fine = detail || file == "leaves" || file == "skydome" || file == "houses" || file == "stops"; var t = (TextureImporter)assetImporter; var s = t.GetPlatformTextureSettings("WebGL");
-        s.overridden = true; s.format = fine ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; s.maxTextureSize = file == "skydome" || file == "people" ? 2048 : (detail ? 512 : 1024) / (traffic ? 2 : 1) * (wide ? 2 : 1); t.SetPlatformTextureSettings(s);
+        string file = Path.GetFileNameWithoutExtension(assetPath); string of = file.EndsWith("_m") ? file.Substring(0, file.Length - 2) : file; bool detail = file != of, traffic = file.StartsWith("traffic_") && !file.StartsWith("traffic_truck"), small = file.StartsWith("traffic_") || System.Array.IndexOf(new[] { "stops", "stationsfar", "oldstation", "sgr", "tazara", "magufuli", "mwenge", "konda" }, of) >= 0, wide = file == "boda" || file == "bajaji" || file == "boda_m" || file == "bajaji_m", fine = detail || file == "leaves" || file == "skydome" || file == "houses" || file == "stops"; var t = (TextureImporter)assetImporter; var s = t.GetPlatformTextureSettings("WebGL");
+        s.overridden = true; s.format = fine ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; s.maxTextureSize = file == "skydome" ? 2048 : (detail ? 512 : 1024) / (traffic ? 4 : small ? 2 : 1) * (wide ? 2 : 1); t.SetPlatformTextureSettings(s);
     }
     void OnPreprocessTexture()
     {
