@@ -20,13 +20,16 @@ namespace Darace.Sim
         bool local;
         /// <summary>Pictures per metre, for surfaces with a pattern.</summary>
         public double Uv = 0;
-        /// <summary>Fewer triangles, for people in the street.</summary>
-        public bool Coarse;
 
         public int V(double x, double y, double z, uint col)
         {
             double u = Uv > 0 ? (x + y) * Uv : 0.5, v = Uv > 0 ? z * Uv + (x - y) * Uv * 0.07 : 0.5; if (local) return Mesh.Vert(x, -y, z, u, v, col);
             return Mesh.Vert(ox + ux * y - uy * x, oy + uy * y + ux * x, oz + z, u, v, col);
+        }
+        /// <summary>A point that knows which way it faces and where it lies on its picture.</summary>
+        public int Point(double x, double y, double z, double nx, double ny, double nz, double u, double v, uint col)
+        {
+            double a = local ? nx : ux * ny - uy * nx, b = local ? ny : -(uy * ny + ux * nx); Mesh.Nrm.Add((float)a); Mesh.Nrm.Add((float)b); Mesh.Nrm.Add((float)-nz); if (local) return Mesh.Vert(x, -y, z, u, v, col); return Mesh.Vert(ox + ux * y - uy * x, oy + uy * y + ux * x, oz + z, u, v, col);
         }
         public static uint Shade(uint c, double k)
         {
@@ -114,7 +117,7 @@ namespace Darace.Sim
         /// <summary>A squashed ball; lit from above.</summary>
         public ModelMaker Ball(double x, double y, double z, double rx, double ry, double rz, uint col, int seg = 8, int rings = 5, double rough = 0, int seed = 0)
         {
-            if (Coarse) { seg = Math.Max(5, seg * 2 / 3); rings = Math.Max(3, rings * 2 / 3); } int o = Mesh.Count;
+            int o = Mesh.Count;
             for (int i = 0; i <= rings; i++) for (int k = 0; k <= seg; k++)
             {
                 double p = Math.PI * i / rings, t = 2 * Math.PI * k / seg, nz = Math.Cos(p), s = Math.Sin(p), nx = Math.Cos(t) * s, ny = Math.Sin(t) * s, b = 1 + rough * Math.Sin((k % seg) * 2.3 + i * 1.9 + seed);
@@ -126,7 +129,7 @@ namespace Darace.Sim
         /// <summary>A stuffed bag: a box with every corner rounded off and a lumpy top.</summary>
         public void Sack(double x, double y, double z, double rx, double ry, double rz, uint col)
         {
-            int seg = Coarse ? 8 : 16, rings = Coarse ? 3 : 8, o = Mesh.Count; double P(double v) => Math.Sign(v) * Math.Pow(Math.Abs(v), 0.45);
+            int seg = 16, rings = 8, o = Mesh.Count; double P(double v) => Math.Sign(v) * Math.Pow(Math.Abs(v), 0.45);
             for (int i = 0; i <= rings; i++) for (int k = 0; k <= seg; k++) { double p = Math.PI * i / rings, t = 2 * Math.PI * k / seg, s = P(Math.Sin(p)), b = 1 + 0.04 * Math.Sin((k % seg) * 2.1 + i + x * 9); V(x + P(Math.Cos(t)) * s * rx * b, y + P(Math.Sin(t)) * s * ry * b, z + P(Math.Cos(p)) * rz * (1 + 0.1 * Math.Sin((k % seg) * 1.3 + y * 5)), col); }
             for (int i = 0; i < rings; i++) for (int k = 0; k < seg; k++) { int a = o + i * (seg + 1) + k; Mesh.Quad(a, a + 1, a + seg + 2, a + seg + 1); }
         }
@@ -193,6 +196,7 @@ namespace Darace.Sim
                 double r = t[j + 2] / 10.0, a = j * 37 % 628 / 100.0; int kind = t[j + 3], i = j / 4;
                 double px = t[j] / 10.0, py = t[j + 1] / 10.0; if (kind < 2) { put(px, py, s => { if (kind == 0 && Painted.Town(w)) Painted.Tree(s, px, py, r, i, (m, c, mid, a, b, col) => Card(m, c, mid, a, b, 0.02, 0.47, 0.53, 0.96, col)); else if (kind == 0) Mango(s, px, py, r, i); else Palm(s, px, py, r, i); }); continue; }
                 At(px, py, Math.Cos(a), Math.Sin(a), m => { if (kind == 4) Boat(m, r); else Stall(m, r, kind == 2 ? Red : 0x1B86C9FFu, i); });
+                if (kind != 4) put(px, py, s => { var m = new ModelMaker(s.On("folk")).Place(px, py, Math.Cos(a), Math.Sin(a)); Passers.Stand(m, Passers.Anyone(i * 2 + 1), -0.1, -0.35); if (i % 3 != 0) Passers.Stand(m, Passers.Anyone(i * 2 + 2), 0.5, 1.35, back: true); }); // who sells, and who buys
             }
             foreach (var z in w.Police)
             {   // the policeman himself moves, so RaceView draws him
@@ -295,15 +299,12 @@ namespace Darace.Sim
             m.Rod(0, 0, 0, 0, 0, 2.5, 0.04, 0.04, Steel, 5); int n = 8, o = m.Mesh.Count;
             for (int k = 0; k < n; k++) { double a = k * Math.PI * 2 / n, b = (k + 1) * Math.PI * 2 / n; uint c = ModelMaker.Shade(k % 2 == 0 ? col : White, 1 - 0.14 * (Math.Cos(a) + 1) / 2); int t = m.V(0, 0, 2.75, c), p = m.V(Math.Cos(a) * r, Math.Sin(a) * r, 2.15, c), q = m.V(Math.Cos(b) * r, Math.Sin(b) * r, 2.15, c); m.Mesh.Tri.Add(t); m.Mesh.Tri.Add(p); m.Mesh.Tri.Add(q); }
             m.Box(0.15, 0.75, 0.6, 0, 0.75, 0x9A6B3FFF); for (int k = 0; k < 5; k++) m.Ball(-0.42 + k * 0.21, 0.45, 0.84, 0.11, 0.13, 0.11, k % 2 == 0 ? 0xF39A2BFFu : i % 2 == 0 ? 0x5DAF3EFFu : 0xD9382CFFu, 5, 4);
-            m.Coarse = true; int from = m.Mesh.Count; People.Standing(m, i * 2 + 1); m.Shift(from, -0.1, -0.35); if (i % 3 == 0) return; from = m.Mesh.Count; m.Turned(Math.PI, () => People.Standing(m, i * 2 + 2)); m.Shift(from, 0.5, 1.35);
         }
         static void Boat(ModelMaker m, double r)
         {
             double l = r * 1.2; var b = m.Box(-l * 0.8, l * 0.75, l * 0.22, 0, 0.75, White, -l * 0.9, l, l * 0.3); b.Both(0, 1, 0.6, 0.85, 0x1B86C9FF).Paint('T', 0.12, 0.88, 0.06, 0.9, 0x9A6B3FFF); m.Rod(0, l * 0.15, 0.7, 0, l * 0.15, l * 1.1 + 1, 0.07, 0.05, 0x6E4E36FF);
             int o = m.V(0, l * 0.75, 0.9, 0xF3E7CBFF); m.V(0.05, -l * 0.6, l * 1.15 + 1, 0xFFF8E6FF); m.V(l * 0.12, -l * 0.75, 1.1, 0xE7D9B8FF); m.Mesh.Tri.Add(o); m.Mesh.Tri.Add(o + 1); m.Mesh.Tri.Add(o + 2);
         }
-        /// <summary>A traffic policeman, watching or stopping someone.</summary>
-        public static MeshLists Officer(bool stop) { var m = new ModelMaker().Local(); People.Police(m, stop); return m.Mesh; }
         static void Cone(ModelMaker m) { m.Box(-0.22, 0.22, 0.22, 0, 0.05, Dark); m.Rod(0, 0, 0.05, 0, 0, 0.32, 0.17, 0.115, 0xF0641EFF, 8); m.Rod(0, 0, 0.32, 0, 0, 0.5, 0.115, 0.075, White, 8); m.Rod(0, 0, 0.5, 0, 0, 0.72, 0.075, 0.03, 0xF0641EFF, 8, true); }
         /// <summary>The arch you drive under at the end.</summary>
         public static MeshLists Finish(double half)

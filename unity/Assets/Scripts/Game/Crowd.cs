@@ -20,10 +20,7 @@ namespace Darace
         /// <summary>All looks in one mesh. Level 0 is for far away, 3 for close by.</summary>
         static Mesh Everybody(int level)
         {
-            if (meshes[level]) return meshes[level]; var all = new MeshLists(); for (int i = 0; i < Many; i++)
-            {
-                var m = Passers.Build(i, level - 1); int o = all.Count; all.Pos.AddRange(m.Pos); all.Nrm.AddRange(m.Nrm); all.Col.AddRange(m.Col); for (int k = 0; k < m.Count; k++) { all.Uv.Add(m.Uv[2 * k]); all.Uv.Add(m.Uv[2 * k + 1] + i * 256); } foreach (int t in m.Tri) all.Tri.Add(t + o);
-            }
+            if (meshes[level]) return meshes[level]; var all = new MeshLists(); for (int i = 0; i < Many; i++) Passers.Walker(all, i, level, i);
             var mesh = Art.ToMesh(all); mesh.bounds = new Bounds(Vector3.zero, new Vector3(240, 240, 80)); return meshes[level] = mesh; // the shader puts them all over the street, so the mesh's own size says nothing
         }
         /// <summary>Is there a building between the camera and somebody?</summary>
@@ -55,7 +52,7 @@ namespace Darace
                 var from = v.At - eye; float far = from.magnitude; if (far > 9 && from.x * ahead.x + from.y * ahead.y < far * edge) continue; if ((v.At - v.Measured).sqrMagnitude > 0.25f) { v.Measured = v.At; v.Height = (float)race.World.Ground(v.At.x, -v.At.y); }
                 if (far < 20) v.Hidden = false; else if (born || (frame + k.F.Id) % 16 == 0) v.Hidden = Behind(race.World, eye, v.At, far); if (v.Hidden) continue; // most of Kariakoo is round the corner
                 int look = k.F.Id % Many, level = far < near ? 2 : far < some ? 1 : 0; if (level == 2 && far < 9 && close > 0) { close--; level = 3; } int n = next[level, look]++; var list = batches[level];
-                if (n == list.Count) { var r = Art.Solid(transform, "People", Everybody(level), Art.Surface("people")); if (level == 0) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; list.Add(new Batch { R = r }); }
+                if (n == list.Count) { var r = Art.Solid(transform, "People", Everybody(level), Art.Surface(level > 1 ? "people" : "peoplefar")); if (level == 0) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; list.Add(new Batch { R = r }); }
                 var b = list[n]; b.Used++; b.At[look] = new Vector4(v.At.x - home.x, v.At.y - home.y, -v.Height - home.z, v.Size * v.Grown); b.Go[look] = new Vector4(v.Dir.x, v.Dir.y, v.Step, v.Fall > 0.001f ? -Mathf.SmoothStep(0, 1, v.Fall) : v.Swing);
             }
             foreach (var l in batches) foreach (var b in l) { bool on = b.Used > 0; if (b.R.enabled != on) b.R.enabled = on; if (!on) continue; b.R.transform.localPosition = home; block.Clear(); block.SetVectorArray(AtId, b.At); block.SetVectorArray(GoId, b.Go); b.R.SetPropertyBlock(block); }

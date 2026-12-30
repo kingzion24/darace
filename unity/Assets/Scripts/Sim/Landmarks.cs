@@ -164,7 +164,7 @@ namespace Darace.Sim
             // people waiting
             int seed = (int)Math.Abs(x * 3 + y * 7), many = 7 + seed % 5; for (int i = 0; i < many; i++)
             {
-                double along = -end + 4 + (2 * end - 8) * ((i * 0.618 + seed * 0.13) % 1), off = i % 3 == 0 ? 0.55 : i % 3 == 1 ? -0.5 : 0.05, face = i % 2 == 0 ? 1 : -1; var m = new ModelMaker(s.On("paint")) { Coarse = true }.Place(x + tx * along - ty * off, y + ty * along + tx * off, -ty * face, tx * face, floor); People.Standing(m, seed + i);
+                double along = -end + 4 + (2 * end - 8) * ((i * 0.618 + seed * 0.13) % 1), off = i % 3 == 0 ? 0.55 : i % 3 == 1 ? -0.5 : 0.05, face = i % 2 == 0 ? 1 : -1; var m = new ModelMaker(s.On("folk")).Place(x + tx * along - ty * off, y + ty * along + tx * off, -ty * face, tx * face, floor); Passers.Stand(m, Passers.Anyone(seed + i));
             }
         }
     }

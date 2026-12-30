@@ -39,7 +39,7 @@ namespace Darace.Sim
             /// <summary>Builds at a spot on the wall: y runs along it (to the left when you look at it), x runs into it, so -x is out over the street.</summary>
             public ModelMaker On(string surface, double at, double uv = 0) => new ModelMaker(S.On(surface)) { Uv = uv }.Place(X + Dx * at, Y + Dy * at, Dx, Dy);
             /// <summary>The same, looking out over the street.</summary>
-            public ModelMaker Out(double at, double off) { var m = new ModelMaker(S.On("paint")).Place(X + Dx * at + Dy * off, Y + Dy * at - Dx * off, Dy, -Dx); m.Coarse = true; return m; }
+            public ModelMaker Out(string surface, double at, double off) => new ModelMaker(S.On(surface)).Place(X + Dx * at + Dy * off, Y + Dy * at - Dx * off, Dy, -Dx);
             /// <summary>Whether the shop in this bay has its shutter down in shops.jpg.</summary>
             public bool Shut(int i) => (Row * 4 + (From + Bays - 1 - i) % 4) % 3 == 0;
         }
@@ -128,7 +128,7 @@ namespace Darace.Sim
                 if (Open(q, i)) { if (r < (h.Market ? 0.85 : 0.6)) Goods(q, shop, at, k, id); }
                 else if (r < 0.75) { var m = q.On("kit", at); int n = 1 + (int)(Rnd(id + 5) * 4); for (int j = 0; j < n; j++) { double y = (j - (n - 1) / 2.0) * 0.52 * k, z = 1.0 + 0.25 * Rnd(id + j * 9); Poster(m, (int)(Rnd(id + j * 3) * 8), y - 0.23 * k, y + 0.23 * k, 0.03, z, z + 0.92); } if (h.Market) Trader(q, at, id); }
                 else Stain(q, 7, at - 1.2 * k, at + 1.2 * k, 0.6, 2.4, 0.9);
-                if (Rnd(id + 11) < (h.Market ? 0.2 : 0.1) * (Light ? 0.4 : 1)) People.Standing(q.Out(at + q.Bay * (Rnd(id + 13) - 0.5) * 0.7, 0.82), id * 3 + 1);
+                if (Rnd(id + 11) < (h.Market ? 0.2 : 0.1) * (Light ? 0.4 : 1)) Passers.Stand(q.Out("folk", at + q.Bay * (Rnd(id + 13) - 0.5) * 0.7, 0.82), Passers.Anyone(id * 3 + 1));
                 Stain(q, 2, at - q.Bay / 2, at + q.Bay / 2, 0.1, 1.1, 0.85, i % 2 == 0);
                 // the cloth or tin shade over the door, built in TownMesh.Dress, gets a striped edge
                 double shade = TownMesh.Rnd(q.Seed * 5 + q.K * 13 + i); if (!painted) if (shade >= 0.7 || shade >= 0.42 && h.Market && Rnd(id + 17) < 0.4) Fringe(q.On("kit", at), q.Bay * 0.46, 1.1 + shade * 0.6, 2.2, (q.Seed + i) % 4);
@@ -155,7 +155,7 @@ namespace Darace.Sim
         {
             if (Rnd(id + 23) > (Light ? 0.25 : 0.6)) return; var m = q.On("kit", at); double c = id % 8 / 8.0; Card(m, White, c + Edge, c + 0.125 - Edge, 0.75 + Edge, 1 - Edge, -0.62, 1.1, 0.19, -0.12, 1.1, 0.19, -0.12, -0.2, 0.19, -0.62, -0.2, 0.19); var p = q.On("paint", at);
             for (int j = 0; j < 14; j++) { double y = 1.0 - j % 7 * 0.17, x = -0.5 + j / 7 * 0.24; uint col = Bright[(int)(Rnd(id + j * 7) * Bright.Length)]; if (id % 3 == 0) Fruit(p, x, y, 0.2, 0.075, col); else p.Slab(y, x, 0.05, 0.08, 0.19, 0.24 + 0.08 * Rnd(id + j), col); }
-            p.Slab(-0.75, -0.34, 0.17, 0.17, 0.17, 0.48, Bright[id % Bright.Length]); var man = q.Out(at - 0.75, 0.3); man.Person(0, 0, -0.05, Bright[(id + 3) % Bright.Length], 0x2A3142FF, 0x5A3826FF, true);
+            p.Slab(-0.75, -0.34, 0.17, 0.17, 0.17, 0.48, Bright[id % Bright.Length]); Passers.Stand(q.Out("folk", at - 0.75, 0.34), Passers.Trader + id / 2 % 2, z: 0.48); // he sits on a crate
         }
 
         /// <summary>What a shop puts out on its step. The numbers are the places of the signs in signs.jpg.</summary>
@@ -192,7 +192,7 @@ namespace Darace.Sim
                 case 9: Rail(2.26); for (int j = 0; j < 6; j++) { double y = (j - 2.5) * 0.42 * k, z = 1.62 + j % 2 * 0.1; uint c = Dye(j); p.Box(y - 0.16, y + 0.16, 0.08, z, z + 0.36, c, y - 0.12, y + 0.12, 0.05, x: -0.42); p.Box(y - 0.11, y + 0.11, 0.1, z + 0.04, z + 0.18, ModelMaker.Shade(c, 0.75), x: -0.42); foreach (int e in new[] { -1, 1 }) p.Bar(y + e * 0.07, -0.42, z + 0.34, y, -0.42, 2.26, 0.012, Black); }
                     for (int j = 0; j < 3; j++) p.Box(side * (0.3 + j * 0.4) * k - 0.17, side * (0.3 + j * 0.4) * k + 0.17, 0.13, step + 0.05, step + 0.55 + j * 0.1, Dye(j + 7), x: -0.36); break;
                 case 10: for (int j = 0; j < 2; j++) { double y = side * (0.5 + j * 0.62) * k; foreach (int e in new[] { -1, 1 }) p.Bar(y + e * 0.3, -0.68, step, y + e * 0.3, -0.24, step + 1.35, 0.02, Wood); for (int e = 0; e < 3; e++) for (int f = 0; f < 2; f++) { double z = step + 0.3 + e * 0.34; Poster(m, (e + f + j) % 3 == 0 ? 7 : (id + e * 2 + f) % 8, y + (f - 1) * 0.29, y + (f - 1) * 0.29 + 0.26, 0.6 - e * 0.11, z, z + 0.32, -0.1); } } break; // newspapers and magazines
-                case 11: { double y = side * 0.35 * k; uint c = id % 3 == 0 ? 0xC8332BC0u : id % 3 == 1 ? 0x2F6FA8C0u : 0xEFEBE0C0u; p.Rod(-0.42, y, step + 0.68, -0.42, y, step + 0.72, 0.33, 0.33, c, 12, true); p.Rod(-0.42, y, step, -0.42, y, step + 0.68, 0.04, 0.04, c, 6); foreach (int e in new[] { -1, 1 }) Seat(y + e * 0.68, c); for (int j = 0; j < 2; j++) p.Rod(-0.5 + j * 0.16, y - 0.1 + j * 0.22, step + 0.72, -0.5 + j * 0.16, y - 0.1 + j * 0.22, step + 0.8, 0.035, 0.045, 0xF8F5EC90, 7, true, 0x5A2F1AFF); if (!Light && id % 2 == 0) q.Out(at + y - 0.68, 0.36).Person(0, 0, 0.02, Dye(3), 0x2A3142FF, 0x5A3826FF, true); break; }
+                case 11: { double y = side * 0.35 * k; uint c = id % 3 == 0 ? 0xC8332BC0u : id % 3 == 1 ? 0x2F6FA8C0u : 0xEFEBE0C0u; p.Rod(-0.42, y, step + 0.68, -0.42, y, step + 0.72, 0.33, 0.33, c, 12, true); p.Rod(-0.42, y, step, -0.42, y, step + 0.68, 0.04, 0.04, c, 6); foreach (int e in new[] { -1, 1 }) Seat(y + e * 0.68, c); for (int j = 0; j < 2; j++) p.Rod(-0.5 + j * 0.16, y - 0.1 + j * 0.22, step + 0.72, -0.5 + j * 0.16, y - 0.1 + j * 0.22, step + 0.8, 0.035, 0.045, 0xF8F5EC90, 7, true, 0x5A2F1AFF); if (!Light && id % 2 == 0) Passers.Stand(q.Out("folk", at + y - 0.68, 0.42), Passers.Trader + id / 4 % 2, z: step + 0.47); break; }
                 case 12: Stand(id % 2 == 0 ? 0 : 6, side * 0.9 * k); break;
                 case 13: for (int j = 0; j < 3; j++) { double y = side * (0.45 + j * 0.42) * k, z = 0.42 + 0.14 * (j % 2); p.Rod(-0.38, y, step, -0.38, y, step + z, 0.1, 0.17, 0x7A3F1EE0, 10); p.Rod(-0.38, y, step + z, -0.38, y, step + z + 0.03, 0.18, 0.18, 0xF1E0BCF0, 10, true); } for (int j = 0; j < 3; j++) { double y = -side * (0.1 + j * 0.5) * k; Cloth(m, id + j * 5, y - 0.2 * k, y + 0.2 * k, 0.14, 1.5, 2.2, 0.05); } // drums and paintings
                     for (int j = 0; j < 2; j++) { double y = -side * (0.6 + j * 0.45) * k, z = 1.0 + j * 0.2; p.Rod(-0.38, y, step + z * 0.45, -0.42, y, step + z * 0.9, 0.05, 0.03, 0x5B3018E0, 6); p.Box(y - 0.05, y + 0.11, 0.035, step + z * 0.88, step + z, 0x5B3018E0, x: -0.42); p.Box(y - 0.16, y + 0.06, 0.05, step + z * 0.36, step + z * 0.5, 0x5B3018E0, x: -0.38); foreach (int e in new[] { -1, 1 }) p.Bar(y - 0.05 + e * 0.08, -0.38, step, y - 0.05 + e * 0.07, -0.38, step + z * 0.4, 0.016, 0x5B3018E0); } break; // carved giraffes
@@ -278,13 +278,13 @@ namespace Darace.Sim
                 {
                     double x = x0 - ty * off * e, y = y0 + tx * off * e; if (w.RoadGap(x, y, out _) < World.Verge + 1.8 || w.InWater(x, y) || !Far(x, y, 24) || !Clear(w, x, y, 1.9)) continue;
                     int id = 7 * (int)(Math.Abs(x) + Math.Abs(y) * 3) + taken.Count * 2 + 1; bool food = taken.Count % 2 == 0; taken.Add((x, y)); double hx = food ? tx * e : tx, hy = food ? ty * e : ty; // the front of a stall looks at the road
-                    put(x, y, s => { var p = new ModelMaker(s.On("paint")).Place(x, y, hx, hy); var m = new ModelMaker(s.On("kit")).Place(x, y, hx, hy); if (food) Food(p, m, id); else Cart(p, m, id); }); break;
+                    put(x, y, s => { var p = new ModelMaker(s.On("paint")).Place(x, y, hx, hy); var m = new ModelMaker(s.On("kit")).Place(x, y, hx, hy); if (food) Food(p, m, new ModelMaker(s.On("folk")).Place(x, y, hx, hy), id); else Cart(p, m, id); }); break;
                 }
             }
             int n = 0; for (double gx = h.X - 120; gx < h.X + 120; gx += 5.5) for (double gy = h.Y - 120; gy < h.Y + 120; gy += 5.5)
             {
                 int id = Math.Abs((int)(gx * 13) + (int)(gy * 7)); double x = gx + 2 * Rnd(id), y = gy + 2 * Rnd(id + 1), gap = w.RoadGap(x, y, out int road); if (gap < World.Verge + 1.8 || gap > 17 || road < 0 || Rnd(id + 2) > (h.Market ? 0.6 : 0.35) || w.InWater(x, y) || !Far(x, y, 4.5) || !Clear(w, x, y, 1.9) || ++n > 40) continue;
-                w.Along(road, x, y, out double tx, out double ty); double turn = Rnd(id + 3) - 0.5, hx = tx - ty * turn, hy = ty + tx * turn, l = Math.Sqrt(hx * hx + hy * hy); hx /= l; hy /= l; put(x, y, s => { var p = new ModelMaker(s.On("paint")).Place(x, y, hx, hy); var m = new ModelMaker(s.On("kit")).Place(x, y, hx, hy); if (h.Market) { if (id % 3 == 0) Cart(p, m, id); else Pile(p, m, id); } else if (id % 2 == 0) Bench(p); else Tub(s, p, x, y, id); });
+                w.Along(road, x, y, out double tx, out double ty); double turn = Rnd(id + 3) - 0.5, hx = tx - ty * turn, hy = ty + tx * turn, l = Math.Sqrt(hx * hx + hy * hy); hx /= l; hy /= l; put(x, y, s => { var p = new ModelMaker(s.On("paint")).Place(x, y, hx, hy); var m = new ModelMaker(s.On("kit")).Place(x, y, hx, hy); if (h.Market) { if (id % 3 == 0) Cart(p, m, id); else Pile(p, m, new ModelMaker(s.On("folk")).Place(x, y, hx, hy), id); } else if (id % 2 == 0) Bench(p); else Tub(s, p, x, y, id); });
             }
         }
         static bool Clear(World w, double x, double y, double room)
@@ -336,7 +336,7 @@ namespace Darace.Sim
             foreach (double y in new[] { -0.88, -0.6 }) { p.Bar(y, -0.52, 0.72, y, -0.2, 1.27, 0.01, 0x3F7FB0F0); p.Bar(y, -0.2, 1.27, y, 0.2, 1.27, 0.01, 0x3F7FB0F0); p.Bar(y, 0.2, 1.27, y, 0.52, 0.72, 0.01, 0x3F7FB0F0); }
         }
         /// <summary>A mama ntilie: chapati and mandazi in a glass case on a wooden counter, a charcoal stove with a pot, a faded cloth on four poles, two stools. The street is at -x.</summary>
-        static void Food(ModelMaker p, ModelMaker m, int id)
+        static void Food(ModelMaker p, ModelMaker m, ModelMaker f, int id)
         {
             // the counter, with boards in front and at the ends
             const double front = -0.4, back = 0.3, left = -1.05, right = 0.55, top = 0.86; foreach (double x in new[] { front + 0.05, back - 0.05 }) foreach (double y in new[] { left + 0.06, right - 0.06 }) p.Slab(y, x, 0.035, 0.035, 0, top - 0.04, Wood); p.Box(left - 0.06, right + 0.06, 0.4, top - 0.04, top, Wood, x: -0.05); for (int j = 0; j < 4; j++) Plank(m, -0.35 + j * 0.2, -0.25, top + 0.004, 0.096, 0.86, ModelMaker.Shade(White, 0.85 + 0.15 * Rnd(id + j)));
@@ -357,13 +357,13 @@ namespace Darace.Sim
             for (int a = 0; a < nx; a++) for (int b = 0; b < ny; b++) { double u0 = kind / 4.0 + Edge + b * (0.25 - 2 * Edge) / ny, u1 = u0 + (0.25 - 2 * Edge) / ny; Card(m, 0xE6DED0FF, u0, u1, 0.42, 0.48, X(a), Y(b), Sag(a, b), X(a + 1), Y(b), Sag(a + 1, b), X(a + 1), Y(b + 1), Sag(a + 1, b + 1), X(a), Y(b + 1), Sag(a, b + 1)); }
             Fringe(m, pr, -pf, Up(pf) - 0.04, kind);
             for (int j = 0; j < 2; j++) { double y = -0.6 + j * 0.75, x = -0.86 - 0.1 * Rnd(id + j); uint col = j == 0 ? 0x2F7FC1C0u : 0xD6402FC0u; p.Rod(x, y, 0, x, y, 0.4, 0.17, 0.125, col, 8); p.Rod(x, y, 0.4, x, y, 0.43, 0.15, 0.145, ModelMaker.Shade(col, 1.08), 8, true); }
-            if (Light && id % 2 == 0) return; p.Coarse = true; int from = p.Mesh.Count; p.Turned(-Math.PI / 2, () => People.Standing(p, id)); p.Shift(from, 0.55, 0.2);
+            if (Light && id % 2 == 0) return; f.Turned(-Math.PI / 2, () => Passers.Stand(f, Passers.Cook, 0.2, -0.64)); // behind the counter, bringing the next pot
         }
         /// <summary>Crates of fruit, baskets, boxes and sacks waiting to be carried in, and someone minding them.</summary>
-        static void Pile(ModelMaker p, ModelMaker m, int id)
+        static void Pile(ModelMaker p, ModelMaker m, ModelMaker f, int id)
         {
             int kind = id / 3 % 4; for (int j = 0; j < 7; j++) { double x = (j % 3 - 1) * 0.62, y = j / 3 * 0.66 - 0.6; int high = 1 + (int)(Rnd(id + j) * 3); for (int e = 0; e < high; e++) Pack(m, kind == 1 ? 0 : kind, x + 0.06 * (Rnd(id + e + j) - 0.5), y, e * 0.36, 0.28, 0.3, 0.35, 0.2 * (Rnd(id + j * 3 + e) - 0.5)); if (kind == 0) for (int e = 0; e < 5; e++) Fruit(p, x + (e % 2 - 0.5) * 0.24, y + (e / 2 - 1) * 0.18, high * 0.36 - 0.03, 0.12, j % 3 == 0 ? 0xF39A1EC0u : j % 3 == 1 ? 0x3F9A55C0u : 0xD6402FB0u); }
-            if (Light && id % 2 == 0) return; p.Coarse = true; int from = p.Mesh.Count; People.Standing(p, id); p.Shift(from, 1.3, -0.2);
+            if (Light && id % 2 == 0) return; Passers.Stand(f, Passers.Anyone(id), 1.3, -0.2);
         }
         static void Bench(ModelMaker p) { foreach (int e in new[] { -1, 1 }) { p.Slab(e * 0.7, 0, 0.04, 0.22, 0, 0.42, 0x3A3D42C0); p.Bar(e * 0.7, 0.2, 0.42, e * 0.7, 0.3, 0.9, 0.03, 0x3A3D42C0); } for (int j = 0; j < 4; j++) p.Slab(0, -0.18 + j * 0.12, 0.9, 0.05, 0.42, 0.46, 0xA5713EE0); for (int j = 0; j < 3; j++) p.Slab(0, 0.24 + j * 0.03, 0.9, 0.015, 0.55 + j * 0.13, 0.65 + j * 0.13, 0xA5713EE0); }
         static void Tub(SurfaceSet s, ModelMaker p, double x, double y, int id) { p.Rod(0, 0, 0, 0, 0, 0.55, 0.42, 0.6, 0xD8CFBCF0, 12); p.Rod(0, 0, 0.55, 0, 0, 0.6, 0.64, 0.64, 0xC9BFAAF0, 12, true, 0x4A3524FF); Models.Bush(s, x, y, 0.75, 0.95, 1 + id % 3 % 2, id, 0.5); }

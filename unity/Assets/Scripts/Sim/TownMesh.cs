@@ -189,8 +189,8 @@ namespace Darace.Sim
             s.Foot.Follow(); if ((b.Style <= 4 || b.Style == 9) && !Painted.Yard(w, b, seed)) for (int k = 0; k < 4; k++)
             {   // people outside the shops: alone, or two talking
                 if (Rnd(seed * 3 + k * 19) > 0.07) continue; int n = (k + 1) % 4, who = seed * 4 + k; double x0 = c[2 * k], y0 = c[2 * k + 1], dx = c[2 * n] - x0, dy = c[2 * n + 1] - y0, l = Math.Sqrt(dx * dx + dy * dy); dx /= l; dy /= l; double at = l * (0.2 + 0.6 * Rnd(who + 7)), x = x0 + dx * at + dy * 1.0, y = y0 + dy * at - dx * 1.0; double gap = w.RoadGap(x, y, out _); if (gap < 0.7 || gap > 9) continue;
-                ModelMaker Crowd(double px, double py, double hx, double hy) { var m = On(s, "paint", px, py, hx, hy, 0); m.Coarse = true; m.Edge(0, 0, 0.12, -1, 0.45, 0.6, true); return m; }
-                if (Rnd(who + 3) < 0.5) People.Standing(Crowd(x, y, dy, -dx), who); else { People.Standing(Crowd(x, y, dx, dy), who); People.Standing(Crowd(x + dx * 0.85, y + dy * 0.85, -dx, -dy), who + 1); }
+                ModelMaker Crowd(double px, double py, double hx, double hy) { var m = On(s, "folk", px, py, hx, hy, 0); m.Edge(0, 0, 0.12, -1, 0.45, 0.6, true); return m; }
+                if (Rnd(who + 3) < 0.5) Passers.Stand(Crowd(x, y, dy, -dx), Passers.Anyone(who)); else { Passers.Stand(Crowd(x, y, dx, dy), Passers.Anyone(who)); Passers.Stand(Crowd(x + dx * 0.85, y + dy * 0.85, -dx, -dy), Passers.Anyone(who + 1)); }
             }
             if (pitched)
             {   s.Foot.Hold(w.FloorOf(b)); // boards along the edge of the roof, caps on its ridges, and a small window or a water tank up there

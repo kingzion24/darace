@@ -3,24 +3,17 @@ using System;
 namespace Darace.Sim
 {
     /// <summary>
-    /// People, built from smooth tubes: a body, limbs that bend at knee and elbow, hair or a headscarf, and Dar clothing.
+    /// The drivers and riders who sit in the vehicles, built from smooth tubes: a body, limbs that bend at knee and elbow, hair or a headscarf, and Dar clothing.
     /// A person is about 1.72 m tall and faces +y of the model maker.
     /// </summary>
     public static class People
     {
-        static readonly uint[] Skins = { 0x5A3A2AC0, 0x6C4834C0, 0x4A3024C0, 0x7E563EC0 };
-        static readonly uint[] Shirts = { 0xD8D4C8F0, 0x7C2F2AF0, 0x2F4F74F0, 0xB98A35F0, 0x4E6B4AF0, 0x8FA6B4F0, 0x2B2D33F0, 0xA85A34F0, 0x5B4668F0 };
-        static readonly uint[] Trousers = { 0x23283AF0, 0x35302AF0, 0x4A4438F0, 0x1C1C20F0, 0x6A614EF0, 0x2F3B52F0 };
-        // kanga and kitenge: main colour, pattern, border
-        static readonly uint[][] Cloth = { new[] { 0xB03A24F0u, 0xE2B23CF0u, 0x20242EF0u }, new[] { 0x1F5F78F0u, 0xE0D8C4F0u, 0xB5482AF0u }, new[] { 0xC98A1EF0u, 0x3A2A5AF0u, 0x7A1F2AF0u }, new[] { 0x5A2A5EF0u, 0xD89A3AF0u, 0xE4DCC8F0u }, new[] { 0x2E6644F0u, 0xE6C24AF0u, 0x9A2A22F0u } };
-        const uint Shoe = 0x1E1A18B0, Hair = 0x1C1714F0, Sole = 0x8A6A4AF0;
-        static double Rnd(int s) { unchecked { uint h = (uint)s * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16; return h / 4294967296.0; } }
-        static T Pick<T>(T[] of, int s) => of[(int)(Rnd(s) * of.Length) % of.Length];
+        const uint Shoe = 0x1E1A18B0, Hair = 0x1C1714F0;
 
         /// <summary>A soft tube through points given as x, y, z, half width, half depth. Bands may change the colour ring by ring.</summary>
         static void Tube(ModelMaker m, uint col, int seg, double[] p, Func<int, int, uint> pattern = null)
         {
-            if (m.Coarse) seg = Math.Max(5, seg * 2 / 3); int n = p.Length / 5, o = m.Mesh.Count; double cx = 1, cy = 0, cz = 0;
+            int n = p.Length / 5, o = m.Mesh.Count; double cx = 1, cy = 0, cz = 0;
             for (int i = 0; i < n; i++)
             {
                 int a = Math.Max(0, i - 1) * 5, b = Math.Min(n - 1, i + 1) * 5, c = i * 5; double tx = p[b] - p[a], ty = p[b + 1] - p[a + 1], tz = p[b + 2] - p[a + 2], l = Math.Sqrt(tx * tx + ty * ty + tz * tz); if (l < 1e-6) { tz = 1; l = 1; } tx /= l; ty /= l; tz /= l;
@@ -51,7 +44,7 @@ namespace Darace.Sim
         static void Head(ModelMaker m, double y, double z, uint skin, uint? helmet, uint? scarf, bool cap)
         {
             Tube(m, skin, 10, new[] { 0, y + 0.02, z - 0.115, 0.03, 0.035, 0, y + 0.018, z - 0.095, 0.052, 0.064, 0, y + 0.008, z - 0.04, 0.069, 0.086, 0, y, z + 0.02, 0.075, 0.096, 0, y - 0.005, z + 0.07, 0.069, 0.09, 0, y - 0.005, z + 0.105, 0.045, 0.06, 0, y - 0.005, z + 0.118, 0.002, 0.003 });
-            m.Ball(0, y + 0.098, z - 0.018, 0.014, 0.016, 0.022, skin, 6, 4); if (!m.Coarse) foreach (int s in new[] { -1, 1 }) { m.Ball(s * 0.076, y - 0.002, z - 0.005, 0.012, 0.022, 0.03, skin, 6, 4); m.Ball(s * 0.03, y + 0.083, z + 0.013, 0.013, 0.008, 0.007, 0xE6DED2A0, 6, 4); m.Ball(s * 0.03, y + 0.089, z + 0.013, 0.006, 0.005, 0.006, 0x100C0A60, 5, 4); } if (!m.Coarse) m.Ball(0, y + 0.082, z - 0.06, 0.024, 0.012, 0.008, 0x6A352CB0, 6, 4);
+            m.Ball(0, y + 0.098, z - 0.018, 0.014, 0.016, 0.022, skin, 6, 4); foreach (int s in new[] { -1, 1 }) { m.Ball(s * 0.076, y - 0.002, z - 0.005, 0.012, 0.022, 0.03, skin, 6, 4); m.Ball(s * 0.03, y + 0.083, z + 0.013, 0.013, 0.008, 0.007, 0xE6DED2A0, 6, 4); m.Ball(s * 0.03, y + 0.089, z + 0.013, 0.006, 0.005, 0.006, 0x100C0A60, 5, 4); } m.Ball(0, y + 0.082, z - 0.06, 0.024, 0.012, 0.008, 0x6A352CB0, 6, 4);
             if (helmet.HasValue)
             {   // open-face helmet with a dark visor
                 Tube(m, helmet.Value, 14, new[] { 0, y - 0.03, z - 0.07, 0.112, 0.105, 0, y - 0.022, z - 0.01, 0.124, 0.13, 0, y - 0.008, z + 0.05, 0.126, 0.142, 0, y - 0.005, z + 0.11, 0.106, 0.12, 0, y - 0.005, z + 0.148, 0.06, 0.068, 0, y - 0.005, z + 0.16, 0.002, 0.002 }); m.Ball(0, y + 0.062, z + 0.015, 0.104, 0.085, 0.052, 0x10141A18, 12, 6);
@@ -60,29 +53,6 @@ namespace Darace.Sim
             else if (scarf.HasValue) { Tube(m, scarf.Value, 12, new[] { 0, y - 0.03, z - 0.17, 0.12, 0.1, 0, y - 0.028, z - 0.1, 0.086, 0.088, 0, y - 0.022, z - 0.02, 0.092, 0.098, 0, y - 0.016, z + 0.06, 0.09, 0.102, 0, y - 0.012, z + 0.11, 0.064, 0.076, 0, y - 0.01, z + 0.135, 0.002, 0.002 }); }
             else if (cap) { Tube(m, 0xE8E2D4F0, 12, new[] { 0, y - 0.008, z + 0.05, 0.08, 0.1, 0, y - 0.008, z + 0.125, 0.076, 0.095, 0, y - 0.008, z + 0.135, 0.002, 0.002 }); } // kofia
             else m.Ball(0, y - 0.018, z + 0.045, 0.081, 0.096, 0.086, Hair, 10, 7);
-        }
-
-        /// <summary>Someone standing. The number decides who: clothes, build, hair and how they stand.</summary>
-        public static void Standing(ModelMaker m, int who)
-        {
-            uint skin = Pick(Skins, who * 3 + 1), shirt = Pick(Shirts, who * 5 + 2); bool woman = Rnd(who * 7 + 3) < 0.45; int pose = (int)(Rnd(who * 11 + 5) * 4); double hip = 0.9, side = Rnd(who * 13) < 0.5 ? -1 : 1;
-            if (woman)
-            {
-                var c = Pick(Cloth, who * 17 + 4); int seg = 16; Func<int, int, uint> kanga = (i, k) => i <= 1 ? c[2] : i == 2 ? c[1] : (i + k) % 4 == 0 || (i - k + 32) % 4 == 0 && k % 2 == 0 ? c[1] : c[0]; var p = new System.Collections.Generic.List<double>();
-                for (int i = 0; i <= 11; i++) { double t = i / 11.0, z = 0.1 + t * 0.88, w = 0.15 + 0.035 * Math.Sin(Math.PI * Math.Min(1, t * 1.1)); if (t > 0.9) w = 0.152; p.AddRange(new[] { side * 0.012 * (1 - t), 0.0, z, w, w * 0.8 }); } Tube(m, c[0], seg, p.ToArray(), kanga);
-                foreach (int s in new[] { -1, 1 }) m.Sack(s * 0.07, 0.05, 0.04, 0.042, 0.12, 0.035, Sole);
-            }
-            else { uint trousers = Pick(Trousers, who * 19); bool shorts = Rnd(who * 23) < 0.15; Leg(m, trousers, new[] { 0.085, 0, hip }, new[] { 0.095, 0.02, 0.5 }, new[] { 0.1, 0, 0 }, skin, shorts); Leg(m, trousers, new[] { -0.085, 0, hip }, new[] { -0.1, 0.05, 0.5 }, new[] { -0.115, side * 0.05, 0 }, skin, shorts); }
-            Torso(m, shirt, skin, 0, hip + 0.02, 0.01, woman ? 0.9 : 1); double sh = hip + 0.47; bool sleeves = Rnd(who * 29) < 0.35;
-            for (int s = -1; s <= 1; s += 2)
-            {
-                double x = s * (woman ? 0.148 : 0.168); double[] e, h; if (pose == 1 && s == side) { e = new[] { x + s * 0.1, 0.02, sh - 0.24 }; h = new[] { x - s * 0.02, 0.12, sh - 0.42 }; } // hand on hip
-                else if (pose == 2) { e = new[] { x + s * 0.05, 0.04, sh - 0.27 }; h = new[] { x - s * 0.14, 0.18, sh - 0.23 }; } // arms folded
-                else if (pose == 3 && s == side) { e = new[] { x + s * 0.04, 0.08, sh - 0.25 }; h = new[] { x - s * 0.03, 0.25, sh - 0.12 }; } // looking at a phone
-                else { e = new[] { x + s * 0.045, -0.01, sh - 0.28 }; h = new[] { x + s * 0.04, 0.05, sh - 0.52 }; }
-                Arm(m, shirt, skin, new[] { x, 0.0, sh }, e, h, sleeves); if (pose == 3 && s == side) m.Box(h[1] + 0.03, h[1] + 0.045, 0.035, h[2], h[2] + 0.14, 0x0C0E1230, x: h[0]);
-            }
-            Head(m, 0.015, hip + 0.02 + 0.72, skin, null, woman && Rnd(who * 31) < 0.6 ? Pick(Cloth, who * 17 + 4)[0] : (uint?)null, !woman && Rnd(who * 37) < 0.18);
         }
 
         /// <summary>A person with chosen clothes, standing or sitting. For sitting, z is the seat. Hands are where the hands rest, or null.</summary>
@@ -98,20 +68,6 @@ namespace Darace.Sim
                 double[] a = { s * 0.17, fy, sh }, h = hands != null ? new[] { s * hands[0], hands[1], hands[2] - z } : sitting ? new[] { s * 0.13, 0.32, hip + 0.12 } : new[] { s * 0.24, 0.05, sh - 0.52 }; if (hands != null) h[2] += z; double ex = (a[0] + h[0]) / 2 + s * 0.07, ey = (a[1] + h[1]) / 2 - 0.03, ez = (a[2] + h[2]) / 2 - 0.07; Arm(m, shirt, skin, a, new[] { ex, ey, ez }, h, true);
             }
             Head(m, lean * 1.25 + 0.015, hip + 0.02 + 0.72, skin, helmet, null, false); m.Shift(from, x, y);
-        }
-        /// <summary>Traffic police in white. Watching, he keeps his hands behind his back; stopping you, he holds up a flat hand and blows his whistle.</summary>
-        public static void Police(ModelMaker m, bool stop)
-        {
-            const uint white = 0xE2DFD6F0, black = 0x1A1A1E90, gold = 0xC79A3A60, skin = 0x5A3A2AC0; double hip = 0.92, sh = hip + 0.47, z = hip + 0.74;
-            foreach (int s in new[] { -1, 1 }) Leg(m, white, new[] { s * 0.085, 0, hip }, new[] { s * 0.1, 0.02, 0.5 }, new[] { s * 0.12, 0, 0 }, skin, false); Torso(m, white, skin, 0, hip + 0.02, 0.01, 1);
-            Tube(m, black, 14, new[] { 0, 0, hip + 0.03, 0.17, 0.127, 0, 0, hip + 0.085, 0.165, 0.123 }); m.Box(0.12, 0.135, 0.03, hip + 0.035, hip + 0.08, gold); foreach (int s in new[] { -1, 1 }) m.Box(-0.03, 0.03, 0.05, sh + 0.062, sh + 0.075, black, x: s * 0.13);
-            foreach (int s in new[] { -1, 1 })
-            {
-                double[] a = { s * 0.17, 0.01, sh }; if (!stop) { Arm(m, white, skin, a, new[] { s * 0.25, -0.1, sh - 0.27 }, new[] { s * 0.05, -0.19, sh - 0.42 }, true); continue; }
-                if (s < 0) Arm(m, white, skin, a, new[] { s * 0.27, 0.16, sh - 0.12 }, new[] { s * 0.05, 0.2, z - 0.1 }, true); else Arm(m, white, 0xE8E6DEF0, a, new[] { 0.37, 0.14, sh + 0.02 }, new[] { 0.4, 0.27, sh + 0.27 }, true);
-            }
-            Head(m, 0.02, z, skin, null, null, false); if (stop) m.Rod(0, 0.1, z - 0.062, 0, 0.15, z - 0.066, 0.009, 0.013, gold, 6);
-            Tube(m, black, 16, new[] { 0, 0.012, z + 0.045, 0.089, 0.108, 0, 0.012, z + 0.085, 0.091, 0.11 }); Tube(m, white, 16, new[] { 0, 0.012, z + 0.085, 0.092, 0.111, 0, 0.018, z + 0.125, 0.128, 0.145, 0, 0.018, z + 0.14, 0.122, 0.138, 0, 0.012, z + 0.155, 0.002, 0.002 }); m.Ball(0, 0.125, z + 0.05, 0.075, 0.05, 0.012, black, 10, 4); m.Ball(0, 0.128, z + 0.1, 0.017, 0.008, 0.02, gold, 6, 4);
         }
         static uint Cloths(uint c) => c & 0xFFFFFF00 | 0xF0;
     }

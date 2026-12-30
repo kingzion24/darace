@@ -168,7 +168,7 @@ namespace Darace
             for (int i = 0; i < race.World.Police.Length; i++)
             {
                 var z = race.World.Police[i]; var at = new Vector2((float)z.Px, (float)-z.Py); bool near = (at - p).sqrMagnitude < 160 * 160; police.TryGetValue(i, out var o); if (o && o.gameObject.activeSelf != near) o.gameObject.SetActive(near); if (!near) continue;
-                if (!o) { if (!watching) { watching = Art.ToMesh(Models.Officer(false)); stopping = Art.ToMesh(Models.Officer(true)); } police[i] = o = Art.Solid(transform, "Traffic police", watching, Art.Surface("paint")).GetComponent<MeshFilter>(); o.transform.localPosition = High(at, Ground(at)); }
+                if (!o) { if (!watching) { watching = Art.ToMesh(Passers.Officer(false)); stopping = Art.ToMesh(Passers.Officer(true)); } police[i] = o = Art.Solid(transform, "Traffic police", watching, Art.Surface("folk")).GetComponent<MeshFilter>(); o.transform.localPosition = High(at, Ground(at)); }
                 bool stop = race.Cop == i; var pose = stop ? stopping : watching; if (o.sharedMesh != pose) o.sharedMesh = pose; race.Look(i, out var lx, out var ly); var to = stop ? p - at : new Vector2((float)lx, (float)-ly);
                 o.transform.localRotation = Quaternion.Slerp(o.transform.localRotation, Facing(to), 1 - Mathf.Exp(-dt * 10));
             }
