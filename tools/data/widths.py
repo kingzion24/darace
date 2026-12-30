@@ -4,7 +4,7 @@ fetch.py runs it at the end; it can also be run alone, to refresh only the width
 
 The widths were measured or estimated by mappers in Dar. What build-map.mjs makes of them, and which it does not believe, is written there.
 """
-import collections, json, os, re, time, urllib.parse, urllib.request
+import collections, http.client, json, os, re, time, urllib.parse, urllib.request
 SERVER = 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
 file = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../data/dar-roads.geojson')
 features = json.load(open(file))['features']
@@ -13,7 +13,7 @@ box = ','.join(f'{v:.4f}' for v in (min(p[1] for p in points), min(p[0] for p in
 query = f'[out:json][timeout:150];way["highway"~"^(trunk|primary|secondary|tertiary|residential|unclassified)(_link)?$"]["width"]({box});out tags geom;'
 for turn in range(5):
     try: ways = json.load(urllib.request.urlopen(urllib.request.Request(SERVER, urllib.parse.urlencode({'data': query}).encode(), {'User-Agent': 'game-map-tool/1.0'}), timeout=170))['elements']; break
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         if turn == 4: raise
         time.sleep(4 * 2 ** turn)
 at = collections.defaultdict(set); wide = {}

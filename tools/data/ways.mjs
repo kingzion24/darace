@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 // The trips: from one place everybody knows to another, 3 to 5 minutes for a fair driver on the quicker roads. That is five to nine real kilometres, less where
 // the streets are full. The first thing you see tells you where you are, so every start is right beside its landmark.
 // suggest: the road the game suggests, 1 to 3, where the usual one would be the quickest once there is traffic; it must never be that.
+// quiet: the finish is on a small street. The others end on a big road, on the side that goes towards the finish.
 // area: the part of town it is listed under in the menu. stop: the finish, where it is not at a point of the road: on the last stretch before b. join: from here to the end there is only one sensible road, so the ways differ before it.
 const ASKARI = [39.28985, -6.81690], KARIAKOO = [39.274604, -6.819732], OCEAN_ROAD = [39.29565, -6.8105], STADIUM = [39.27158, -6.8532], MILLENNIUM = [39.2446, -6.7760], MLIMANI = [39.22109, -6.77396], UBUNGO = [39.2115, -6.7921], TAZARA = [39.2445, -6.8455], NYERERE_BRIDGE = [39.3027, -6.85935], TABATA = [39.2310, -6.8253], KIMARA = [39.166879, -6.787253];
 const races = [
@@ -19,7 +20,7 @@ const races = [
   { id: 'posta-bridge', area: 'Town', from: 'Posta', to: 'Nyerere Bridge', a: ASKARI, join: [39.2940, -6.8586], b: NYERERE_BRIDGE },
   { id: 'ocean-kariakoo', area: 'Town', from: 'Ocean Road', to: 'Kariakoo', a: OCEAN_ROAD, b: KARIAKOO },
   { id: 'ocean-coco', area: 'Coast', from: 'Ocean Road', to: 'Coco Beach', a: OCEAN_ROAD, b: [39.28155, -6.7670] },
-  { id: 'slipway-posta', area: 'Coast', from: 'Slipway', to: 'Posta', a: [39.27365, -6.75255], b: ASKARI, suggest: 3 },
+  { id: 'slipway-posta', area: 'Coast', from: 'Slipway', to: 'Posta', a: [39.27365, -6.75255], b: ASKARI, suggest: 3, via: [[[39.292369, -6.806014], [39.295625, -6.810165]]] }, // one road past the Aga Khan Hospital and Ocean Road
   { id: 'seacliff-millennium', area: 'Coast', from: 'Sea Cliff', to: 'Millennium Towers', a: [39.2840, -6.7406], b: MILLENNIUM },
   { id: 'kariakoo-coco', area: 'Coast', from: 'Kariakoo', to: 'Coco Beach', a: [39.27475, -6.81919], b: [39.28155, -6.7670] },
   { id: 'stpeter-mwenge', area: 'Bagamoyo', from: "St Peter's", to: 'Mwenge', a: [39.2749, -6.7816], b: [39.2308, -6.76573] },
@@ -33,6 +34,8 @@ const races = [
   { id: 'sgr-mbagala', area: 'South', from: 'SGR Station', to: 'Mbagala', a: [39.2835, -6.8245], b: [39.26937, -6.90084] },
   { id: 'stadium-airport', area: 'South', from: 'Mkapa Stadium', to: 'Airport', a: STADIUM, b: [39.2125, -6.8635] },
   { id: 'tazara-bridge', area: 'South', from: 'TAZARA', to: 'Nyerere Bridge', a: TAZARA, b: NYERERE_BRIDGE },
+  { id: 'coco-kivukoni', area: 'Coast', from: 'Coco Beach', to: 'Kivukoni Ferry', a: [39.28165, -6.7628], b: [39.29815, -6.81995], quiet: true, suggest: 2, // to the ferry for Kigamboni: over Selander, or past the Aga Khan Hospital and then through Posta or along Ocean Road
+    via: [[], [[39.287953, -6.8026]], [[39.292369, -6.806014], [39.295625, -6.810165]]] },
 ];
 // names on the menu, where the longest street is not what people would call the road
 const CALL = { 'millennium-mbezi': ['Bagamoyo', 'Sayansi and Sam Nujoma', 'Old Bagamoyo'], 'posta-bridge': ['Nelson Mandela', 'Kilwa', "Chang'ombe and Nyerere"], 'millennium-kawe': ['Garden and Mwai Kibaki', 'Senga and Serengeti', 'Chwaku and Mwai Kibaki'], 'kimara-magufuli': ['Morogoro', 'Kwa Yusufu', 'Morogoro Road ya Zamani'], 'mlimani-kimara': ['Sam Nujoma', 'Manet and Shekilango', 'Mori and Shekilango'] };
@@ -79,7 +82,7 @@ function straighten(f, s) {
 const cellOf = p => Math.round(p[0] / 12) + ',' + Math.round(p[1] / 12), around = p => [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => cellOf([p[0] + i * 12, p[1] + j * 12]))), out = [];
 const some = process.argv.slice(4); // give the names of trips to look at only those
 for (const r of races.filter(r => !some.length || some.includes(r.id))) {
-  const A = P(r.a), B = P(r.b), J = r.join && P(r.join), s = nearNode(A, k => main.has(k)), t = nearNode(B, heading(J || A, B)), j = J ? nearNode(J, heading(J, B)) : t;
+  const A = P(r.a), B = P(r.b), J = r.join && P(r.join), s = nearNode(A, k => main.has(k)), t = nearNode(B, r.quiet ? k => main.has(k) : heading(J || A, B)), j = J ? nearNode(J, heading(J, B)) : t;
   const found = (r.via || []).map(l => {
     const at = [s, ...l.map(p => nearNode(P(p), k => main.has(k) && net.get(k).e.some(e => /trunk|primary|secondary|tertiary/.test(e.w.c)))), t], o = { p: [net.get(s).p], used: [], time: 0 };
     for (let i = 1; i < at.length; i++) { const c = search(at[i - 1], at[i], () => 1); o.p.push(...c.p.slice(1)); o.used.push(...c.used); o.time += c.time; } return o;
