@@ -188,7 +188,8 @@ namespace Darace
             // the camera takes only half of the slope, so that you see the road rise or fall away in front of you
             float under = Mathf.Max(height - grade * back * 0.5f, Ground(at) - up + 1.2f); float over = 0; for (float t = -3; t <= back; t += 1.5f) { var q = camPos - camDir * t; over = Mathf.Max(over, under + up - (Ground(q) + (float)race.World.RoofAt(q.x, -q.y, race.Level) - 0.5f)); }
             duck = Mathf.Lerp(duck, over, 1 - Mathf.Exp(-dt * (over > duck ? 14 : 4))); var pos = High(at, under + up - duck) + jog; // stoop under a flyover instead of going through it
-            cam.transform.position = pos; cam.transform.rotation = Quaternion.LookRotation(High(see, height + grade * far * 0.5f + 1.6f - close * 0.8f) - pos, Art.Up);
+            var look = High(see, height + grade * far * 0.5f + 1.6f - close * 0.8f) - pos; if (close < 1) { var ahead = new Vector3(camDir.x, camDir.y, 0) * Mathf.Cos(Config.CameraDown * Mathf.Deg2Rad) - new Vector3(0, 0, -1) * (Mathf.Sin(Config.CameraDown * Mathf.Deg2Rad) - grade * 0.5f); look = Vector3.Lerp(ahead, look.normalized, close); }
+            cam.transform.position = pos; cam.transform.rotation = Quaternion.LookRotation(look, Art.Up);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, Mathf.Clamp(2 * Mathf.Atan(0.36f / cam.aspect) * Mathf.Rad2Deg, 52, Config.CameraWide) + speed / 40 * 9 + (race.Boost > 0 ? 5 : 0), 1 - Mathf.Exp(-dt * 4));
         }
         // ---- the look round before the start ----
@@ -204,7 +205,7 @@ namespace Darace
         static Vector2 Way(Vector2 d, float step) { float a = step * 2 * Mathf.PI / Steps, c = Mathf.Cos(a), s = Mathf.Sin(a); return new Vector2(-d.x * c + d.y * s, -d.y * c - d.x * s); }
         float[] Clear(Vector2 p, Vector2 d)
         {
-            var near = new List<Building>(); foreach (var b in race.World.Buildings) if (System.Math.Abs(b.X - p.x) < 70 && System.Math.Abs(b.Y + p.y) < 70) near.Add(b); // all rows, also the ones you cannot bump into
+            var near = new List<int>(); for (int i = 0; i < race.World.Buildings.Length; i++) { var b = race.World.Buildings[i]; if (System.Math.Abs(b.X - p.x) < 70 && System.Math.Abs(b.Y + p.y) < 70) near.Add(i); } // all rows, also the ones you cannot bump into
             var round = new List<Vector3>(); void Round(double x, double y, float r) { var q = new Vector3((float)x, (float)-y, r); if (((Vector2)q - p).sqrMagnitude < 70 * 70) round.Add(q); } // tree crowns and landmarks, with their size
             var t = race.World.Data.trees; for (int i = 0; i + 3 < t.Length; i += 4) if (t[i + 3] < 2) Round(t[i] / 10.0, t[i + 1] / 10.0, t[i + 2] / 10f + 0.8f); foreach (var q in race.World.Data.landmarks) Round(q.x / 10.0, q.y / 10.0, q.n == "landmark_askari" || q.n == "landmark_clocktower" || q.n == "landmark_uhuru" ? 4 : q.n == "landmark_stadium" ? 60 : 13);
             bool Blocked(Vector2 q, float height) => near.Exists(b => Covers(b, q, height)) || round.Exists(c => ((Vector2)c - q).sqrMagnitude < c.z * c.z);
@@ -212,11 +213,12 @@ namespace Darace
             var low = new float[Steps]; for (int i = 0; i < Steps; i++) { low[i] = 99; for (int k = -3; k <= 3; k++) low[i] = Mathf.Min(low[i], free[(i + k + Steps) % Steps]); }
             var even = new float[Steps]; for (int i = 0; i < Steps; i++) for (int k = -3; k <= 3; k++) even[i] += low[(i + k + Steps) % Steps] / 7; return even; // an even path that never goes further out than it can
         }
-        static bool Covers(Building b, Vector2 q, float height) { double x = q.x - b.X, y = -q.y - b.Y; return b.H > height - 1 && System.Math.Abs(x * b.Ux + y * b.Uy) < b.W + 0.6 && System.Math.Abs(-x * b.Uy + y * b.Ux) < b.D + 0.6; }
+        /// <summary>Does this building stand over the point q and reach up to about this height? A house of the painted streets counts as high as it is drawn.</summary>
+        bool Covers(int i, Vector2 q, float height, float less = 1) { var b = race.World.Buildings[i]; double x = q.x - b.X, y = -q.y - b.Y; return System.Math.Abs(x * b.Ux + y * b.Uy) < b.W + 0.6 && System.Math.Abs(-x * b.Uy + y * b.Ux) < b.D + 0.6 && Painted.Height(race.World, b, i + 1) > height - less; }
         bool Inside(Vector2 q, float height)
         {
             var near = race.World.BuildingsNear(q.x, -q.y); if (near == null) return false;
-            foreach (int i in near) { var b = race.World.Buildings[i]; double x = q.x - b.X, y = -q.y - b.Y; if (b.H > height - 0.5f && System.Math.Abs(x * b.Ux + y * b.Uy) < b.W + 0.6 && System.Math.Abs(-x * b.Uy + y * b.Ux) < b.D + 0.6) return true; }
+            foreach (int i in near) if (Covers(i, q, height, 0.5f)) return true;
             return false;
         }
         void Drop(Rival g) { if (g.Body) Destroy(g.Body.gameObject); if (g.Label) Destroy(g.Label.gameObject); }

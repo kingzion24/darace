@@ -39,7 +39,7 @@ namespace Darace
         }
 
         /// <summary>In the town of the painted trial street some surfaces have a calmer picture, with a 2 behind its name.</summary>
-        public static bool Painted; static string Calm(string name) => Painted && (name == "leaves" || name == "road" || name == "slabs" || name == "tiles") ? name + "2" : name;
+        public static bool Painted; static string Calm(string name) => Painted && (name == "leaves" || name == "road" || name == "slabs" || name == "tiles" || name == "soil" || name == "grass") ? name + "2" : name;
         /// <summary>One of the shaders in Resources/Shaders, with a picture from Resources/Sprites if named.</summary>
         public static Material Special(string shader, string texture = "")
         {
@@ -54,7 +54,7 @@ namespace Darace
         /// <summary>A flat layer on the ground. Later ones cover earlier ones.</summary>
         public static Material Layer(int place, string name, Color tint, string shader = "Layer")
         {
-            var m = new Material(Resources.Load<Shader>("Shaders/" + shader)) { renderQueue = 1980 + place }; if (shader == "Layer") m.SetColor("_Tint", tint); if (name == "pothole") { m.mainTexture = Resources.Load<Texture2D>("Sprites/pothole"); m.SetFloat("_Mix", 0); } else if (name != "") Dress(m, Calm(name)); if (name.StartsWith("slabs")) m.SetFloat("_Mix", 0.1f); if (shader == "Earth") m.SetTexture("_Bare", Resources.Load<Texture2D>("Surfaces/" + (name == "grass" ? "soil" : name))); return m;
+            var m = new Material(Resources.Load<Shader>("Shaders/" + shader)) { renderQueue = 1980 + place }; if (shader == "Layer") m.SetColor("_Tint", tint); if (name == "pothole") { m.mainTexture = Resources.Load<Texture2D>("Sprites/pothole"); m.SetFloat("_Mix", 0); } else if (name != "") Dress(m, Calm(name)); if (name.StartsWith("slabs")) m.SetFloat("_Mix", 0.1f); if (shader == "Earth") m.SetTexture("_Bare", Resources.Load<Texture2D>("Surfaces/" + Calm(name == "grass" ? "soil" : name))); return m;
         }
         static void Dress(Material m, string name, string folder = "Surfaces/") { m.mainTexture = Resources.Load<Texture2D>(folder + name); if (!m.mainTexture) Debug.LogError("Missing surface " + name); var d = Resources.Load<Texture2D>(folder + name + "_m"); if (!d && m.HasProperty("_Detail")) d = Resources.Load<Texture2D>("Surfaces/ads_m"); if (d) m.SetTexture("_Detail", d); if (folder == "Surfaces/" && m.HasProperty("_Relief")) m.SetFloat("_Relief", Relief(name)); } // no second picture: flat and matt, because Unity's own empty one would count as half metal
         /// <summary>How deep a surface is, as a part of its picture's width; 0: its second picture holds bare metal instead of heights. tools/textures/build.py relief prints these.</summary>

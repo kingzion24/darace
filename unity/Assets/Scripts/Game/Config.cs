@@ -12,8 +12,10 @@ namespace Darace
         /// <summary>Score server used while you play inside the Unity editor. On the web the game uses its own address.</summary>
         public const string EditorServer = "http://localhost:8080/";
 
-        /// <summary>Where the camera sits for each vehicle (daladala, bodaboda, bajaji): metres behind it, and metres up.</summary>
-        public static readonly float[] CameraBack = { 12.5f, 7.2f, 8f }, CameraUp = { 5.6f, 3.4f, 3.8f };
+        /// <summary>Where the camera sits for each vehicle (daladala, bodaboda, bajaji): metres behind it, and metres up. It looks over the low roofs.</summary>
+        public static readonly float[] CameraBack = { 13f, 9.5f, 10f }, CameraUp = { 10.5f, 8f, 8.4f };
+        /// <summary>How far down the camera looks, in degrees. More shows more of the roofs and less of the road ahead.</summary>
+        public const float CameraDown = 27f;
         public const float CameraWide = 72f;          // how wide the view is, in degrees; it opens a little more at speed
         public const float SeeFrom = 90f, SeeTo = 420f; // where the haze starts, and where it hides everything (metres)
         /// <summary>Most ghosts loaded for one race. Raise it for strong phones and fast connections (the server allows 200).</summary>

@@ -57,11 +57,11 @@ namespace Darace.Sim
             bool moon = o.SunHeight < -3; o.KeyTurn = moon ? (o.SunTurn + 180) % 360 : o.SunTurn; o.KeyHeight = moon ? 50 : Math.Max(2.5, Math.Min(Tallest, o.SunHeight)); // the change happens while neither gives light
             o.Lamps = Ease((5 - o.SunHeight) / 7); o.Stars = Ease((-6 - o.SunHeight) / 6); return o;
         }
-        /// <summary>The light of the painted trial street: more light from around, blue and violet, so that shadows are soft and never black, and calmer colours. By night nearly nothing changes.</summary>
+        /// <summary>The light of the painted trial street: a stronger, warmer sun that never stands higher than 31 degrees, against less light from around, and that light blue. So shadows are long, clear and blue. By night nearly nothing changes.</summary>
         public void Paint()
         {
             double k = Ease((SunHeight + 2) / 16); void By(double[] c, double r, double g, double b) { c[0] *= 1 + (r - 1) * k; c[1] *= 1 + (g - 1) * k; c[2] *= 1 + (b - 1) * k; }
-            By(Key, 1.12, 1.02, 0.88); By(FromSky, 1.3, 1.24, 1.12); By(FromSide, 1.5, 1.4, 1.24); By(FromGround, 1.6, 1.5, 1.45); By(Darks, 1.02, 1, 1.05); Darks[3] += (1.08 - Darks[3]) * k; Lights[3] += (0.98 - Lights[3]) * k;
+            By(Key, 1.42, 1.13, 0.72); By(FromSky, 0.85, 0.88, 0.92); By(FromSide, 1.1, 1.05, 0.98); By(FromGround, 1.7, 1.45, 1.2); By(Haze, 1.35, 1.03, 0.7); By(Sky, 1.1, 0.99, 0.86); if (SunHeight > 31) KeyHeight = 31; Darks[3] += (1.1 - Darks[3]) * k; Lights[3] += (0.98 - Lights[3]) * k;
         }
         /// <summary>How much of the sun a cloud takes away now. None when the sun is low, for then the shade of a cloud lies far from it, and none at night.</summary>
         public double Clouds => 0.68 * Ease((SunHeight - 4) / 12);

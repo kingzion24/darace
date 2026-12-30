@@ -2,7 +2,7 @@
 
 wall2   plaster, almost white so that the game can colour it: broad soft strokes, here and there a patch where the paint is thinner
 panes2  sixteen squares: windows with teal glass, doors, the glass of towers, coolers, awnings, a shutter (which is where: CELLS)
-road2, slabs2, leaves2, roof2, tiles2   the road, the paving, the leaves, flat concrete roofs and roof tiles, in the same calm style
+road2, slabs2, soil2, grass2, leaves2, roof2, tiles2   the road, the paving, red earth, dusty grass, the leaves, flat concrete roofs and roof tiles, in the same calm style
 """
 import sys, os; sys.argv = sys.argv[:1]; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, build
@@ -21,7 +21,7 @@ def wall():
     c = brushed(('#e6e2de', '#e9e6e2', '#edeae6', '#e7e3de'), 1200, 230, 90, 5, 16, 0, .5); thin = noise(26, 6) + noise(7, 7) * .35; patch = step(thin, 2.3, 2.45)[..., None]; rim = (step(thin, 2.18, 2.3) * (1 - step(thin, 2.45, 2.55)))[..., None]
     c = c * (1 - patch * .08 * np.array([.6, .9, 1.1])) * (1 + rim * .04); c *= 1 + noise(110, 8)[..., None] * .014; keep('wall2', c, .88, size=512)
 def road():
-    c = brushed(('#5a5c68', '#5e606c', '#62646f', '#575a66'), 900, 300, 110, 11, 22); v = noise(34, 12); c *= 1 + (step(v, .6, .8) * .045 - step(-v, .9, 1.05) * .05)[..., None]   # large patches, a little lighter or darker, with an edge you can just see
+    c = brushed(('#484b52', '#4c4f56', '#50535a', '#45484f'), 900, 300, 110, 11, 22); v = noise(34, 12); c *= 1 + (step(v, .6, .8) * .045 - step(-v, .9, 1.05) * .05)[..., None]   # large patches, a little lighter or darker, with an edge you can just see
     lines = Image.new('L', (N, N), 0); d = ImageDraw.Draw(lines); r = np.random.default_rng(4)
     for i in range(5):   # a few long thin cracks
         x, y, a = r.uniform(150, 870), r.uniform(150, 870), r.uniform(0, 6.3); p = [(x, y)]
@@ -30,7 +30,7 @@ def road():
     c *= 1 - blur(np.asarray(lines, np.float32) / 255, .8)[..., None] * .4; c *= 1 + noise(1.3, 13)[..., None] * .012; keep('road2', c, .93)
 def slabs():
     """Large sandy slabs, a metre each, with a lighter upper edge. The picture is 4 m wide."""
-    e = N // 4; c = brushed(('#b9a78f', '#c0ae96', '#c7b69d', '#b5a28b'), 1200, 150, 50, 31, 9); r = np.random.default_rng(32); Y, X = np.mgrid[0:N, 0:N]; row = Y // e; x = (X + row % 2 * e // 2) % N; tone = r.uniform(.95, 1.04, (4, 4))[row, x // e]
+    e = N // 4; c = brushed(('#b8a386', '#c0ab8e', '#c7b395', '#b39d7f'), 1200, 150, 50, 31, 9); r = np.random.default_rng(32); Y, X = np.mgrid[0:N, 0:N]; row = Y // e; x = (X + row % 2 * e // 2) % N; tone = r.uniform(.95, 1.04, (4, 4))[row, x // e]
     f = np.minimum(x % e, e - 1 - x % e); g = np.minimum(Y % e, e - 1 - Y % e); edge = np.minimum(f, g) + noise(4, 33) * .8; joint = 1 - step(edge, 1.5, 4.5); lit = step(edge, 4, 6) * (1 - step(np.minimum(x % e, Y % e), 9, 15)); c = c * tone[..., None] * (1 + lit * .07 - joint * .26)[..., None]
     keep('slabs2', c, .9)
 def roof():
@@ -42,6 +42,13 @@ def tiles():
     keep('tiles2', c[..., None] * np.dstack([1 + warm, np.ones_like(warm), 1 - warm]), .8, blur(f * .03, 1.5))
 
 CELLS = ('two panes', 'curtain', 'one side open', 'three panes', 'balcony door', 'balcony door, curtain', 'wooden door', 'louvres', 'tower', 'tower, blind', 'tower, bright', 'tower, dark', 'cooler', 'teal awning', 'red awning', 'shutter')
+def earth():
+    c = brushed(('#b3714a', '#bb7a51', '#c38459', '#ab6a45'), 1500, 120, 45, 81, 7); v = noise(24, 82); c *= 1 + (step(v, .7, 1.0) * .06 - step(-v, .8, 1.1) * .08)[..., None]; r = np.random.default_rng(83); im = Image.fromarray((c.clip(0, 1) * 255).astype(np.uint8)); d = ImageDraw.Draw(im)
+    for i in range(130): x, y, q = r.uniform(8, N - 8), r.uniform(8, N - 8), r.uniform(2, 6); d.ellipse([x - q, y - q * .7 + 3, x + q, y + q * .7 + 3], fill='#8a5236'); d.ellipse([x - q, y - q * .7, x + q, y + q * .7], fill=str(r.choice(['#d3a07a', '#c9906a'])))
+    keep('soil2', np.asarray(im, np.float32) / 255, .93, size=512)
+def grass():
+    """Dusty green tufts. In a full town most of the ground is bare: roughness here says where the earth shows, as in grass_m."""
+    c = brushed(('#6f8a3a', '#7e9843', '#8fa64e', '#637d35'), 9000, 34, 9, 91, 1.2, 90, .8); keep('grass2', c, np.clip(.6 + noise(48, 34) * .16 + noise(14, 35) * .06, 0, 1), size=512)
 def panes():
     """Four by four squares, the first one at the bottom left. Glass is the only smooth part: at night the shader lights rooms behind smooth spots."""
     S = 3; E = 256; im = Image.new('RGB', (N * S, N * S), '#8a8580'); ro = Image.new('L', (N * S, N * S), 215)
@@ -86,5 +93,5 @@ def panes():
     c = np.asarray(im.resize((N, N), Image.LANCZOS), np.float32) / 255; c = c * (1 + noise(18, 71)[..., None] * .02); keep('panes2', c, np.asarray(ro.resize((N, N), Image.LANCZOS), np.float32) / 255, msize=512)
 
 if __name__ == '__main__':
-    wall(); road(); slabs(); roof(); tiles(); panes()
-    build.leaves('leaves2', ('#1f4a44', '#2c6350', '#3f8156', '#5fa05c', '#8bbf66', '#b5d97a'), big=1.18)
+    wall(); road(); slabs(); roof(); tiles(); earth(); grass(); panes()
+    build.leaves('leaves2', ('#1f4a38', '#2c5f38', '#467a36', '#6d9a3b', '#9cbc4a', '#c6d662'), big=1.18)

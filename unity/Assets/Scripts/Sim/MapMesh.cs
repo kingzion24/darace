@@ -175,9 +175,10 @@ namespace Darace.Sim
             const uint white = 0xF4F0E4E0, soft = 0xF4F0E4C0, yellow = 0xE8B83AE0, joint = 0x3E4044D0; var m = new MeshLists(new Footing(w));
             for (int i = 0; i < w.Strips.Length; i++)
             {
-                var s = w.Strips[i]; if (s.Class == "residential" || s.Class == "unclassified" || s.Class.EndsWith("_link")) continue; int self = i;
+                var s = w.Strips[i]; bool small = s.Class == "residential" || s.Class == "unclassified"; if (small && !Painted.Town(w) || s.Class.EndsWith("_link")) continue; int self = i;
                 void Line(double across, double step, double half, double thick, uint col)
                 { for (double d = step / 2; d < s.Line.Length - half; d += step) { s.Line.Sample(d, out var x, out var y, out var tx, out var ty); x -= ty * across; y += tx * across; double z = s.LiftAt(d); if (!Crossed(w, self, x, y, z)) m.Rect(x, y, tx, ty, half, thick, z, col, s.LiftAt(d + half) - s.LiftAt(d - half)); } }
+                if (small) { if (!s.OneWay) Line(0, 5, 0.9, 0.07, soft); continue; }
                 if (Slabs(s))
                 {   // yellow edges, and the joints between the concrete slabs: one across every 5 metres
                     for (int e = -1; e <= 1; e += 2) Line(e * (s.Half - 0.15), 4, 2.02, 0.07, yellow); Line(0, 5, 0.06, s.Half - 0.25, joint);

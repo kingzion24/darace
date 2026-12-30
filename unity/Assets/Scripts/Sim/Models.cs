@@ -234,6 +234,8 @@ namespace Darace.Sim
         public static long Block(double x, double y, double size = MapMesh.Chunk) => ((long)Math.Floor(x / size) + 1000) * 100000 + (long)Math.Floor(y / size) + 1000;
         public static void Middle(long block, out double x, out double y, double size = MapMesh.Chunk) { x = (block / 100000 - 1000 + 0.5) * size; y = (block % 100000 - 1000 + 0.5) * size; }
 
+        /// <summary>A painted tree of our own, in a yard (Painted.cs).</summary>
+        public static void Leafy(SurfaceSet s, double px, double py, double r, int seed) => Painted.Tree(s, px, py, r, seed, (m, c, mid, a, b, col) => Card(m, c, mid, a, b, 0.02, 0.47, 0.53, 0.96, col));
         /// <summary>One flat card with a picture of leaves. The light treats it as part of a round crown.</summary>
         static void Card(MeshLists m, double[] c, double[] mid, double[] a, double[] b, double u0, double u1, double v0, double v1, uint col, double droop = 0)
         {

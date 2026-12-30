@@ -62,15 +62,15 @@ namespace Darace.Sim
             col = Tiled[seed / 5 % Tiled.Length]; return "tiles";
         }
         /// <summary>A roof that slopes to two or four sides, hanging over the walls. Six triangles, seen from any distance.</summary>
-        public static void Hip(SurfaceSet set, Building b, int seed, uint paint, bool painted = false)
+        public static void Hip(SurfaceSet set, Building b, int seed, uint paint)
         {
-            string roof = RoofOf(b, seed, out uint col, out bool gable); var m = set.On(painted && roof == "tiles" ? "tiles2" : roof);
+            string roof = RoofOf(b, seed, out uint col, out bool gable); var m = set.On(roof);
             double over = b.Behind ? 0.35 : 0.6, W = b.W + over, D = b.D + over, z0 = b.H - 0.1, z1 = b.H + Rise(b); bool turn = W < D; double L = turn ? D : W, S = turn ? W : D, ridge = gable ? L : Math.Max(0, L - S * 0.9), ux = turn ? -b.Uy : b.Ux, uy = turn ? b.Ux : b.Uy; const double k = 0.25; double slope = Math.Sqrt(S * S + (z1 - z0) * (z1 - z0));
             int P(double a, double c, double z, double u, double v) => m.Vert(b.X + ux * a - uy * c, b.Y + uy * a + ux * c, z, u * k, v * k, col);
             foreach (int e in new[] { -1, 1 })
             {
                 m.Quad(P(-L, e * S, z0, -L, 0), P(L, e * S, z0, L, 0), P(ridge, 0, z1, ridge, slope), P(-ridge, 0, z1, -ridge, slope));
-                if (gable) { var g = set.On(b.Style == 5 ? "warehouse" : b.Style == 13 ? "paint" : painted ? "wall2" : "concrete"); double at = e * (L - over), half = S - over, top = b.H + Rise(b) * half / S; int Q(double c, double z) => g.Vert(b.X + ux * at - uy * c, b.Y + uy * at + ux * c, z, c * 0.2, z * 0.2, paint); int t = Q(-half, b.H); Q(half, b.H); Q(0, top); g.Tri.Add(t); g.Tri.Add(t + 1); g.Tri.Add(t + 2); }
+                if (gable) { var g = set.On(b.Style == 5 ? "warehouse" : b.Style == 13 ? "paint" : "concrete"); double at = e * (L - over), half = S - over, top = b.H + Rise(b) * half / S; int Q(double c, double z) => g.Vert(b.X + ux * at - uy * c, b.Y + uy * at + ux * c, z, c * 0.2, z * 0.2, paint); int t = Q(-half, b.H); Q(half, b.H); Q(0, top); g.Tri.Add(t); g.Tri.Add(t + 1); g.Tri.Add(t + 2); }
                 else { int t = P(e * L, -S, z0, -S, 0); P(e * L, S, z0, S, 0); P(e * ridge, 0, z1, 0, slope); m.Tri.Add(t); m.Tri.Add(t + 1); m.Tri.Add(t + 2); }
             }
         }
@@ -140,7 +140,7 @@ namespace Darace.Sim
         public static Dictionary<long, List<Action<SurfaceSet>>> Details(World w)
         {
             var o = new Dictionary<long, List<Action<SurfaceSet>>>(); void At(double x, double y, Action<SurfaceSet> make) { long k = Models.Block(x, y, Near); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<Action<SurfaceSet>>(); l.Add(make); }
-            for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; int seed = i + 1; At(b.X, b.Y, s => { Planted(s, b); if (b.Behind) return; Dress(w, s, b, seed); StreetKit.Fronts(w, s, b, seed); }); }
+            for (int i = 0; i < w.Buildings.Length; i++) { var b = w.Buildings[i]; int seed = i + 1; At(b.X, b.Y, s => { Planted(s, b); if (Painted.Has(w, b) && b.Behind) { s.Foot.Hold(w.FloorOf(b)); Painted.Dress(w, s, b, seed); s.Foot.Follow(); } if (b.Behind) return; Dress(w, s, b, seed); StreetKit.Fronts(w, s, b, seed); }); }
             for (int i = 0; i < w.Strips.Length; i++) Roadside(w, i, At);
             Models.Street(w, At); return o;
         }
@@ -153,7 +153,7 @@ namespace Darace.Sim
 
         static void Dress(World w, SurfaceSet s, Building b, int seed)
         {
-            if (b.Style == 6 || b.Style == 8 || b.Style == 10) return; s.Foot.Hold(w.FloorOf(b)); bool painted = Painted.Has(w, b), own = painted && Painted.Tall(b), pitched = Pitched(b, seed) && !own; var c = Corners(b); if (own) Painted.Dress(w, s, b, seed); var top = On(s, "concrete", b.X, b.Y, b.Ux, b.Uy, 0.25); uint slab = Grey(0.86 + 0.1 * Rnd(seed + 9));
+            if (b.Style == 6 || b.Style == 8 || b.Style == 10) return; s.Foot.Hold(w.FloorOf(b)); bool own = Painted.Has(w, b), pitched = Pitched(b, seed) && !own; var c = Corners(b); if (own) Painted.Dress(w, s, b, seed); var top = On(s, "concrete", b.X, b.Y, b.Ux, b.Uy, 0.25); uint slab = Grey(0.86 + 0.1 * Rnd(seed + 9));
             if (b.Style < 4 && !own) top.Box(-b.W - 0.35, b.W + 0.35, b.D + 0.35, Ground - 0.16, Ground + 0.12, slab);
             if (b.Style < 4 && !pitched && !own)
             {   // raised edge round the roof and water tanks
@@ -186,7 +186,7 @@ namespace Darace.Sim
                     var m = On(s, tin ? "iron" : "paint", x0 + dx * at, y0 + dy * at, dx, dy, 0.5); m.Sheet(-bay * 0.46, bay * 0.46, -0.05, z + 0.1, -deep, z - 0.42, 0.04, col); var p = On(s, "paint", x0 + dx * at, y0 + dy * at, dx, dy); foreach (int e in new[] { -1, 1 }) p.Bar(e * bay * 0.43, -deep + 0.08, 0, e * bay * 0.43, -deep + 0.08, z - 0.42, 0.03, 0x54504AC0);
                 }
             }
-            s.Foot.Follow(); if (b.Style <= 4 || b.Style == 9) for (int k = 0; k < 4; k++)
+            s.Foot.Follow(); if ((b.Style <= 4 || b.Style == 9) && !Painted.Yard(w, b, seed)) for (int k = 0; k < 4; k++)
             {   // people outside the shops: alone, or two talking
                 if (Rnd(seed * 3 + k * 19) > 0.07) continue; int n = (k + 1) % 4, who = seed * 4 + k; double x0 = c[2 * k], y0 = c[2 * k + 1], dx = c[2 * n] - x0, dy = c[2 * n + 1] - y0, l = Math.Sqrt(dx * dx + dy * dy); dx /= l; dy /= l; double at = l * (0.2 + 0.6 * Rnd(who + 7)), x = x0 + dx * at + dy * 1.0, y = y0 + dy * at - dx * 1.0; double gap = w.RoadGap(x, y, out _); if (gap < 0.7 || gap > 9) continue;
                 ModelMaker Crowd(double px, double py, double hx, double hy) { var m = On(s, "paint", px, py, hx, hy, 0); m.Coarse = true; m.Edge(0, 0, 0.12, -1, 0.45, 0.6, true); return m; }
@@ -205,7 +205,7 @@ namespace Darace.Sim
                     int g = m.V(x + e * 0.56, y - 0.62, z + 0.85, 0xF6EEDCD0); m.V(x + e * 0.56, y + 0.62, z + 0.85, 0xF6EEDCD0); m.V(x + e * 0.56, y, z + 1.26, 0xF6EEDCD0); m.Mesh.Tri.Add(g); m.Mesh.Tri.Add(g + 1); m.Mesh.Tri.Add(g + 2);
                 }
             }
-            s.Foot.Follow(); Garden(w, s, b, seed, c);
+            s.Foot.Follow(); if (!own) Garden(w, s, b, seed, c);
         }
         /// <summary>What stands out from a wall beside the road: steps, pillars and sign boards of shops, open doors, window sills and porches. It lies exactly over the same things in the painted picture.</summary>
         static void Front(SurfaceSet s, Building b, int seed, int k, double x0, double y0, double dx, double dy, double l)
@@ -276,7 +276,7 @@ namespace Darace.Sim
                         const uint steel = 0xC9CDD009; p.Rod(0, 0, 0, 0, 0, 0.5, 0.2, 0.17, 0xA2A7AA0A, 8); p.Rod(0, 0, 0.4, 0, 0, 8.6, 0.12, 0.07, steel, 8); for (int e = -1; e <= 1; e += 2) { if (q.Kind == 1 && e != -sd) continue; p.Bar(0, 0, 7.6, 0, e * 2.2, 8.35, 0.05, steel); p.Box(-0.14, 0.14, 0.42, 8.28, 8.4, 0xC9CDD0B0, x: e * 2.5); Light(s, px - hy * e * 2.5, py + hx * e * 2.5, px - hy * e * 4.5, py + hx * e * 4.5, hx, hy); }
                         if (q.Ad >= 0) { p.Box(-0.07, 0.07, 0.62, 2.95, 4.75, 0x2A2C30C0); foreach (int e in new[] { -1, 1 }) Advert(s, px + hx * 0.085 * e, py + hy * 0.085 * e, hx * e, hy * e, 0.56, 3.01, 4.69, q.Ad / 6.0, (q.Ad + 1) / 6.0, 0, 0.25); }
                     }
-                    if (from == null) return; p.Box(-0.06, 0.06, 1.0, 7.9, 8.05, 0xA08A70FF); double ex = from[0] - px, ey = from[1] - py; for (int k = -1; k <= 1; k++) { double sx = -hy * k * 0.9, sy = hx * k * 0.9; Wire(s, px + sx, py + sy, 8.1, px + ex + sx, py + ey + sy, 8.1, 0.7); } Wire(s, px, py, 6.7, px + ex, py + ey, 6.7, 1.0);
+                    if (from == null) return; p.Box(-0.06, 0.06, 1.0, 7.9, 8.05, 0xA08A70FF); double ex = from[0] - px, ey = from[1] - py; bool few = Painted.Near(w, px, py); for (int k = -1; k <= 1; k += few ? 2 : 1) { double sx = -hy * k * 0.9, sy = hx * k * 0.9; Wire(s, px + sx, py + sy, 8.1, px + ex + sx, py + ey + sy, 8.1, 0.7, few ? 0.018 : 0.035); } if (!few) Wire(s, px, py, 6.7, px + ex, py + ey, 6.7, 1.0);
                 });
             }
         }
@@ -338,9 +338,9 @@ namespace Darace.Sim
             return true;
         }
         public static bool Built(World w, double x, double y) { var near = w.BuildingsNear(x, y); if (near != null) foreach (int i in near) { var b = w.Buildings[i]; double dx = x - b.X, dy = y - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + 0.5 && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + 0.5) return true; } return false; }
-        public static void Wire(SurfaceSet s, double x0, double y0, double z0, double x1, double y1, double z1, double sag)
+        public static void Wire(SurfaceSet s, double x0, double y0, double z0, double x1, double y1, double z1, double sag, double thick = 0.035)
         {
-            var m = s.On("paint"); int n = 6, prev = -1; for (int i = 0; i <= n; i++) { double t = i / (double)n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t - sag * 4 * t * (1 - t); int a = m.Vert(x, y, z, 0.5, 0.5, 0x1A1A1CE0); m.Vert(x, y, z + 0.035, 0.5, 0.5, 0x1A1A1CE0); if (prev >= 0) m.Quad(prev, prev + 1, a + 1, a); prev = a; }
+            var m = s.On("paint"); int n = 6, prev = -1; for (int i = 0; i <= n; i++) { double t = i / (double)n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t - sag * 4 * t * (1 - t); int a = m.Vert(x, y, z, 0.5, 0.5, 0x1A1A1CE0); m.Vert(x, y, z + thick, 0.5, 0.5, 0x1A1A1CE0); if (prev >= 0) m.Quad(prev, prev + 1, a + 1, a); prev = a; }
         }
     }
 }

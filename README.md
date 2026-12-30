@@ -86,7 +86,7 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 
 | To change | Go to |
 | --- | --- |
-| Names, colours, where the camera sits, number of ghosts | `unity/Assets/Scripts/Game/Config.cs` |
+| Names, colours, where the camera sits, number of ghosts | `unity/Assets/Scripts/Game/Config.cs`; how far the camera looks down is `CameraDown` there |
 | How vehicles drive | `VehicleSpec` in `unity/Assets/Scripts/Sim/Race.cs` |
 | Tyres, engine, gears, weight, suspension | `VehicleSpec` in the same place: every number is explained there. `Drive` works out the tyres and the engine, `HitTraffic` the crashes, `Tilt` how the bajaji falls over. How far the body leans on screen is `LeanBy` in `unity/Assets/Scripts/Game/RaceView.cs` |
 | The turn panel and the line on the corner map | the way is worked out by `Guide` in `unity/Assets/Scripts/Sim/RoadNet.cs`, the panel is drawn by `Lead` in `Hud.cs`, the line by `ShowWay` in `RaceView.cs` |
@@ -115,7 +115,7 @@ Scores are in the Docker volume `scores`. `docker compose down` keeps them, `doc
 | Landmarks and mwendokasi stations | `unity/Assets/Scripts/Sim/Landmarks.cs`. The towers at Posta, SGR and TAZARA stations, the towers of the bridge, bus terminal, airport, petrol stations, mosques and churches: `KnownBuildings.cs` next to it. Where they stand: `LAND` in `tools/build-map.mjs`; their names on screen: `Known` in `TownView.cs` |
 | The rich detail where races start: which streets have it and how far it reaches | `Streets` in `unity/Assets/Scripts/Sim/StreetKit.cs`. What a shop puts outside is `Goods`, washing, dishes, coolers and cables are `Above`, posters and sellers are `Outside`. The handcart is `Cart`, the food stall `Food`; `Open` decides where they stand. How near it is built, and how much less phones get, is `fine` in `TownView.cs` and `Light` in `StreetKit.cs` |
 | The painted shop signs, shop insides, cloth, posters and wall stains of those streets | `street` in `tools/textures/build.py` (`python3 tools/textures/build.py street` paints only those) |
-| The painted trial street in Kariakoo (rounded, stepped and galleried buildings, calm surfaces, soft light) | `unity/Assets/Scripts/Sim/Painted.cs`: `Trip` and the circle after it say where, `Of` which shape a building gets, `Raise` its walls, `Dress` its balconies and sills; `On = false` brings the old look back. The pictures ending in `2` come from `python3 tools/textures/painted.py`, its light is `Paint` in `Daylight.cs` |
+| The painted trial street in Kariakoo (small houses with their own shape, roof and colour, low warm sun, blue shadows, dark road) | `unity/Assets/Scripts/Sim/Painted.cs`: `Trip` and the circle after it say where, `Houses` which house stands on which plan and how high it is, `Raise` its walls and roof, `Dress` its balconies, sills, tanks and yards; `On = false` brings the old look back. The pictures ending in `2` come from `python3 tools/textures/painted.py`, its light is `Paint` in `Daylight.cs` |
 | Doors, steps, sign boards, window frames and porches beside the road | `Front` in `unity/Assets/Scripts/Sim/TownMesh.cs` |
 | Which races there are, and where they start | `races` in `tools/data/ways.mjs`: one line for each, with its part of town (`area`). Then `npm run ways` finds the three roads and `npm run map` builds the towns. Only a race that leaves the downloaded stretches needs `area.json` and `fetch.py` first (see the last line of this table). The order in the list is the number of the race on the score server |
 | Trees, stalls, boats, cones | `unity/Assets/Scripts/Sim/Models.cs` |
@@ -189,7 +189,7 @@ After changing how vehicles drive, or the map, add 1 to `Race.Version`, rebuild 
 - The sky follows the real clock in Dar, so everyone in a live race sees the same sun, sunset or night. After dark the windows, shops, street lamps and headlights come on. It changes only the picture, never the race.
 - On the map screen, each person counts once for each road they finished on.
 - At Posta and Kariakoo, where many trips start or end, the streets have far more detail: goods outside the shops, washing on balconies, dishes, cables, stains. It is picture only: it stays within 0.9 m of a wall, above your head, or too far from the road to reach, so it can never stop a vehicle and the server does not need it. It is built in small squares only close to you, so slow phones get less.
-- The camera rides low behind the vehicle. Trees and people are built only when you come near them, to keep phones fast.
+- The camera rides behind and well above the vehicle and looks down on it, so that roofs and yards are seen. Trees and people are built only when you come near them, to keep phones fast.
 - `art/topdown` holds the first, top-down drawings of the vehicles and town. The game no longer loads them; use them for posters and posts.
 - Ghosts are the real drives of earlier players. A race loads up to 60; the server allows 200. Only the nearest six carry a name (`Names` in `RaceView.cs`), and they fade when they stand between the camera and you.
 - In a code race (up to four people), whoever falls too far behind the group is out. The next race with the same code can start when nobody is driving any more, and the lobby shows who still is.

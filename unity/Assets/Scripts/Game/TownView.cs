@@ -195,7 +195,7 @@ namespace Darace
             foreach (var s in signs)
             {   // always readable, whichever way you come
                 float d = Vector3.Distance(p, s.At); float reach = s.Far ? 300 : 130; bool on = d < reach; if (s.T.gameObject.activeSelf != on) s.T.gameObject.SetActive(on); if (!on) continue;
-                s.T.rotation = c.transform.rotation; int order = 600 - (int)(d * 4); s.Back.sortingOrder = order; s.NameDraw.sortingOrder = order + 1; float a = Mathf.Clamp01((reach - d) / 40); if (s.Far) { s.T.localScale = Vector3.one * Mathf.Clamp(d / 42, 1, 5); a *= Mathf.Clamp01((d - 14) / 12); } else a *= Mathf.Clamp01((d - 7) / 6); // and none fills the screen when you pass it
+                s.T.rotation = c.transform.rotation; int order = 600 - (int)(d * 4); s.Back.sortingOrder = order; s.NameDraw.sortingOrder = order + 1; float a = Mathf.Clamp01((reach - d) / 40); if (s.Far) { s.T.localScale = Vector3.one * Mathf.Clamp(d / 42, 1, 5); a *= Mathf.Clamp01((d - 14) / 12); } else a *= Mathf.Clamp01((d - (Art.Painted ? 24 : 7)) / 6); // and none fills the screen when you pass it
                 if (s.Over) { float k = Mathf.Min(1, 6 / d); s.T.position = Vector3.Lerp(p, s.At, k); s.T.localScale *= k; } // a landmark's sign is drawn close by at the same size on screen, so no building hides it
                 var c0 = s.Back.color; c0.a = a; s.Back.color = c0; s.Name.color = new Color(1, 1, 1, a);
             }

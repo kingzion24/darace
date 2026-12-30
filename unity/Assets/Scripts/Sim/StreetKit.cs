@@ -95,7 +95,7 @@ namespace Darace.Sim
         /// <summary>New signs and full shops over the painted shop row, for a building beside a start street. Does nothing anywhere else.</summary>
         public static void Fronts(World w, SurfaceSet s, Building b, int seed)
         {
-            if (b.Style > 4) return; var h = Of(w, b, seed); if (h == null) return; s.Foot.Hold(w.FloorOf(b));
+            if (b.Style > 4 || Painted.Yard(w, b, seed)) return; var h = Of(w, b, seed); if (h == null) return; s.Foot.Hold(w.FloorOf(b));
             foreach (var q in Sides(w, s, b, seed, 22)) for (int i = 0; i < q.Bays; i++)
             {
                 double at = (i + 0.5) * q.Bay, half = q.Bay / 2 - 0.12, k = q.Bay / TownMesh.Floor; int shop = Shop(h, q, i); if (b.H > 3.5) { var m = q.On("signs", at); Sheet16(m, shop, true, -half, half, 0.19, 2.68, 3.46, 0.07); var p = q.On("paint", at); p.Box(-half - 0.03, half + 0.03, 0.02, 3.44, 3.49, Black, x: -0.25); p.Box(-half - 0.03, half + 0.03, 0.02, 2.65, 2.69, Black, x: -0.18); }
@@ -113,7 +113,7 @@ namespace Darace.Sim
             for (int i = 0; i < w.Buildings.Length; i++)
             {
                 var b = w.Buildings[i]; int seed = i + 1; if (b.Behind || b.Style == 5 || b.Style == 6 || b.Style == 8 || b.Style > 9) continue; var h = Of(w, b, seed); if (h == null) continue;
-                Put(b.X, b.Y, s => { s.Foot.Hold(w.FloorOf(b)); bool own = Painted.Has(w, b) && Painted.Tall(b); foreach (var q in Sides(w, s, b, seed)) { if (b.Style <= 4) Outside(w, h, q, b, own); if (!own) Above(w, h, q, b); } if (!own && !Light && b.Style < 4 && b.H < 24) Roof(s, h, b, seed); s.Foot.Follow(); });
+                Put(b.X, b.Y, s => { s.Foot.Hold(w.FloorOf(b)); bool own = Painted.Has(w, b); if (Painted.Yard(w, b, seed)) return; foreach (var q in Sides(w, s, b, seed)) { if (b.Style <= 4) Outside(w, h, q, b, own); if (!own) Above(w, h, q, b); } if (!own && !Light && b.Style < 4 && b.H < 24) Roof(s, h, b, seed); s.Foot.Follow(); });
             }
             foreach (var q in TownMesh.Poles(w)) { var h = At(q.X, q.Y, (int)q.On); if (h == null || q.Kind == 2 || !h.Market && q.Kind == 1) continue; var pole = q; Put(q.X, q.Y, s => Tangle(w, s, pole)); }
             foreach (var h in Streets) Open(w, h, Put); return o;
@@ -261,7 +261,7 @@ namespace Darace.Sim
             var p = new ModelMaker(s.On("paint")).Place(q.X, q.Y, q.Tx, q.Ty); int seed = (int)(q.X * 3 + q.Y * 7), n = 0; seed = Math.Abs(seed); p.Slab(0.2, 0, 0.09, 0.14, 5.2, 5.7, 0x9AA0A0D0); p.Slab(-0.2, 0, 0.09, 0.12, 5.6, 5.95, 0x4A4E52D0); for (int j = 0; j < 3; j++) p.Rod(0.12, 0.02, 6.1 + j * 0.16, 0.17, 0.02, 6.1 + j * 0.16, 0.2 + 0.04 * j, 0.22 + 0.04 * j, Black, 9);
             var near = w.BuildingsNear(q.X, q.Y); if (near == null) return; foreach (int i in near)
             {
-                var b = w.Buildings[i]; if (n >= 4 || b.Behind || b.Style == 10 || b.H < 5) continue; double dx = q.X - b.X, dy = q.Y - b.Y, a = Math.Max(-b.W + 0.3, Math.Min(b.W - 0.3, dx * b.Ux + dy * b.Uy)), c = Math.Max(-b.D, Math.Min(b.D, -dx * b.Uy + dy * b.Ux)), x = b.X + b.Ux * a - b.Uy * c, y = b.Y + b.Uy * a + b.Ux * c, far = Math.Sqrt((x - q.X) * (x - q.X) + (y - q.Y) * (y - q.Y)); if (far > 17 || far < 1) continue; n++;
+                var b = w.Buildings[i]; if (n >= 4 || b.Behind || b.Style == 10 || b.H < 5 || Painted.Has(w, b)) continue; double dx = q.X - b.X, dy = q.Y - b.Y, a = Math.Max(-b.W + 0.3, Math.Min(b.W - 0.3, dx * b.Ux + dy * b.Uy)), c = Math.Max(-b.D, Math.Min(b.D, -dx * b.Uy + dy * b.Ux)), x = b.X + b.Ux * a - b.Uy * c, y = b.Y + b.Uy * a + b.Ux * c, far = Math.Sqrt((x - q.X) * (x - q.X) + (y - q.Y) * (y - q.Y)); if (far > 17 || far < 1) continue; n++;
                 for (int j = 0; j < 3; j++) { double z = Math.Min(b.H - 0.4, 4.3 + 1.1 * j + Rnd(seed + n * 5 + j)), e = (j - 1) * 0.8; TownMesh.Wire(s, q.X, q.Y, 6.4 + j * 0.3, x + b.Ux * e, y + b.Uy * e, w.FloorOf(b) + z - w.Ground(x, y), 0.25 + 0.5 * Rnd(seed + n + j * 3)); }
             }
         }
