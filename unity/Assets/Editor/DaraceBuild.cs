@@ -40,7 +40,7 @@ public class SpriteDefaults : AssetPostprocessor
     /// <summary>Keeps the web download small. This decides the size of every photo surface and model picture on the web: ordinary traffic is never seen up close, so it gets less. The bodaboda's and the bajaji's are twice as wide, because the driver has a picture of his own beside them.</summary>
     void ForPhones()
     {
-        string file = Path.GetFileNameWithoutExtension(assetPath); bool detail = file.EndsWith("_m"), traffic = file.StartsWith("traffic_"), wide = file == "boda" || file == "bajaji" || file == "boda_m" || file == "bajaji_m", fine = detail || file == "leaves" || file == "skydome" || file == "houses"; var t = (TextureImporter)assetImporter; var s = t.GetPlatformTextureSettings("WebGL");
+        string file = Path.GetFileNameWithoutExtension(assetPath); bool detail = file.EndsWith("_m"), traffic = file.StartsWith("traffic_"), wide = file == "boda" || file == "bajaji" || file == "boda_m" || file == "bajaji_m", fine = detail || file == "leaves" || file == "skydome" || file == "houses" || file == "stops"; var t = (TextureImporter)assetImporter; var s = t.GetPlatformTextureSettings("WebGL");
         s.overridden = true; s.format = fine ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; s.maxTextureSize = file == "skydome" || file == "people" ? 2048 : (detail ? 512 : 1024) / (traffic ? 2 : 1) * (wide ? 2 : 1); t.SetPlatformTextureSettings(s);
     }
     void OnPreprocessTexture()

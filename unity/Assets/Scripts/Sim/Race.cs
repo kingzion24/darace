@@ -71,7 +71,7 @@ namespace Darace.Sim
     public partial class Race
     {
         /// <summary>Raise this when physics, traffic or the map change: old times stop being comparable.</summary>
-        public const int Version = 28;
+        public const int Version = 29;
         /// <summary>Ticks in a second, and the longest a race can last: the game stops it there, and the score server takes nothing longer.</summary>
         public const int Hz = 60, MaxTicks = Hz * 60 * 20;
         /// <summary>Traffic police: how far they see you, how close they judge your speed, and how long a stop takes.</summary>

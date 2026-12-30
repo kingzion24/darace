@@ -31,7 +31,7 @@ namespace Darace.Sim
         const double Narrow = 0.68, Wide = 1.45, Askew = 1.6;
 
         /// <summary>One house in its place: X, Y the middle of its plan, Fx, Fy the way its front looks, Sx, Sd, Sz how much it is stretched along its front, in depth and in height.</summary>
-        public class Placed { public int Of; public double X, Y, Fx, Fy, Sx, Sd, Sz; public uint Wall, Trim; public Building On; }
+        public class Placed { public int Of; public double X, Y, Fx, Fy, Sx, Sd, Sz; public uint Wall, Trim; public Building On; /* one of Stations.cs instead of a house; for a big building what it is on the map, and from how much further away it is built in full */ public bool Station; public SpotData Known; public double More; }
         /// <summary>The house for a plan of half size w along the street and d away from it; -1 when none fits without looking stretched.</summary>
         public static int Pick(double w, double d, int floors, bool tower, double chance)
         {
@@ -40,9 +40,9 @@ namespace Darace.Sim
         }
 
         // ---- the shapes ----
-        class Shape { public int Points; public double[] At, Turn, Uv; public byte[] Col; public int[] Tri; }
+        internal class Shape { public int Points; public double[] At, Turn, Uv; public byte[] Col; public int[] Tri; }
         static Shape[] near, far;
-        static Shape[] Read(string file)
+        internal static Shape[] Read(string file)
         {
             var b = Models.Load(file); int o = 4; var all = new Shape[BitConverter.ToInt32(b, 0)]; for (int k = 0; k < all.Length; k++)
             {
@@ -55,19 +55,24 @@ namespace Darace.Sim
         /// <summary>Adds one house to a mesh. Its front looks along Fx, Fy; seen from the street, its right side lies along Fy, -Fx.</summary>
         public static void Build(World w, SurfaceSet set, Placed h, bool full)
         {
-            var s = (full ? near ??= Read("houses") : far ??= Read("houses_far"))[h.Of]; set.Foot.Hold(w.FloorOf(h.On)); var m = set.On(full ? "houses" : "housesfar"); int first = m.Count; double rx = h.Fy, ry = -h.Fx;
+            if (h.Station) { Stations.Build(w, set, h, full); return; } var s = (full ? near ??= Read("houses") : far ??= Read("houses_far"))[h.Of]; set.Foot.Hold(w.FloorOf(h.On)); Add(set.On(full ? "houses" : "housesfar"), s, h); set.Foot.Follow();
+        }
+        internal static void Add(MeshLists m, Shape s, Placed h)
+        {
+            int first = m.Count; double rx = h.Fy, ry = -h.Fx;
             uint Times(uint c, byte r, byte g, byte b) => (uint)((c >> 24) * r / 255) << 24 | (uint)((c >> 16 & 255) * g / 255) << 16 | (uint)((c >> 8 & 255) * b / 255) << 8 | 255; // both are as the eye sees them, not linear light: close enough for shade
             for (int i = 0; i < s.Points; i++)
             {
                 double a = s.At[3 * i] * h.Sx, f = s.At[3 * i + 1] * h.Sd, z = s.At[3 * i + 2] * h.Sz; byte part = s.Col[4 * i + 3]; m.Vert(h.X + rx * a + h.Fx * f, h.Y + ry * a + h.Fy * f, z, s.Uv[2 * i], s.Uv[2 * i + 1], Times(part > 200 ? h.Wall : part > 60 ? h.Trim : 0xFFFFFFFF, s.Col[4 * i], s.Col[4 * i + 1], s.Col[4 * i + 2]));
                 a = s.Turn[3 * i] / h.Sx; f = s.Turn[3 * i + 1] / h.Sd; z = s.Turn[3 * i + 2] / h.Sz; double l = Math.Sqrt(a * a + f * f + z * z) + 1e-9; m.Nrm.Add((float)((rx * a + h.Fx * f) / l)); m.Nrm.Add((float)(-(ry * a + h.Fy * f) / l)); m.Nrm.Add((float)(-z / l));
             }
-            foreach (int t in s.Tri) m.Tri.Add(first + t); set.Foot.Follow();
+            foreach (int t in s.Tri) m.Tri.Add(first + t);
         }
-        /// <summary>Every modelled house of a town, by square of Cell metres.</summary>
+        /// <summary>Every modelled house, station and stop of a town, by square of Cell metres.</summary>
         public static Dictionary<long, List<Placed>> Plan(World w)
         {
-            var o = new Dictionary<long, List<Placed>>(); if (!Painted.Town(w)) return o; for (int i = 0; i < w.Buildings.Length; i++) if (Painted.Has(w, w.Buildings[i])) foreach (var h in Painted.Modelled(w, w.Buildings[i], i + 1)) { long k = Models.Block(h.X, h.Y, Cell); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<Placed>(); l.Add(h); } return o;
+            var o = new Dictionary<long, List<Placed>>(); void Put(Placed h) { long k = Models.Block(h.X, h.Y, Cell); if (!o.TryGetValue(k, out var l)) o[k] = l = new List<Placed>(); l.Add(h); }
+            Stations.Plan(w, Put); if (Painted.Town(w)) for (int i = 0; i < w.Buildings.Length; i++) if (Painted.Has(w, w.Buildings[i])) foreach (var h in Painted.Modelled(w, w.Buildings[i], i + 1)) Put(h); return o;
         }
     }
 }

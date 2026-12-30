@@ -23,11 +23,11 @@ namespace Darace.Sim
     [Serializable] public class RaceList { public RaceInfo[] races; }
     [Serializable] public class PlaceData { public string n; public int x, y; }
     /// <summary>Something standing at x, y that looks along (tx, ty); w and d are its half sizes along and across that direction.</summary>
-    [Serializable] public class SpotData { public string n; public int x, y, tx, ty, w, d, z, c; } // c: the colour of a name board as 0xRRGGBB, 0 for one of the usual three
+    [Serializable] public class SpotData { public string n; public int x, y, tx, ty, w, d, z, c; } // c: the colour of a name board as 0xRRGGBB, 0 for one of the usual three, -1 for letters without a board
     [Serializable] public class MapData
     {
         public string attribution; public string[] names; public GroundData ground; public RoadData[] roads; public RouteData[] routes;
-        public int[] buildings, trees, water, holes, police, left, blocks, lights; public BandData[] rivers, works; public PlaceData[] places; public SpotData[] landmarks, stops, named, boards; public SignData[] signs;
+        public int[] buildings, trees, water, holes, police, left, blocks, lights; public BandData[] rivers, works; public PlaceData[] places; public SpotData[] landmarks, stops, waits, named, boards; public SignData[] signs;
     }
 
     /// <summary>A polyline that can be sampled by distance along it.</summary>
@@ -193,6 +193,11 @@ namespace Darace.Sim
             var posts = new List<Post>(); postCells = new List<int>[cols * rows]; void Stands(double x, double y, double r, bool onRoad = false) { double g = RoadGap(x, y, out _); if (!onRoad && g - r < 0.3 || g > Verge + 1) return; Fill(postCells, posts.Count, x - 4, y - 4, x + 4, y + 4); posts.Add(new Post { X = x, Y = y, R = r }); }
             var t = d.trees; for (int i = 0; i + 3 < t.Length; i += 4) if (t[i + 3] < 4) Stands(t[i] / 10.0, t[i + 1] / 10.0, t[i + 3] == 0 ? 0.4 : t[i + 3] == 1 ? 0.27 : 0.8);
             foreach (var q in TownMesh.Poles(this)) Stands(q.X, q.Y, 0.17); foreach (var q in MapMesh.Columns(this)) Stands(q.X, q.Y, 0.65); foreach (var q in d.signs) Stands(q.x / 10.0, q.y / 10.0, 0.08); foreach (var q in Lights) if (q.HasPole) Stands(q.Px, q.Py, 0.13); foreach (var q in Boards) Stands(q.x / 10.0, q.y / 10.0, q.n == "billboard" ? 0.4 : 0.2);
+            foreach (var q in d.waits ?? new SpotData[0])
+            {   // daladala stops: the shelter, its sign and the seller's table (Stations.cs)
+                double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), fx = q.tx / l, fy = q.ty / l, x = q.x / 10.0, y = q.y / 10.0; if (q.d < 10) { Stands(x, y, 0.12); continue; } bool big = q.d > 40; void At(double side, double front, double r) => Stands(x + fy * side + fx * front, y - fx * side + fy * front, r);
+                for (int i = 0; i < 4; i++) At((big ? -1.2 : 0) + (i - 1.5) * 1.35, -0.05, 0.85); if (big) { At(2.0, 0.75, 0.12); At(3.4, 0.2, 0.75); }
+            }
             foreach (var z in Police) { Stands(z.Px, z.Py, 0.35); Kerb(z, 7, 1.7, out double px, out double py); Stands(px, py, 1.1); }
             var blocks = d.blocks ?? new int[0]; for (int i = 0; i + 3 < blocks.Length; i += 4) foreach (int e in new[] { -1, 1 }) Stands(blocks[i] / 10.0 + e * 0.5 * blocks[i + 2] / 1000.0, blocks[i + 1] / 10.0 + e * 0.5 * blocks[i + 3] / 1000.0, 0.25, true); // the concrete between cars and buses at Jangwani
             Posts = posts.ToArray(); Populate();

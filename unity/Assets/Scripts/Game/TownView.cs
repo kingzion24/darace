@@ -71,8 +71,11 @@ namespace Darace
             foreach (var q in w.Data.named) { Landmarks.Name(q, out var x, out var y, out var z, out var tx, out var ty, out var size, out _, out _); Fixed(q.n, x, y, w.FloorAt(x + tx, y + ty) + z, tx, ty, size); }
             foreach (var q in w.Data.stops)
             {
-                double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, end = q.w / 10.0 - 4 + 1.0; string text = (q.n == "" ? "Mwendokasi" : q.n).ToUpper(); double size = Math.Min(0.095, 4.4 / (2.7 * text.Length));
-                foreach (int e in new[] { -1, 1 }) Fixed(text, q.x / 10.0 + tx * end * e, q.y / 10.0 + ty * end * e, w.Ground(q.x / 10.0 + tx * end * e, q.y / 10.0 + ty * end * e) + 3.78, -tx * e, -ty * e, size);
+                string text = (q.n == "" ? "Mwendokasi" : q.n).ToUpper(); double size = Math.Min(0.095, 2.7 / (2.7 * text.Length)); foreach (int e in new[] { -1, 1 }) { Stations.Board(q, e, out var x, out var y, out var tx, out var ty, out var z); Fixed(text, x, y, w.Ground(x, y) + z, tx, ty, size); }
+            }
+            foreach (var q in w.Data.waits ?? new SpotData[0])
+            {   // on the front of the roof of a daladala stop
+                if (q.d < 10) continue; double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, off = q.d > 40 ? -1.2 : 0, x = q.x / 10.0 + ty * off + tx * 1.22, y = q.y / 10.0 - tx * off + ty * 1.22; string text = (q.n == "" ? "Daladala" : q.n).ToUpper(); Fixed(text, x, y, w.Ground(x, y) + 2.57, -tx, -ty, Math.Min(0.09, 5 / (2.7 * text.Length)));
             }
             var seen = new HashSet<string>();
             foreach (var r in w.Routes)
@@ -182,7 +185,7 @@ namespace Darace
             var clock = new System.Diagnostics.Stopwatch();
             while (true)
             {
-                yield return null; var c = Camera.main; if (!c || kits.Count == 0) continue; var p = c.transform.position; double Away(long k) { Models.Middle(k, out var x, out var y, HouseKit.Cell); return Math.Sqrt((x - p.x) * (x - p.x) + (y + p.y) * (y + p.y)); }
+                yield return null; var c = Camera.main; if (!c || kits.Count == 0) continue; var p = c.transform.position; double Away(long k) { Models.Middle(k, out var x, out var y, HouseKit.Cell); double more = 0; foreach (var h in kits[k]) more = Math.Max(more, h.More); return Math.Max(0.01, Math.Sqrt((x - p.x) * (x - p.x) + (y + p.y) * (y + p.y)) - more); } // a big building is seen in full from further away
                 double reach = level == 0 ? 100 : level == 1 ? 62 : level == 2 ? 48 : 0; long best = 0; double near = reach; foreach (var k in kits.Keys) if (!whole.ContainsKey(k)) { double d = Away(k); if (d < near) { near = d; best = k; } }
                 foreach (var k in whole.Keys) if (Away(k) > reach + 14) { Clear(whole, k); light[k].gameObject.SetActive(true); break; }
                 if (near >= reach) continue; var set = new SurfaceSet(world); clock.Restart(); foreach (var h in kits[best]) { HouseKit.Build(world, set, h, true); if (clock.ElapsedMilliseconds >= 3) { yield return null; clock.Restart(); } }

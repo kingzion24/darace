@@ -326,8 +326,8 @@ namespace Darace.Sim
                 var from = last; last = new[] { px, py }; yield return new Pole { X = px, Y = py, Tx = tx, Ty = ty, On = d, From = from, Kind = big && !middle ? 1 : 0, Side = sd, Ad = big && !middle ? ad : -1 };
             }
         }
-        /// <summary>True under a billboard: no pole there, and no wires in front of the picture.</summary>
-        static bool Boarded(World w, double x, double y) { foreach (var q in w.Boards) { double dx = x - q.x / 10.0, dy = y - q.y / 10.0, r = q.n == "billboard" ? 10 : 4; if (dx * dx + dy * dy < r * r) return true; } return false; }
+        /// <summary>True under a billboard or in a daladala stop: no pole there, and no wires in front of the picture.</summary>
+        static bool Boarded(World w, double x, double y) { foreach (var q in w.Data.waits ?? new SpotData[0]) { double dx = x - q.x / 10.0, dy = y - q.y / 10.0, r = q.d / 10.0 + 0.6; if (dx * dx + dy * dy < r * r) return true; } foreach (var q in w.Boards) { double dx = x - q.x / 10.0, dy = y - q.y / 10.0, r = q.n == "billboard" ? 10 : 4; if (dx * dx + dy * dy < r * r) return true; } return false; }
         /// <summary>True when a spot beside a road is not on another road, nor on another stretch of the same road coming back.</summary>
         static bool OffRoad(World w, int index, double along, double x, double y, double room)
         {

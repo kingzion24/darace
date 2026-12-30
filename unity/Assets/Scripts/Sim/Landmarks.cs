@@ -9,7 +9,7 @@ namespace Darace.Sim
 
         public static void Build(SurfaceSet s, SpotData q, World town)
         {
-            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0; ModelMaker On(string surface, double uv = 0.35) => new ModelMaker(s.On(surface)) { Uv = uv }.Place(x, y, tx, ty);
+            if (Stations.Has(q)) return; double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0; ModelMaker On(string surface, double uv = 0.35) => new ModelMaker(s.On(surface)) { Uv = uv }.Place(x, y, tx, ty);
             switch (q.n)
             {
                 case "landmark_askari": Askari(On("concrete"), On("paint", 0)); AskariGarden(s, x, y); Models.Stand(s, "soldier", x, y, tx, ty, 3.3, Bronze); break;
@@ -145,7 +145,7 @@ namespace Darace.Sim
         /// <summary>A mwendokasi station between the bus lanes: a raised platform with sliding doors, a long roof, and people waiting.</summary>
         public static void Station(SurfaceSet s, SpotData q)
         {
-            double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0, w = q.w / 10.0, d = q.d / 10.0, end = w - 4; ModelMaker On(string surface, double uv) => new ModelMaker(s.On(surface)) { Uv = uv }.Place(x, y, tx, ty);
+            if (Stations.On) { Stations.Waiting(s, q, true); return; } double l = Math.Sqrt((double)q.tx * q.tx + (double)q.ty * q.ty), tx = q.tx / l, ty = q.ty / l, x = q.x / 10.0, y = q.y / 10.0, w = q.w / 10.0, d = q.d / 10.0, end = w - 4; ModelMaker On(string surface, double uv) => new ModelMaker(s.On(surface)) { Uv = uv }.Place(x, y, tx, ty);
             var c = On("concrete", 0.4); var p = On("paint", 0); var r = On("iron", 0.4); const double floor = 0.9; c.Box(-end, end, d, 0, floor, Stone); foreach (int e in new[] { -1, 1 }) { p.Box(-end, end, 0.09, floor, floor + 0.02, 0xE8B92CFF, x: e * (d - 0.12)); p.Box(-end, end, 0.02, 0.35, 0.62, Blue, x: e * (d + 0.015)); }
             // ramps down to the crossing at both ends, with rails
             foreach (int e in new[] { -1, 1 })

@@ -291,6 +291,7 @@ namespace Darace.Sim
         {
             var near = w.BuildingsNear(x, y); if (near != null) foreach (int i in near) { var b = w.Buildings[i]; double dx = x - b.X, dy = y - b.Y; if (Math.Abs(dx * b.Ux + dy * b.Uy) < b.W + room && Math.Abs(-dx * b.Uy + dy * b.Ux) < b.D + room) return false; }
             foreach (var q in w.Data.landmarks) { double dx = x - q.x / 10.0, dy = y - q.y / 10.0, r = Math.Max(q.w, q.d) / 10.0 + room; if (dx * dx + dy * dy < r * r) return false; }
+            foreach (var q in w.Data.waits ?? new SpotData[0]) { double dx = x - q.x / 10.0, dy = y - q.y / 10.0, r = q.d / 10.0 + room; if (dx * dx + dy * dy < r * r) return false; }
             var t = w.Data.trees; for (int i = 0; i + 3 < t.Length; i += 4) { double dx = x - t[i] / 10.0, dy = y - t[i + 1] / 10.0; if (dx * dx + dy * dy < 7) return false; }
             foreach (var q in w.Boards) { double dx = x - q.x / 10.0, dy = y - q.y / 10.0; if (dx * dx + dy * dy < 16) return false; } return true;
         }
