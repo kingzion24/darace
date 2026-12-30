@@ -61,7 +61,7 @@ namespace Darace.Sim
         public void Paint()
         {
             double k = Ease((SunHeight + 2) / 16); void By(double[] c, double r, double g, double b) { c[0] *= 1 + (r - 1) * k; c[1] *= 1 + (g - 1) * k; c[2] *= 1 + (b - 1) * k; }
-            By(Key, 1.42, 1.13, 0.72); By(FromSky, 0.85, 0.88, 0.92); By(FromSide, 1.1, 1.05, 0.98); By(FromGround, 1.7, 1.45, 1.2); By(Haze, 1.35, 1.03, 0.7); By(Sky, 1.1, 0.99, 0.86); if (SunHeight > 31) KeyHeight = 31; Darks[3] += (1.1 - Darks[3]) * k; Lights[3] += (0.98 - Lights[3]) * k;
+            By(Key, 1.42, 1.13, 0.72); By(FromSky, 1.2, 1.08, 0.86); By(FromSide, 1.1, 1.05, 0.98); By(FromGround, 1.7, 1.45, 1.2); By(Haze, 1.35, 1.03, 0.7); By(Sky, 1.1, 0.99, 0.86); if (SunHeight > 31) KeyHeight = 31; Darks[3] += (1.1 - Darks[3]) * k; Lights[3] += (0.98 - Lights[3]) * k;
         }
         /// <summary>How much of the sun a cloud takes away now. None when the sun is low, for then the shade of a cloud lies far from it, and none at night.</summary>
         public double Clouds => 0.68 * Ease((SunHeight - 4) / 12);
